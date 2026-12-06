@@ -3,21 +3,9 @@
 import { useActionState, useState } from 'react'
 import { ajustarPacks, type EstadoArmado } from '@/app/(panel)/panel/armado/acciones'
 import { numero } from '@/lib/format'
+import type { PackArmado } from '@/lib/packs'
 
 const inicial: EstadoArmado = {}
-
-export type PackArmado = { tamanio: number; packs: number }
-
-/** "2 × 100 · 1 × 50 · 30 sueltas": cómo está armado lo que hay. */
-export function resumenEmpaque(packs: PackArmado[], sueltas: number) {
-  const partes = packs
-    .filter((p) => p.packs > 0)
-    .map((p) => `${numero(p.packs)} × ${numero(p.tamanio)}`)
-  if (sueltas > 0 || partes.length === 0) {
-    partes.push(`${numero(sueltas)} ${sueltas === 1 ? 'suelta' : 'sueltas'}`)
-  }
-  return partes.join(' · ')
-}
 
 /**
  * Corregir cómo está armado: abrir un pack de 100 en dos de 50, cerrar

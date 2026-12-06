@@ -6,11 +6,8 @@ import { numero, pesos, fecha, haceCuanto, pesosCosto } from '@/lib/format'
 import { FormArmar, type Armable, type Insumo, type Embarque } from '@/components/armado/form-armar'
 import { FormDesarmar, type Desarmable } from '@/components/armado/form-desarmar'
 import { CerrarOrden } from '@/components/armado/cerrar-orden'
-import {
-  EmpaqueArmado,
-  resumenEmpaque,
-  type PackArmado,
-} from '@/components/armado/empaque-armado'
+import { EmpaqueArmado } from '@/components/armado/empaque-armado'
+import { resumenEmpaque, type PackArmado } from '@/lib/packs'
 import { ordenarPor } from '@/lib/orden'
 
 export const metadata = { title: 'Armado' }
