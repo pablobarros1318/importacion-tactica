@@ -77,7 +77,7 @@ export function EmpaqueArmado({
           </label>
         ))}
         <label className="text-xs text-stone-500">
-          <span className="mb-1 block">Otro tamaño</span>
+          <span className="mb-1 block">{todos.length ? 'Otro tamaño' : 'Unidades por pack'}</span>
           <span className="flex items-center gap-1">
             <input
               inputMode="numeric"

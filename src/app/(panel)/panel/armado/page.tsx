@@ -307,12 +307,18 @@ export default async function Armado() {
                         sueltas: Number(c.armado_fisico),
                       }
                       // Un armado que nunca se cerró en packs no necesita
-                      // decir "todas sueltas": es lo de siempre.
-                      if (tam.length === 0 && emp.packs.length === 0) return null
+                      // decir "todas sueltas": es lo de siempre. Pero igual
+                      // se tiene que poder cerrar en packs, aunque la ficha
+                      // no tenga tamaños: se escriben en el momento.
+                      const sinPacks = tam.length === 0 && emp.packs.length === 0
                       return (
                         <details className="mt-1">
                           <summary className="cursor-pointer text-xs text-stone-500">
-                            <ChipsEmpaque packs={emp.packs} sueltas={emp.sueltas} />
+                            {sinPacks ? (
+                              'Cerrar en packs'
+                            ) : (
+                              <ChipsEmpaque packs={emp.packs} sueltas={emp.sueltas} />
+                            )}
                           </summary>
                           <div className="mt-2">
                             <EmpaqueArmado
