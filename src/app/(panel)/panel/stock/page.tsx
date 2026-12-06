@@ -49,7 +49,7 @@ export default async function Stock({
     // Los insumos no están en v_disponibilidad a propósito (no se venden)
     supabase
       .from('variantes')
-      .select('id, sku, nombre_corto, es_insumo, es_compuesto, costo_actual, productos(nombre)')
+      .select('id, sku, nombre_corto, es_insumo, es_compuesto, costo_actual, packs_armado, productos(nombre)')
       .eq('activo', true)
       .order('sku'),
     supabase
@@ -73,6 +73,7 @@ export default async function Stock({
     es_insumo: boolean
     es_compuesto: boolean
     costo_actual: number
+    packs_armado: number[] | null
     productos: { nombre: string } | { nombre: string }[] | null
   }[]
 
@@ -162,14 +163,15 @@ export default async function Stock({
   ).map((c) => {
     // Cuánto hay hoy de ese SKU en esta sede: el formulario lo usa para
     // mostrar en cuánto va a quedar el total antes de confirmar.
-    const cantidad = Number(
-      porVariante.get(Number(variantes.find((v) => v.sku === c.sku)?.id ?? 0))?.cantidad ?? 0,
-    )
+    const v = variantes.find((x) => x.sku === c.sku)
+    const cantidad = Number(porVariante.get(Number(v?.id ?? 0))?.cantidad ?? 0)
     return {
       sku: c.sku,
       nombre: c.nombre_corto ?? c.producto,
       tiene_stock: cantidad > 0,
       cantidad,
+      // Sólo los armados se cargan en packs
+      packs: v?.es_compuesto ? (v.packs_armado ?? []).map(Number) : undefined,
     }
   })
 

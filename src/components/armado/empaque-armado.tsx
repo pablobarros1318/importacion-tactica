@@ -27,9 +27,24 @@ export function EmpaqueArmado({
 }) {
   const [estado, accion, pendiente] = useActionState(ajustarPacks, inicial)
 
+  // Tamaños escritos en el momento, que no están en la ficha. Al guardar con
+  // packs de ese tamaño, la base los agrega a la ficha.
+  const [extras, setExtras] = useState<number[]>([])
+  const [nuevoTam, setNuevoTam] = useState('')
+
   // Los tamaños de la ficha, más cualquiera del que haya packs aunque ya no
   // esté en la ficha: si no, no habría forma de abrirlos.
-  const todos = [...new Set([...tamanios, ...packs.map((p) => p.tamanio)])].sort((a, b) => b - a)
+  const todos = [
+    ...new Set([...tamanios, ...packs.map((p) => p.tamanio), ...extras]),
+  ].sort((a, b) => b - a)
+  const tamNuevo = Number(nuevoTam) || 0
+  const nuevoValido = Number.isInteger(tamNuevo) && tamNuevo >= 2 && !todos.includes(tamNuevo)
+  const agregarTamanio = () => {
+    if (!nuevoValido) return
+    setExtras((x) => [...x, tamNuevo])
+    setValores((v) => ({ ...v, [tamNuevo]: v[tamNuevo] ?? '0' }))
+    setNuevoTam('')
+  }
   const [valores, setValores] = useState<Record<number, string>>(() =>
     Object.fromEntries(
       todos.map((t) => [t, String(packs.find((p) => p.tamanio === t)?.packs ?? 0)]),
@@ -61,6 +76,32 @@ export function EmpaqueArmado({
             />
           </label>
         ))}
+        <label className="text-xs text-stone-500">
+          <span className="mb-1 block">Otro tamaño</span>
+          <span className="flex items-center gap-1">
+            <input
+              inputMode="numeric"
+              value={nuevoTam}
+              onChange={(e) => /^\d*$/.test(e.target.value) && setNuevoTam(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  agregarTamanio()
+                }
+              }}
+              placeholder="u. por pack"
+              className="w-24 rounded-md border border-stone-300 px-2 py-1 text-sm tabular-nums text-stone-900 outline-none focus:border-stone-900"
+            />
+            <button
+              type="button"
+              onClick={agregarTamanio}
+              disabled={!nuevoValido}
+              className="rounded-md border border-stone-300 px-2 py-1 text-xs text-stone-700 hover:bg-stone-100 disabled:opacity-50"
+            >
+              Sumar
+            </button>
+          </span>
+        </label>
         <span
           className={[
             'pb-1.5 text-xs tabular-nums',

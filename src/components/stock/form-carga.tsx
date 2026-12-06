@@ -3,6 +3,7 @@
 import { useActionState, useState } from 'react'
 import { agregarStock, type EstadoStock } from '@/app/(panel)/panel/stock/acciones'
 import { ComboBusqueda } from '@/components/combo-busqueda'
+import { numero } from '@/lib/format'
 
 const inicial: EstadoStock = {}
 const campo =
@@ -14,6 +15,11 @@ export type OpcionSku = {
   tiene_stock: boolean
   /** Cuánto hay hoy en esta sede. Sirve para mostrar en qué queda la suma. */
   cantidad?: number
+  /**
+   * Tamaños de pack de la ficha. Sólo viene en los armados (aunque esté
+   * vacío): es lo que dice que se puede cargar en packs.
+   */
+  packs?: number[]
 }
 
 /**
@@ -38,6 +44,11 @@ export function FormCarga({
   const [estado, accion, pendiente] = useActionState(agregarStock, inicial)
   const [sku, setSku] = useState(estado.valores?.sku ?? '')
   const [cantidad, setCantidad] = useState(estado.valores?.cantidad ?? '')
+  // 0 es suelta; si no, el tamaño del pack. La cantidad escrita es de packs.
+  const [pack, setPack] = useState(0)
+  // Un tamaño que no está en la ficha, escrito en el momento
+  const [otro, setOtro] = useState(false)
+  const [otroTam, setOtroTam] = useState('')
 
   if (!abierto) {
     return (
@@ -52,8 +63,25 @@ export function FormCarga({
   }
 
   const elegido = opciones.find((o) => o.sku === sku) ?? null
+  const enPacks = elegido?.packs !== undefined
+  const packsDelElegido = elegido?.packs ?? []
+  const tamOtro = Number(otroTam) || 0
+  const tamPack = !enPacks
+    ? 0
+    : otro
+      ? Number.isInteger(tamOtro) && tamOtro >= 2
+        ? tamOtro
+        : 0
+      : packsDelElegido.includes(pack)
+        ? pack
+        : 0
+  const elegirPack = (t: number) => {
+    setOtro(false)
+    setPack(t)
+  }
   const hay = Number(elegido?.cantidad ?? 0)
-  const suma = Number(String(cantidad).replace(',', '.'))
+  const escrita = Number(String(cantidad).replace(',', '.'))
+  const suma = tamPack ? escrita * tamPack : escrita
   const queda = Number.isFinite(suma) && suma > 0 ? hay + suma : null
 
   return (
@@ -86,7 +114,11 @@ export function FormCarga({
             placeholder="Escribí para buscar: jeringa, DEC-5…"
             requerido
             valorInicial={sku}
-            alElegir={setSku}
+            alElegir={(v) => {
+              setSku(v)
+              elegirPack(0)
+              setOtroTam('')
+            }}
             opciones={opciones.map((o) => ({
               valor: o.sku,
               etiqueta: o.nombre,
@@ -98,7 +130,9 @@ export function FormCarga({
         </label>
 
         <label className="text-sm">
-          <span className="mb-1 block font-medium">Unidades que entraron</span>
+          <span className="mb-1 block font-medium">
+            {tamPack ? `Packs de ${numero(tamPack)} que entraron` : 'Unidades que entraron'}
+          </span>
           <input
             type="text"
             inputMode="decimal"
@@ -110,6 +144,7 @@ export function FormCarga({
           />
           {elegido && (
             <span className="mt-1 block text-xs text-stone-500">
+              {tamPack > 0 && suma > 0 && `${numero(suma)} unidades · `}
               Hoy hay {hay}
               {queda != null && (
                 <>
@@ -123,6 +158,68 @@ export function FormCarga({
             </span>
           )}
         </label>
+
+        <input type="hidden" name="pack" value={tamPack || ''} />
+        {enPacks && (
+          <div className="text-sm sm:col-span-2">
+            <span className="mb-1 block font-medium">¿Cómo viene armado?</span>
+            <div className="flex flex-wrap items-center gap-1">
+              {[0, ...packsDelElegido].map((t) => {
+                const activo = !otro && tamPack === t
+                return (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => elegirPack(t)}
+                    aria-pressed={activo}
+                    className={[
+                      'rounded-md border px-3 py-1.5 text-sm transition',
+                      activo
+                        ? 'border-stone-900 bg-stone-900 text-white'
+                        : 'border-stone-300 text-stone-600 hover:bg-stone-100',
+                    ].join(' ')}
+                  >
+                    {t ? `Packs de ${numero(t)}` : 'Sueltas'}
+                  </button>
+                )
+              })}
+              <span
+                className={[
+                  'flex items-center gap-1.5 rounded-md border px-2 py-1 transition',
+                  otro ? 'border-stone-900' : 'border-stone-300',
+                ].join(' ')}
+              >
+                <span className={otro ? 'text-stone-900' : 'text-stone-600'}>
+                  {packsDelElegido.length ? 'Otro pack de' : 'Packs de'}
+                </span>
+                <input
+                  inputMode="numeric"
+                  value={otroTam}
+                  onFocus={() => setOtro(true)}
+                  onChange={(e) => {
+                    if (!/^\d*$/.test(e.target.value)) return
+                    setOtroTam(e.target.value)
+                    setOtro(true)
+                  }}
+                  placeholder="50"
+                  aria-label="Unidades por pack"
+                  className="w-16 rounded border border-stone-300 px-1.5 py-0.5 text-sm tabular-nums outline-none focus:border-stone-900"
+                />
+                <span className="text-stone-500">u.</span>
+              </span>
+            </div>
+            {otro && otroTam !== '' && tamPack === 0 && (
+              <span className="mt-1 block text-xs text-amber-700">
+                Un pack trae por lo menos 2 unidades.
+              </span>
+            )}
+            {otro && tamPack > 0 && !packsDelElegido.includes(tamPack) && (
+              <span className="mt-1 block text-xs text-stone-500">
+                Queda guardado como opción para la próxima vez.
+              </span>
+            )}
+          </div>
+        )}
 
         <label className="text-sm">
           <span className="mb-1 block font-medium">
@@ -201,7 +298,7 @@ export function FormCarga({
         <div className="sm:col-span-2">
           <button
             type="submit"
-            disabled={pendiente}
+            disabled={pendiente || (otro && tamPack === 0)}
             className="rounded-md bg-stone-900 px-4 py-2 text-sm font-medium text-white hover:bg-stone-800 disabled:opacity-60"
           >
             {pendiente ? 'Agregando…' : 'Agregar'}

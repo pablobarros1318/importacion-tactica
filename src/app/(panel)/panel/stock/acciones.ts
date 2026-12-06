@@ -88,7 +88,11 @@ export async function agregarStock(
 
   const sede_id = Number(formData.get('sede_id'))
   const sku = String(formData.get('sku') ?? '').trim().toUpperCase()
-  const cantidad = numeroDe(formData.get('cantidad'))
+  const escrita = numeroDe(formData.get('cantidad'))
+  // Si entra en packs (sólo armados), lo escrito es cantidad de packs y el
+  // stock se sigue llevando en unidades. `pack` vacío es suelta.
+  const pack = Number(formData.get('pack')) || 0
+  const cantidad = escrita === null ? null : pack > 0 ? escrita * pack : escrita
   const costo = numeroDe(formData.get('costo'))
   const minimo = numeroDe(formData.get('minimo'))
   const ubicacion = String(formData.get('ubicacion') ?? '').trim()
@@ -103,8 +107,19 @@ export async function agregarStock(
   }
 
   if (!sku) return { error: 'Elegí el producto.', valores }
-  if (cantidad === null || cantidad <= 0) {
-    return { error: 'Poné cuántas unidades entraron: tiene que ser más que cero.', valores }
+  if (cantidad === null || escrita === null || cantidad <= 0) {
+    return {
+      error: pack
+        ? 'Poné cuántos packs entraron: tiene que ser más que cero.'
+        : 'Poné cuántas unidades entraron: tiene que ser más que cero.',
+      valores,
+    }
+  }
+  if (pack && (!Number.isInteger(pack) || pack < 2)) {
+    return { error: 'Un pack trae por lo menos 2 unidades.', valores }
+  }
+  if (pack && !Number.isInteger(escrita)) {
+    return { error: 'Los packs se cuentan enteros.', valores }
   }
 
   const supabase = await createClient()
@@ -129,8 +144,41 @@ export async function agregarStock(
   revalidatePath('/panel/stock')
   revalidatePath('/panel')
   const total = Number(data ?? 0)
+  const enPacks = `${escrita} ${escrita === 1 ? 'pack' : 'packs'} de ${pack}`
+
+  // Las unidades ya entraron como sueltas; ahora se marcan cerradas en packs.
+  // Si falla, el stock igual quedó bien: sólo falta decir cómo está armado.
+  if (pack) {
+    const { data: variante } = await supabase
+      .from('variantes')
+      .select('id')
+      .eq('sku', sku)
+      .maybeSingle()
+    const { error: errPacks } = variante
+      ? await supabase.rpc('fn_ajustar_packs', {
+          p_sede_id: sede_id,
+          p_variante_id: variante.id,
+          p_packs: { [pack]: escrita },
+          p_absoluto: false,
+        })
+      : { error: { message: 'no se encontró el producto' } }
+    revalidatePath('/panel/armado')
+    if (errPacks) {
+      loguear('agregarStock/packs', errPacks)
+      return {
+        error:
+          `${sku}: entraron ${cantidad} unidades, pero no se pudieron marcar como ` +
+          `${enPacks} (${errPacks.message}). Quedaron como sueltas: corregilo ` +
+          'desde "¿Qué dejé armado?" en Armado.',
+      }
+    }
+  }
+
   return {
-    ok: `${sku}: entraron ${cantidad}. Ahora hay ${total} en total.`,
+    ok:
+      `${sku}: entraron ${cantidad}` +
+      (pack ? ` en ${enPacks}` : '') +
+      `. Ahora hay ${total} en total.`,
   }
 }
 
