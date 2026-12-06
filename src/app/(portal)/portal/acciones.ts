@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { requireCliente } from '@/lib/auth'
+import { validarDatosCliente } from '@/lib/datos-cliente'
 
 export type EstadoPortal = {
   error?: string
@@ -110,17 +111,29 @@ export async function guardarMisDatos(
   await requireCliente()
 
   const campos = [
-    'nombre_contacto', 'telefono', 'whatsapp', 'instagram',
+    'nombre', 'apellido', 'tipo_envio', 'telefono', 'whatsapp', 'instagram',
     'direccion', 'ciudad', 'provincia', 'codigo_postal', 'sede_preferida_id',
   ]
   const datos = Object.fromEntries(
     campos.map((k) => [k, String(formData.get(k) ?? '').trim()]),
   )
 
-  if (!datos.nombre_contacto) return { error: 'Poné tu nombre.', valores: datos }
+  const falta = validarDatosCliente(datos)
+  if (falta) return { error: falta, valores: datos }
 
   const supabase = await createClient()
-  const { error } = await supabase.rpc('fn_guardar_mis_datos', { p_datos: datos })
+
+  // Primero nombre, apellido y envío: valida en la base y, si algo falta,
+  // corta antes de tocar lo demás.
+  const envio = await supabase.rpc('fn_guardar_mi_envio', { p_datos: datos })
+  if (envio.error) {
+    loguear('guardarMisDatos (envío)', envio.error)
+    return { error: envio.error.message, valores: datos }
+  }
+
+  const { error } = await supabase.rpc('fn_guardar_mis_datos', {
+    p_datos: { ...datos, nombre_contacto: `${datos.nombre} ${datos.apellido}` },
+  })
 
   if (error) {
     loguear('guardarMisDatos', error)

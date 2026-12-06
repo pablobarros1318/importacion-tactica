@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { requireAdmin } from '@/lib/auth'
+import { validarDatosCliente } from '@/lib/datos-cliente'
 
 export type EstadoCli = {
   error?: string
@@ -18,7 +19,7 @@ export async function guardarCliente(
 
   const id = Number(formData.get('id')) || null
   const campos = [
-    'nombre_contacto', 'razon_social', 'cuit_dni', 'email',
+    'nombre', 'apellido', 'tipo_envio', 'razon_social', 'cuit_dni', 'email',
     'telefono', 'whatsapp', 'instagram', 'direccion', 'ciudad',
     'provincia', 'codigo_postal', 'sede_preferida_id', 'notas_internas',
   ]
@@ -26,9 +27,8 @@ export async function guardarCliente(
     campos.map((k) => [k, String(formData.get(k) ?? '').trim()]),
   )
 
-  if (!datos.nombre_contacto) {
-    return { error: 'Poné el nombre del cliente.', valores: datos }
-  }
+  const falta = validarDatosCliente(datos)
+  if (falta) return { error: falta, valores: datos }
 
   const supabase = await createClient()
   const { error } = await supabase.rpc('fn_guardar_cliente', { p_id: id, p_datos: datos })
@@ -40,7 +40,7 @@ export async function guardarCliente(
 
   revalidatePath('/panel/clientes')
   revalidatePath('/panel/pedidos')
-  return { ok: id ? 'Cliente actualizado.' : `${datos.nombre_contacto} agregado.` }
+  return { ok: id ? 'Cliente actualizado.' : `${datos.nombre} ${datos.apellido} agregado.` }
 }
 
 export type EstadoAgenda = {

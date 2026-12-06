@@ -10,10 +10,12 @@ export default async function MisDatosPage() {
   const supabase = await createClient()
   await supabase.rpc('fn_asegurar_cliente')
 
-  const [datosRes, sedes] = await Promise.all([
+  const [datosRes, envioRes, sedes] = await Promise.all([
     supabase.from('v_mis_datos').select('*').maybeSingle(),
+    supabase.from('v_mi_envio').select('nombre, apellido, tipo_envio').maybeSingle(),
     getSedes(),
   ])
+  const datos = datosRes.data ? { ...datosRes.data, ...(envioRes.data ?? {}) } : null
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
@@ -32,7 +34,7 @@ export default async function MisDatosPage() {
 
       <div className="rounded-lg border border-stone-200 bg-white px-4 py-4">
         <FormMisDatos
-          datos={(datosRes.data ?? null) as MisDatos | null}
+          datos={datos as MisDatos | null}
           sedes={sedes.map((s) => ({ id: Number(s.id), nombre: s.nombre }))}
         />
       </div>

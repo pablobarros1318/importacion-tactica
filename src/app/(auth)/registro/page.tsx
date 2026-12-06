@@ -4,11 +4,14 @@ import Link from 'next/link'
 import { useActionState } from 'react'
 import { registrarse, type EstadoFormulario } from '../actions'
 import { CampoContrasena } from '@/components/campo-contrasena'
+import { CamposEnvio, CamposNombre } from '@/components/clientes/campos-cliente'
 
 const inicial: EstadoFormulario = {}
 
 const campo =
   'w-full rounded-lg border border-arena bg-white px-3 py-2.5 text-sm text-tinta outline-none focus:border-oro focus:ring-1 focus:ring-oro'
+
+const etiqueta = 'mb-1.5 block text-sm font-medium'
 
 export default function RegistroPage() {
   const [estado, accion, pendiente] = useActionState(registrarse, inicial)
@@ -35,18 +38,8 @@ export default function RegistroPage() {
         <p className="text-sm text-tinta-suave">Es gratis y lleva un minuto.</p>
       </div>
 
-      <div className="space-y-1.5">
-        <label htmlFor="nombre" className="text-sm font-medium">
-          Nombre
-        </label>
-        <input
-          id="nombre"
-          name="nombre"
-          required
-          autoComplete="name"
-          defaultValue={estado.valores?.nombre ?? ''}
-          className={campo}
-        />
+      <div className="grid grid-cols-2 gap-3">
+        <CamposNombre valores={estado.valores ?? {}} clase={campo} claseEtiqueta={etiqueta} />
       </div>
 
       <div className="space-y-1.5">
@@ -79,6 +72,8 @@ export default function RegistroPage() {
         />
         <p className="text-xs text-tinta-suave">Es por donde te avisamos cuando el pedido esté listo.</p>
       </div>
+
+      <CamposEnvio valores={estado.valores ?? {}} clase={campo} claseEtiqueta={etiqueta} compacto />
 
       <CampoContrasena
         id="password"

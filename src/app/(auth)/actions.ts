@@ -5,6 +5,7 @@ import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { ConfigInvalida } from '@/lib/supabase/config'
 import { getOrigen } from '@/lib/url'
+import { CAMPOS_ENVIO, validarDatosCliente } from '@/lib/datos-cliente'
 
 /**
  * React 19 limpia los campos de un formulario después de ejecutar su action.
@@ -15,7 +16,17 @@ import { getOrigen } from '@/lib/url'
 export type EstadoFormulario = {
   error?: string
   ok?: string
-  valores?: { email?: string; nombre?: string; whatsapp?: string }
+  valores?: {
+    email?: string
+    nombre?: string
+    apellido?: string
+    whatsapp?: string
+    tipo_envio?: string
+    direccion?: string
+    ciudad?: string
+    provincia?: string
+    codigo_postal?: string
+  }
 }
 
 /**
@@ -93,15 +104,19 @@ export async function registrarse(
   _prev: EstadoFormulario,
   formData: FormData,
 ): Promise<EstadoFormulario> {
-  const nombre = String(formData.get('nombre') ?? '').trim()
+  const cliente = Object.fromEntries(
+    CAMPOS_ENVIO.map((k) => [k, String(formData.get(k) ?? '').trim()]),
+  ) as Record<(typeof CAMPOS_ENVIO)[number], string>
   const email = String(formData.get('email') ?? '').trim()
   const whatsapp = String(formData.get('whatsapp') ?? '').trim()
   const password = String(formData.get('password') ?? '')
 
-  const valores = { nombre, email, whatsapp }
+  const valores = { ...cliente, email, whatsapp }
 
-  if (!nombre || !email || !password) {
-    return { error: 'Completá nombre, mail y contraseña.', valores }
+  const falta = validarDatosCliente(cliente)
+  if (falta) return { error: falta, valores }
+  if (!email || !password) {
+    return { error: 'Completá el mail y la contraseña.', valores }
   }
   if (password.length < 8) {
     return { error: 'La contraseña tiene que tener al menos 8 caracteres.', valores }
@@ -125,7 +140,20 @@ export async function registrarse(
     email,
     password,
     options: {
-      data: { nombre, whatsapp },
+      // `nombre` va completo, como lo esperaba la base desde siempre. Los
+      // `cliente_*` los toma el trigger que completa la ficha de cliente
+      // (migración cliente_nombre_y_envio).
+      data: {
+        nombre: `${cliente.nombre} ${cliente.apellido}`,
+        whatsapp,
+        cliente_nombre: cliente.nombre,
+        cliente_apellido: cliente.apellido,
+        cliente_tipo_envio: cliente.tipo_envio,
+        cliente_direccion: cliente.direccion,
+        cliente_ciudad: cliente.ciudad,
+        cliente_provincia: cliente.provincia,
+        cliente_codigo_postal: cliente.codigo_postal,
+      },
       // Sólo si tenemos una URL absoluta. Con una relativa, Supabase rechaza
       // el alta entera por "invalid redirect".
       ...(origen ? { emailRedirectTo: `${origen}/auth/callback` } : {}),

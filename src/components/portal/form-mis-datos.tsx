@@ -2,6 +2,7 @@
 
 import { useActionState } from 'react'
 import { guardarMisDatos, type EstadoPortal } from '@/app/(portal)/portal/acciones'
+import { CamposEnvio, CamposNombre } from '@/components/clientes/campos-cliente'
 
 const inicial: EstadoPortal = {}
 const campo =
@@ -9,6 +10,9 @@ const campo =
 
 export type MisDatos = {
   nombre_contacto: string
+  nombre: string | null
+  apellido: string | null
+  tipo_envio: string | null
   email: string | null
   telefono: string | null
   whatsapp: string | null
@@ -32,14 +36,21 @@ export function FormMisDatos({
     const x = estado.valores?.[k] ?? datos?.[k]
     return x === null || x === undefined ? '' : String(x)
   }
+  // Si todavía no separó nombre y apellido, se le propone lo que tenía.
+  const valores = {
+    nombre: v('nombre') || (estado.valores ? '' : v('nombre_contacto')),
+    apellido: v('apellido'),
+    tipo_envio: v('tipo_envio'),
+    direccion: v('direccion'),
+    ciudad: v('ciudad'),
+    provincia: v('provincia'),
+    codigo_postal: v('codigo_postal'),
+  }
 
   return (
     <form action={accion} className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-2">
-        <label className="text-sm">
-          <span className="mb-1 block font-medium">Nombre</span>
-          <input name="nombre_contacto" required defaultValue={v('nombre_contacto')} className={campo} />
-        </label>
+        <CamposNombre valores={valores} clase={campo} />
 
         <label className="text-sm">
           <span className="mb-1 block font-medium">WhatsApp</span>
@@ -64,18 +75,12 @@ export function FormMisDatos({
           <input name="telefono" defaultValue={v('telefono')} className={campo} />
         </label>
 
-        <label className="text-sm sm:col-span-2">
-          <span className="mb-1 block font-medium">Dirección</span>
-          <input name="direccion" defaultValue={v('direccion')} className={campo} />
+        <div className="sm:col-span-2">
+          <CamposEnvio valores={valores} clase={campo} />
           <span className="mt-1 block text-xs text-stone-500">
-            Si pedís con envío, la usamos por defecto.
+            Si pedís con envío, usamos estos datos por defecto.
           </span>
-        </label>
-
-        <label className="text-sm">
-          <span className="mb-1 block font-medium">Ciudad</span>
-          <input name="ciudad" defaultValue={v('ciudad')} className={campo} />
-        </label>
+        </div>
 
         <label className="text-sm">
           <span className="mb-1 block font-medium">¿Dónde te queda más cómodo retirar?</span>

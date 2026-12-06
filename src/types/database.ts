@@ -56,6 +56,9 @@ export interface Cliente {
   usuario_id: string | null
   razon_social: string | null
   nombre_contacto: string
+  nombre: string | null
+  apellido: string | null
+  tipo_envio: 'domicilio' | 'sucursal' | null
   cuit_dni: string | null
   email: string | null
   telefono: string | null

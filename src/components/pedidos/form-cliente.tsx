@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from 'react'
 import { guardarCliente, type EstadoCli } from '@/app/(panel)/panel/clientes/acciones'
+import { CamposEnvio, CamposNombre } from '@/components/clientes/campos-cliente'
 
 const inicial: EstadoCli = {}
 const campo =
@@ -10,6 +11,9 @@ const campo =
 export type Cliente = {
   id: number
   nombre_contacto: string
+  nombre: string | null
+  apellido: string | null
+  tipo_envio: string | null
   razon_social: string | null
   cuit_dni: string | null
   email: string | null
@@ -33,8 +37,21 @@ export function FormCliente({
   const [abierto, setAbierto] = useState(abiertoInicial || !cliente)
   const [estado, accion, pendiente] = useActionState(guardarCliente, inicial)
   const v = (k: keyof Cliente) => {
+    const enviado = estado.valores?.[k]
+    if (enviado !== undefined) return enviado
     const x = cliente?.[k]
     return x === null || x === undefined ? '' : String(x)
+  }
+  // Los clientes de antes tienen un solo campo de nombre: se lo propone como
+  // nombre para que sólo haya que separar el apellido.
+  const valores = {
+    nombre: v('nombre') || (estado.valores ? '' : v('nombre_contacto')),
+    apellido: v('apellido'),
+    tipo_envio: v('tipo_envio'),
+    direccion: v('direccion'),
+    ciudad: v('ciudad'),
+    provincia: v('provincia'),
+    codigo_postal: v('codigo_postal'),
   }
 
   if (cliente && !abierto) {
@@ -54,22 +71,14 @@ export function FormCliente({
       {cliente && <input type="hidden" name="id" value={cliente.id} />}
 
       <div className="grid gap-3 sm:grid-cols-3">
-        <label className="text-sm">
-          <span className="mb-1 block font-medium">Nombre</span>
-          <input
-            name="nombre_contacto"
-            required
-            defaultValue={estado.valores?.nombre_contacto ?? v('nombre_contacto')}
-            className={campo}
-          />
-        </label>
+        <CamposNombre valores={valores} clase={campo} />
 
         <label className="text-sm">
           <span className="mb-1 block font-medium">WhatsApp</span>
           <input
             name="whatsapp"
             placeholder="+54 9 11 5555-1234"
-            defaultValue={estado.valores?.whatsapp ?? v('whatsapp')}
+            defaultValue={v('whatsapp')}
             className={campo}
           />
           <span className="mt-1 block text-xs text-stone-500">
@@ -92,15 +101,9 @@ export function FormCliente({
           <input name="telefono" defaultValue={v('telefono')} className={campo} />
         </label>
 
-        <label className="text-sm sm:col-span-2">
-          <span className="mb-1 block font-medium">Dirección</span>
-          <input name="direccion" defaultValue={v('direccion')} className={campo} />
-        </label>
-
-        <label className="text-sm">
-          <span className="mb-1 block font-medium">Ciudad</span>
-          <input name="ciudad" defaultValue={v('ciudad')} className={campo} />
-        </label>
+        <div className="sm:col-span-3">
+          <CamposEnvio valores={valores} clase={campo} />
+        </div>
 
         <label className="text-sm sm:col-span-3">
           <span className="mb-1 block font-medium">
