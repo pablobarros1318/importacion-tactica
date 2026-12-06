@@ -2,7 +2,7 @@
 
 import { useActionState, useState } from 'react'
 import { crearPedido, guardarItems, type EstadoPed } from '@/app/(panel)/panel/pedidos/acciones'
-import { pesos, numero } from '@/lib/format'
+import { pesos, numero, aNumero } from '@/lib/format'
 import { cantidadesPorGrupo, precioSegunGrupo } from '@/lib/grupos-precio'
 import { ComboBusqueda } from '@/components/combo-busqueda'
 
@@ -29,8 +29,22 @@ export type Vendible = {
   minimo_compra: number
   /** La subcategoría que agrupa las cantidades para el escalón de precio. */
   grupo_precio: string | null
+  /**
+   * Un insumo vendido suelto: no tiene lista de precios, el precio se escribe
+   * en el renglón. Sólo pasa en el panel, cuando a alguien le falta algo.
+   */
+  insumo?: boolean
+  /** Lo que nos cuesta, para no venderlo por debajo sin darse cuenta. */
+  costo?: number | null
 }
-export type Renglon = { sku: string; cantidad: string }
+/** `precio` sólo lo llevan los insumos: el resto sale de la escala. */
+export type Renglon = { sku: string; cantidad: string; precio?: string }
+
+/** Lo mismo que lee el servidor; vacío o inválido → 0. */
+function aPrecio(t: string | undefined): number {
+  const n = aNumero(t)
+  return Number.isFinite(n) && n > 0 ? n : 0
+}
 
 /**
  * El precio del tramo que corresponde a la cantidad de TODA la línea.
@@ -54,6 +68,9 @@ function precioDe(v: Vendible | undefined, cantidadDelGrupo: number): number {
  * El precio no se tipea: sale de la escala por cantidad del catálogo. Lo que sí
  * se muestra es cuánto hay listo y cuánto habría que armar, que es lo que
  * define si el pedido sale hoy o mañana.
+ *
+ * La excepción son los insumos sueltos (`insumo: true`): no tienen lista, así
+ * que el renglón pide el precio.
  */
 export function FormPedido({
   pedidoId,
@@ -110,10 +127,14 @@ export function FormPedido({
     return porGrupo.get(v.grupo_precio ?? `sku:${v.sku}`) ?? 0
   }
 
-  const total = filas.reduce((a, f) => {
-    const n = Number(f.cantidad) || 0
-    return a + n * precioDe(datoDe(f.sku), delGrupo(f.sku))
-  }, 0)
+  /** El precio por unidad del renglón: escrito si es insumo, de lista si no. */
+  const precioFila = (f: Renglon) => {
+    const d = datoDe(f.sku)
+    return d?.insumo ? aPrecio(f.precio) : precioDe(d, delGrupo(f.sku))
+  }
+
+  const total = filas.reduce((a, f) => a + (Number(f.cantidad) || 0) * precioFila(f), 0)
+  const hayInsumos = filas.some((f) => datoDe(f.sku)?.insumo)
 
   return (
     <form action={accion} className="space-y-4">
@@ -187,7 +208,10 @@ export function FormPedido({
         {filas.map((f, i) => {
           const d = datoDe(f.sku)
           const n = Number(f.cantidad) || 0
-          const hayQueArmar = d ? Math.max(n - Number(d.listas), 0) : 0
+          const hayQueArmar = d && !d.insumo ? Math.max(n - Number(d.listas), 0) : 0
+          const precio = precioFila(f)
+          const faltaStock = d?.insumo ? n > Number(d.vendible) : false
+          const bajoCosto = d?.insumo && d.costo != null && precio > 0 && precio < d.costo
           // El mínimo se avisa pero no traba: desde el panel se puede vender
           // menos, que es como se arreglan las excepciones por WhatsApp. En el
           // portal sí es una regla.
@@ -206,11 +230,13 @@ export function FormPedido({
                   opciones={vendibles.map((v) => ({
                     valor: v.sku,
                     etiqueta: v.producto,
-                    detalle: `${v.sku} · ${numero(Number(v.listas))} listas${
-                      Number(v.se_pueden_armar) > 0
-                        ? `, ${numero(Number(v.se_pueden_armar))} a armar`
-                        : ''
-                    }`,
+                    detalle: v.insumo
+                      ? `${v.sku} · insumo suelto · ${numero(Number(v.vendible))} libres`
+                      : `${v.sku} · ${numero(Number(v.listas))} listas${
+                          Number(v.se_pueden_armar) > 0
+                            ? `, ${numero(Number(v.se_pueden_armar))} a armar`
+                            : ''
+                        }`,
                   }))}
                 />
               </label>
@@ -230,21 +256,55 @@ export function FormPedido({
                 />
               </label>
 
+              {/* Va en todos los renglones, vacío si no es insumo: los campos
+                  viajan como listas paralelas y tienen que quedar alineados. */}
+              {d?.insumo ? (
+                <label className="w-28 text-sm">
+                  {i === 0 && <span className="mb-1 block text-xs text-stone-500">Precio c/u</span>}
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    name="item_precio"
+                    required
+                    placeholder="$ c/u"
+                    aria-label={`Precio por unidad de ${d.producto}`}
+                    value={f.precio ?? ''}
+                    onChange={(e) => cambiar(i, 'precio', e.target.value)}
+                    className={campo}
+                  />
+                </label>
+              ) : (
+                <input type="hidden" name="item_precio" value="" />
+              )}
+
               <span className="mb-2 w-56 text-xs">
                 {d && n > 0 && (
                   <>
-                    <span className="tabular-nums text-stone-600">
-                      {pesos(n * precioDe(d, delGrupo(f.sku)))}
-                    </span>
-                    <span className="ml-1 text-stone-400">
-                      ({pesos(precioDe(d, delGrupo(f.sku)))} c/u)
-                    </span>
+                    {precio > 0 && (
+                      <>
+                        <span className="tabular-nums text-stone-600">{pesos(n * precio)}</span>
+                        <span className="ml-1 text-stone-400">({pesos(precio)} c/u)</span>
+                      </>
+                    )}
+                    {d.insumo && d.costo != null && (
+                      <span className={`ml-2 ${bajoCosto ? 'text-amber-700' : 'text-stone-400'}`}>
+                        {bajoCosto ? 'por debajo del costo' : 'costo'} {pesos(d.costo)}
+                      </span>
+                    )}
                     {bajoMinimo && (
                       <span className="ml-2 text-amber-700">
                         se vende de a {numero(minimo)}
                       </span>
                     )}
-                    {hayQueArmar > 0 ? (
+                    {d.insumo ? (
+                      faltaStock ? (
+                        <span className="ml-2 text-amber-700">
+                          hay {numero(Number(d.vendible))} libres
+                        </span>
+                      ) : (
+                        <span className="ml-2 text-emerald-700">sale del stock</span>
+                      )
+                    ) : hayQueArmar > 0 ? (
                       <span className="ml-2 text-amber-700">
                         {numero(hayQueArmar)} hay que armar
                       </span>
@@ -271,7 +331,7 @@ export function FormPedido({
         <div className="flex flex-wrap items-center gap-4">
           <button
             type="button"
-            onClick={() => setFilas((f) => [...f, { sku: '', cantidad: '' }])}
+            onClick={() => setFilas((f) => [...f, { sku: '', cantidad: '', precio: '' }])}
             className="text-sm text-stone-600 underline underline-offset-4 hover:text-stone-900"
           >
             + Agregar producto
@@ -280,7 +340,9 @@ export function FormPedido({
             <span className="text-sm">
               Total <strong className="tabular-nums">{pesos(total)}</strong>
               <span className="ml-2 text-xs text-stone-500">
-                con el precio por cantidad del catálogo
+                {hayInsumos
+                  ? 'con el precio del catálogo y el de los insumos que escribiste'
+                  : 'con el precio por cantidad del catálogo'}
               </span>
             </span>
           )}

@@ -72,7 +72,11 @@ sugerido no gusta, se pisa a mano y el sistema deja de sugerir.
 |---|---|---|---|---|
 | **Simple** | Se compra armado y se vende tal cual (jeringa, adaptador) | no | sí | sí |
 | **Armado** | Se arma con insumos (decant) | **sí, obligatoria** | sí | sí |
-| **Insumo** | Sólo entra en recetas (frasco, tapa, atomizador) | no | no | no |
+| **Insumo** | Entra en recetas (frasco, tapa, atomizador) | no | no¹ | no |
+
+¹ Un insumo se puede vender suelto desde el panel cuando a alguien le falta
+algo (ver *Insumos sueltos* en Pedidos), pero no tiene lista: el precio se
+escribe en la venta.
 
 La receta es de **un solo nivel**: un armado se compone de insumos, nunca de
 otro armado. La base lo rechaza con un mensaje explícito, y el selector de
@@ -103,7 +107,7 @@ vender, y cada una queda marcada con el motivo:
 - *Falta cargarle el precio* — no tiene ningún escalón cargado
 - *El producto no está publicado* — está listo pero el cliente no lo ve
 
-Los insumos nunca aparecen en esa lista: no se venden sueltos.
+Los insumos nunca aparecen en esa lista: no tienen precio de lista ni se publican.
 
 ---
 
@@ -311,6 +315,19 @@ aparecen en la pantalla de Armado atadas a ese pedido.
 Sale de la escala por cantidad del catálogo. Si el cliente lleva 12, toma el
 precio del escalón de 10 en adelante. Así un pedido no puede quedar con un
 precio que no existe en la lista.
+
+### Insumos sueltos
+
+Si a alguien le falta algo (unos frascos, tapas), se le puede vender el insumo
+suelto **desde el panel**. En el buscador del pedido aparecen al final,
+marcados *insumo suelto* y con lo que hay libre en la sede. Al elegir uno, el
+renglón pide el **precio por unidad**: es la única excepción a que el precio no
+se tipea, porque los insumos no tienen lista. Al lado se ve el costo, en ámbar
+si el precio quedó por debajo.
+
+Sin precio la base lo rechaza. El portal no los muestra ni los acepta. Se
+reservan y salen como un producto simple, y la venta entra al margen con el
+costo del insumo.
 
 ### Se cobra antes de entregar
 

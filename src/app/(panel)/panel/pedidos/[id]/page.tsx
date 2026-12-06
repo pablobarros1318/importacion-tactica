@@ -19,6 +19,7 @@ import { eliminarPedido } from '../acciones'
 import { ElegirPacks } from '@/components/pedidos/elegir-packs'
 import { resumenEmpaque, packsDeJson } from '@/lib/packs'
 import { ordenarPor } from '@/lib/orden'
+import { insumosParaVender } from '@/lib/insumos-a-vender'
 
 type Pedido = {
   id: number
@@ -172,13 +173,25 @@ export default async function DetallePedido({
   )
   const sePuedenElegirPacks = p.estado !== 'cancelado' && p.entregado_at == null
 
-  const vendRes = editable
-    ? await supabase.from('v_para_vender').select('*').eq('sede_id', p.sede_id).order('producto')
-    : { data: [] }
+  const [vendRes, insumos] = editable
+    ? await Promise.all([
+        supabase.from('v_para_vender').select('*').eq('sede_id', p.sede_id).order('producto'),
+        insumosParaVender(supabase, Number(p.sede_id)),
+      ])
+    : [{ data: [] }, [] as Vendible[]]
 
+  const vendibles: Vendible[] = [
+    ...ordenarPor((vendRes.data ?? []) as Vendible[], (v) => v.producto, (v) => v.sku),
+    ...ordenarPor(insumos, (v) => v.producto, (v) => v.sku),
+  ]
+  const esInsumo = new Set(insumos.map((v) => v.sku))
+
+  // Un insumo vuelve con el precio que se le escribió: si se mandara vacío al
+  // guardar, la base buscaría una lista que no tiene.
   const renglones: Renglon[] = items.map((i) => ({
     sku: i.sku,
     cantidad: String(Number(i.cantidad)),
+    ...(esInsumo.has(i.sku) ? { precio: String(Number(i.precio_unitario)) } : {}),
   }))
 
   return (
@@ -309,11 +322,7 @@ export default async function DetallePedido({
           {editable ? (
             <FormPedido
               pedidoId={pedidoId}
-              vendibles={ordenarPor(
-                (vendRes.data ?? []) as Vendible[],
-                (v) => v.producto,
-                (v) => v.sku,
-              )}
+              vendibles={vendibles}
               sedeId={Number(p.sede_id)}
               sedeNombre={p.sede}
               items={renglones}

@@ -17,13 +17,34 @@ function loguear(donde: string, e: unknown) {
   console.error(`[pedidos] ${donde} —`, err?.code ?? '', err?.message ?? e)
 }
 
-/** Los renglones llegan como campos paralelos: sku y cantidad. */
+/**
+ * Los renglones llegan como campos paralelos: sku, cantidad y precio.
+ *
+ * El precio viene vacío salvo en los insumos vendidos sueltos, que no tienen
+ * lista. Vacío no se manda: la base lo saca de la escala, como siempre.
+ */
 function leerItems(formData: FormData) {
   const skus = formData.getAll('item_sku').map(String)
   const cants = formData.getAll('item_cantidad').map(String)
+  const precios = formData.getAll('item_precio').map(String)
   return skus
-    .map((sku, i) => ({ sku, cantidad: aNumero(cants[i] ?? '0') }))
+    .map((sku, i) => {
+      const precio = String(precios[i] ?? '').trim()
+      return {
+        sku,
+        cantidad: aNumero(cants[i] ?? '0'),
+        ...(precio ? { precio_unitario: aNumero(precio) } : {}),
+      }
+    })
     .filter((x) => x.sku && x.cantidad > 0)
+}
+
+/** Un precio escrito que no se entiende no puede llegar a la base como NaN. */
+function precioInvalido(items: ReturnType<typeof leerItems>) {
+  const malo = items.find(
+    (x) => 'precio_unitario' in x && !(Number(x.precio_unitario) > 0),
+  )
+  return malo ? `Revisá el precio de ${malo.sku}: tiene que ser un número mayor a cero.` : null
 }
 
 export async function crearPedido(
@@ -44,6 +65,8 @@ export async function crearPedido(
 
   if (!cliente_id) return { error: 'Elegí el cliente.', valores }
   if (items.length === 0) return { error: 'Cargá al menos un producto.', valores }
+  const errPrecio = precioInvalido(items)
+  if (errPrecio) return { error: errPrecio, valores }
   if (metodo_entrega === 'envio' && !direccion) {
     return { error: 'Si es con envío, poné la dirección.', valores }
   }
@@ -83,6 +106,8 @@ export async function guardarItems(
   const pedido_id = Number(formData.get('pedido_id'))
   const items = leerItems(formData)
   if (items.length === 0) return { error: 'Cargá al menos un producto.' }
+  const errPrecio = precioInvalido(items)
+  if (errPrecio) return { error: errPrecio }
 
   const supabase = await createClient()
   const { data, error } = await supabase.rpc('fn_guardar_items_pedido', {

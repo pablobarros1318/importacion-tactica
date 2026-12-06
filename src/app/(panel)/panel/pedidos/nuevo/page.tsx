@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server'
 import { getSedeActiva } from '@/lib/sede'
 import { FormPedido, type OpcionCliente, type Vendible } from '@/components/pedidos/form-pedido'
 import { ordenarPor } from '@/lib/orden'
+import { insumosParaVender } from '@/lib/insumos-a-vender'
 
 export const metadata = { title: 'Nuevo pedido' }
 
@@ -12,13 +13,14 @@ export default async function NuevoPedido() {
   const sede = await getSedeActiva()
   const supabase = await createClient()
 
-  const [cliRes, vendRes] = await Promise.all([
+  const [cliRes, vendRes, insumos] = await Promise.all([
     supabase
       .from('v_clientes')
       .select('id, nombre_contacto, whatsapp, direccion')
       .eq('activo', true)
       .order('nombre_contacto'),
     supabase.from('v_para_vender').select('*').eq('sede_id', sede?.id ?? 0).order('producto'),
+    insumosParaVender(supabase, Number(sede?.id ?? 0)),
   ])
 
   const clientes: OpcionCliente[] = (
@@ -35,11 +37,12 @@ export default async function NuevoPedido() {
     direccion: c.direccion,
   }))
 
-  const vendibles = ordenarPor(
-    (vendRes.data ?? []) as Vendible[],
-    (v) => v.producto,
-    (v) => v.sku,
-  )
+  // Los insumos van al final: se venden sueltos de vez en cuando, no son lo
+  // que se busca primero.
+  const vendibles = [
+    ...ordenarPor((vendRes.data ?? []) as Vendible[], (v) => v.producto, (v) => v.sku),
+    ...ordenarPor(insumos, (v) => v.producto, (v) => v.sku),
+  ]
 
   return (
     <div className="max-w-4xl space-y-6">
