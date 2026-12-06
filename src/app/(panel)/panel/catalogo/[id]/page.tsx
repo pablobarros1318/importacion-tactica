@@ -7,6 +7,7 @@ import { listaAtributos } from '@/lib/catalogo'
 import { FormProducto, type Opcion, type ProductoEditable } from '@/components/catalogo/form-producto'
 import { FormVariante } from '@/components/catalogo/form-variante'
 import { RenombrarVariante } from '@/components/catalogo/renombrar-variante'
+import { EditarAtributos } from '@/components/catalogo/editar-atributos'
 import { CambiarClase } from '@/components/catalogo/cambiar-clase'
 import { CambiarUnidad } from '@/components/catalogo/cambiar-unidad'
 import { SubcategoriaVariante } from '@/components/catalogo/subcategoria-variante'
@@ -299,6 +300,13 @@ export default async function DetalleProducto({
                         varianteId={v.id}
                         productoId={productoId}
                         nombre={v.nombre_corto}
+                        sku={v.sku}
+                      />
+                      <EditarAtributos
+                        varianteId={v.id}
+                        productoId={productoId}
+                        atributosProducto={atributos}
+                        valores={v.atributos ?? {}}
                         sku={v.sku}
                       />
                       <CambiarClase

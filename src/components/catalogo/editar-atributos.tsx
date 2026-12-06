@@ -1,0 +1,94 @@
+'use client'
+
+import { useActionState, useState } from 'react'
+import { editarAtributosVariante, type EstadoABM } from '@/app/(panel)/panel/catalogo/acciones'
+
+const inicial: EstadoABM = {}
+
+/**
+ * Editar los valores de atributo de una variante ya creada.
+ *
+ * Muestra un campo por cada atributo que el producto define hoy, así una
+ * variante creada antes de que se sumara un atributo nuevo puede completarlo.
+ * Si a la variante le falta alguno, el botón lo avisa.
+ */
+export function EditarAtributos({
+  varianteId,
+  productoId,
+  atributosProducto,
+  valores,
+  sku,
+}: {
+  varianteId: number
+  productoId: number
+  atributosProducto: string[]
+  valores: Record<string, string>
+  sku: string
+}) {
+  const [abierto, setAbierto] = useState(false)
+  const [estado, accion, pendiente] = useActionState(editarAtributosVariante, inicial)
+
+  if (atributosProducto.length === 0) return null
+
+  const faltan = atributosProducto.filter((a) => !(valores?.[a] ?? '').trim())
+
+  if (!abierto) {
+    return (
+      <button
+        type="button"
+        onClick={() => setAbierto(true)}
+        className={
+          faltan.length
+            ? 'text-xs font-medium text-amber-700 underline-offset-4 hover:underline'
+            : 'text-xs text-stone-500 underline-offset-4 hover:text-stone-900 hover:underline'
+        }
+      >
+        {faltan.length ? `Completar ${faltan.join(', ')}` : 'Editar atributos'}
+      </button>
+    )
+  }
+
+  return (
+    <form action={accion} className="flex w-full flex-wrap items-end gap-2">
+      <input type="hidden" name="variante_id" value={varianteId} />
+      <input type="hidden" name="producto_id" value={productoId} />
+      {atributosProducto.map((a) => (
+        <label key={a} className="min-w-32 flex-1 text-xs">
+          <span className="mb-0.5 block font-medium capitalize text-stone-600">{a}</span>
+          <input type="hidden" name="attr_nombre" value={a} />
+          <input
+            name="attr_valor"
+            defaultValue={valores?.[a] ?? ''}
+            aria-label={`${a} de ${sku}`}
+            className="w-full rounded-md border border-stone-300 px-2.5 py-1 text-sm outline-none focus:border-stone-900"
+          />
+        </label>
+      ))}
+      <button
+        type="submit"
+        disabled={pendiente}
+        className="rounded-md bg-stone-900 px-3 py-1 text-xs font-medium text-white hover:bg-stone-800 disabled:opacity-60"
+      >
+        {pendiente ? 'Guardando…' : 'Guardar'}
+      </button>
+      <button
+        type="button"
+        onClick={() => setAbierto(false)}
+        className="px-2 py-1 text-xs text-stone-500 hover:text-stone-900"
+      >
+        Cancelar
+      </button>
+
+      {estado.error && (
+        <p role="alert" className="w-full text-xs text-red-700">
+          {estado.error}
+        </p>
+      )}
+      {estado.ok && (
+        <p role="status" className="w-full text-xs text-emerald-700">
+          {estado.ok}
+        </p>
+      )}
+    </form>
+  )
+}

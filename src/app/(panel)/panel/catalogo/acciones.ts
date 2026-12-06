@@ -819,3 +819,62 @@ export async function renombrarVariante(
   revalidatePath('/panel/stock')
   return { ok: `Listo: ${data} ahora se llama "${nombre_corto || data}".` }
 }
+
+/**
+ * Completa o corrige los valores de atributo de una variante ya creada.
+ *
+ * Hace falta sobre todo cuando al producto se le suma un atributo nuevo
+ * (por ejemplo "color de tapa"): las variantes viejas no lo tienen cargado y
+ * borrarlas para recrearlas no es opción si ya tuvieron movimientos.
+ *
+ * Sólo toca los atributos que llegan en el formulario; los demás que tuviera
+ * la variante se conservan. Un valor vacío quita ese atributo.
+ */
+export async function editarAtributosVariante(
+  _prev: EstadoABM,
+  formData: FormData,
+): Promise<EstadoABM> {
+  await requireAdmin()
+
+  const variante_id = Number(formData.get('variante_id'))
+  const producto_id = Number(formData.get('producto_id'))
+  if (!variante_id) return { error: 'Falta la variante.' }
+
+  const nombres = formData.getAll('attr_nombre').map(String)
+  const valores = formData.getAll('attr_valor').map(String)
+
+  const supabase = await createClient()
+  const { data: actual, error: errLeer } = await supabase
+    .from('variantes')
+    .select('atributos')
+    .eq('id', variante_id)
+    .maybeSingle()
+
+  if (errLeer || !actual) {
+    if (errLeer) loguear('editarAtributosVariante', errLeer)
+    return { error: 'No se encontró la variante.' }
+  }
+
+  const atributos: Record<string, string> = { ...((actual.atributos as Record<string, string>) ?? {}) }
+  nombres.forEach((n, i) => {
+    if (!n) return
+    const v = (valores[i] ?? '').trim()
+    if (v) atributos[n] = v
+    else delete atributos[n]
+  })
+
+  const { error } = await supabase
+    .from('variantes')
+    .update({ atributos })
+    .eq('id', variante_id)
+
+  if (error) {
+    loguear('editarAtributosVariante', error)
+    return { error: mensajeDeBase(error.message) }
+  }
+
+  revalidatePath(`/panel/catalogo/${producto_id}`)
+  revalidatePath('/panel/catalogo')
+  revalidatePath('/')
+  return { ok: 'Atributos guardados.' }
+}
