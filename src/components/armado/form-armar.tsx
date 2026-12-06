@@ -32,6 +32,8 @@ export type Armable = {
   armable: number
   libres: number
   insumos: Insumo[]
+  /** Tamaños de pack en los que se arma. Vacío: sólo suelta. */
+  packs: number[]
 }
 
 export function FormArmar({
@@ -50,12 +52,18 @@ export function FormArmar({
     armables.length === 1 ? armables[0].variante_id : '',
   )
   const [cantidad, setCantidad] = useState('')
+  // 0 es suelta; si no, el tamaño del pack. La cantidad escrita es de packs.
+  const [pack, setPack] = useState(0)
 
   const [estadoArmar, accionArmar, armando] = useActionState(registrarArmado, inicial)
   const [estadoPlan, accionPlan, planificando] = useActionState(planificarArmado, inicial)
 
   const elegido = armables.find((a) => a.variante_id === varianteId)
-  const n = Number(cantidad) || 0
+  const packsDelElegido = elegido?.packs ?? []
+  const tamPack = packsDelElegido.includes(pack) ? pack : 0
+  const escrita = Number(cantidad.replace(',', '.')) || 0
+  // Todo lo que sigue (techo, consumo de insumos) va en unidades
+  const n = tamPack ? escrita * tamPack : escrita
   const estado = modo === 'armar' ? estadoArmar : estadoPlan
   const pendiente = modo === 'armar' ? armando : planificando
 
@@ -114,7 +122,10 @@ export function FormArmar({
                 placeholder="Escribí para buscar…"
                 requerido
                 valorInicial={String(varianteId || '')}
-                alElegir={(v) => setVarianteId(Number(v) || '')}
+                alElegir={(v) => {
+                  setVarianteId(Number(v) || '')
+                  setPack(0)
+                }}
                 opciones={armables.map((a) => ({
                   valor: String(a.variante_id),
                   etiqueta: a.producto,
@@ -124,7 +135,9 @@ export function FormArmar({
             </label>
 
             <label className="text-sm">
-              <span className="mb-1 block font-medium">¿Cuántas?</span>
+              <span className="mb-1 block font-medium">
+                {tamPack ? `¿Cuántos packs de ${numero(tamPack)}?` : '¿Cuántas?'}
+              </span>
               <input
                 type="text"
                 inputMode="decimal"
@@ -143,13 +156,41 @@ export function FormArmar({
                     pasado ? 'text-amber-700' : 'text-stone-500',
                   ].join(' ')}
                 >
+                  {tamPack > 0 && escrita > 0 && `${numero(n)} unidades · `}
                   {pasado
-                    ? `Con los insumos que hay alcanza para ${numero(techo)}.`
-                    : `Hasta ${numero(techo)} con los insumos de esta sede.`}
+                    ? `Con los insumos que hay alcanza para ${numero(techo)}` +
+                      (tamPack ? ` (${numero(Math.floor(techo / tamPack))} packs).` : '.')
+                    : `Hasta ${numero(techo)} con los insumos de esta sede` +
+                      (tamPack ? ` (${numero(Math.floor(techo / tamPack))} packs).` : '.')}
                 </span>
               )}
             </label>
           </div>
+
+          <input type="hidden" name="pack" value={tamPack || ''} />
+          {packsDelElegido.length > 0 && (
+            <div className="text-sm">
+              <span className="mb-1 block font-medium">¿Cómo {modo === 'armar' ? 'quedó' : 'va'} armado?</span>
+              <div className="flex flex-wrap gap-1">
+                {[0, ...packsDelElegido].map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => setPack(t)}
+                    aria-pressed={tamPack === t}
+                    className={[
+                      'rounded-md border px-3 py-1.5 text-sm transition',
+                      tamPack === t
+                        ? 'border-stone-900 bg-stone-900 text-white'
+                        : 'border-stone-300 text-stone-600 hover:bg-stone-100',
+                    ].join(' ')}
+                  >
+                    {t ? `Packs de ${numero(t)}` : 'Sueltas'}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           {elegido && modo === 'armar' && (
             <div className="rounded-md bg-stone-50 px-3 py-3">

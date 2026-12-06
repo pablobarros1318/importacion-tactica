@@ -13,6 +13,7 @@ import { SubcategoriaVariante } from '@/components/catalogo/subcategoria-variant
 import { EditorReceta, type OpcionInsumo } from '@/components/catalogo/editor-receta'
 import { EditorPrecios } from '@/components/catalogo/editor-precios'
 import { EditorPresentaciones } from '@/components/catalogo/editor-presentaciones'
+import { EditorPacksArmado } from '@/components/catalogo/editor-packs-armado'
 import { EditorCosto, type Desglose } from '@/components/catalogo/editor-costo'
 import { BotonEliminar } from '@/components/catalogo/boton-eliminar'
 import { EditorFotos, type Foto } from '@/components/catalogo/editor-fotos'
@@ -30,6 +31,7 @@ type Variante = {
   peso_gr: number | null
   unidad: 'unidad' | 'gramo' | 'mililitro'
   categoria_id: number | null
+  packs_armado: number[] | null
 }
 
 export default async function DetalleProducto({
@@ -393,6 +395,26 @@ export default async function DetalleProducto({
                               receta={receta}
                             />
                           )}
+                        </div>
+                      </details>
+                    )}
+
+                    {v.es_compuesto && (
+                      <details className="rounded-md bg-stone-50 px-3 py-2">
+                        <summary className="cursor-pointer text-sm font-medium">
+                          Packs de armado{' '}
+                          <span className="font-normal text-stone-500">
+                            {(v.packs_armado ?? []).length
+                              ? `· de ${(v.packs_armado ?? []).map((t) => numero(t)).join(' y ')}`
+                              : '· se arma suelta'}
+                          </span>
+                        </summary>
+                        <div className="mt-3">
+                          <EditorPacksArmado
+                            varianteId={v.id}
+                            productoId={productoId}
+                            tamanios={(v.packs_armado ?? []).map(Number)}
+                          />
                         </div>
                       </details>
                     )}

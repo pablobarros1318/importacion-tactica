@@ -39,6 +39,20 @@ function leerMermas(formData: FormData): Record<string, number> {
   return out
 }
 
+/**
+ * Si se armó en packs, la cantidad del formulario es de packs: acá se pasa a
+ * unidades, que es en lo que se lleva el stock. `pack` vacío es suelta.
+ */
+function leerCantidad(formData: FormData) {
+  const escrita = numeroDe(formData.get('cantidad'))
+  const pack = Number(formData.get('pack')) || 0
+  if (escrita === null) return { escrita, pack, unidades: null }
+  return { escrita, pack, unidades: pack > 0 ? escrita * pack : escrita }
+}
+
+const enPacks = (packs: number, pack: number) =>
+  `${packs} ${packs === 1 ? 'pack' : 'packs'} de ${pack}`
+
 /** El caso normal: ya armé, lo registro. */
 export async function registrarArmado(
   _prev: EstadoArmado,
@@ -48,14 +62,17 @@ export async function registrarArmado(
 
   const sede_id = Number(formData.get('sede_id'))
   const variante_id = Number(formData.get('variante_id'))
-  const cantidad = numeroDe(formData.get('cantidad'))
+  const { escrita, pack, unidades: cantidad } = leerCantidad(formData)
   const notas = String(formData.get('notas') ?? '').trim()
   const mermas = leerMermas(formData)
   const valores = { cantidad: String(formData.get('cantidad') ?? ''), notas }
 
   if (!variante_id) return { error: 'Elegí qué armaste.', valores }
-  if (cantidad === null || cantidad <= 0) {
-    return { error: 'Poné cuántas unidades armaste.', valores }
+  if (cantidad === null || escrita === null || cantidad <= 0) {
+    return { error: pack ? 'Poné cuántos packs armaste.' : 'Poné cuántas unidades armaste.', valores }
+  }
+  if (pack && !Number.isInteger(escrita)) {
+    return { error: 'Los packs se cuentan enteros.', valores }
   }
 
   const supabase = await createClient()
@@ -79,12 +96,73 @@ export async function registrarArmado(
   revalidatePath('/panel/armado')
   revalidatePath('/panel/stock')
 
+  // Las unidades ya entraron como sueltas; ahora se marcan cerradas en packs.
+  // Si esto fallara, el armado igual quedó bien registrado: sólo falta decir
+  // cómo está armado, y eso se corrige desde la tabla.
+  if (pack) {
+    const { error: errPacks } = await supabase.rpc('fn_ajustar_packs', {
+      p_sede_id: sede_id,
+      p_variante_id: variante_id,
+      p_packs: { [pack]: escrita },
+      p_absoluto: false,
+    })
+    if (errPacks) {
+      loguear('registrarArmado/packs', errPacks)
+      return {
+        error:
+          `Orden ${data}: ${cantidad} unidades armadas, pero no se pudieron marcar ` +
+          `como ${enPacks(escrita, pack)} (${errPacks.message}). Quedaron como sueltas: ` +
+          'corregilo desde "¿Qué dejé armado?".',
+      }
+    }
+  }
+
   const rotas = Object.values(mermas).reduce((a, b) => a + b, 0)
   return {
     ok:
       `Orden ${data}: ${cantidad} unidades armadas` +
+      (pack ? ` en ${enPacks(escrita, pack)}` : '') +
       (rotas > 0 ? `, ${rotas} insumos rotos anotados.` : '.'),
   }
+}
+
+/** Decir cómo está armado lo que hay: cuántos packs cerrados de cada tamaño. */
+export async function ajustarPacks(
+  _prev: EstadoArmado,
+  formData: FormData,
+): Promise<EstadoArmado> {
+  await requireAdmin()
+
+  const sede_id = Number(formData.get('sede_id'))
+  const variante_id = Number(formData.get('variante_id'))
+  const tamanios = formData.getAll('pack_tamanio').map((v) => Number(v))
+  const cantidades = formData.getAll('pack_cantidad').map((v) => numeroDe(v) ?? 0)
+
+  if (!sede_id || !variante_id) return { error: 'Falta el producto.' }
+  if (cantidades.some((c) => c < 0 || !Number.isInteger(c))) {
+    return { error: 'Los packs se cuentan enteros.' }
+  }
+
+  const packs: Record<string, number> = {}
+  tamanios.forEach((t, i) => {
+    if (t > 0 && cantidades[i] > 0) packs[t] = cantidades[i]
+  })
+
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('fn_ajustar_packs', {
+    p_sede_id: sede_id,
+    p_variante_id: variante_id,
+    p_packs: packs,
+    p_absoluto: true,
+  })
+
+  if (error) {
+    loguear('ajustarPacks', error)
+    return { error: error.message }
+  }
+
+  revalidatePath('/panel/armado')
+  return { ok: 'Listo.' }
 }
 
 /** Dejar anotado algo para armar después. */
@@ -96,19 +174,28 @@ export async function planificarArmado(
 
   const sede_id = Number(formData.get('sede_id'))
   const variante_id = Number(formData.get('variante_id'))
-  const cantidad = numeroDe(formData.get('cantidad'))
+  const { escrita, pack, unidades: cantidad } = leerCantidad(formData)
   const notas = String(formData.get('notas') ?? '').trim()
   const valores = { cantidad: String(formData.get('cantidad') ?? ''), notas }
 
   if (!variante_id) return { error: 'Elegí qué hay que armar.', valores }
-  if (cantidad === null || cantidad <= 0) return { error: 'Poné la cantidad.', valores }
+  if (cantidad === null || escrita === null || cantidad <= 0) {
+    return { error: 'Poné la cantidad.', valores }
+  }
+  if (pack && !Number.isInteger(escrita)) {
+    return { error: 'Los packs se cuentan enteros.', valores }
+  }
+
+  // La orden se guarda en unidades; que iba en packs queda dicho en la nota,
+  // que es lo que lee quien la arma.
+  const nota = [pack ? `en ${enPacks(escrita, pack)}` : '', notas].filter(Boolean).join(' · ')
 
   const supabase = await createClient()
   const { data, error } = await supabase.rpc('fn_planificar_armado', {
     p_sede_id: sede_id,
     p_variante_id: variante_id,
     p_cantidad: cantidad,
-    p_notas: notas || null,
+    p_notas: nota || null,
     p_usuario_id: perfil.id,
     p_importacion_id: Number(formData.get('importacion_id')) || null,
   })

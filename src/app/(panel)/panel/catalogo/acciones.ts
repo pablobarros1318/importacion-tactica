@@ -335,6 +335,54 @@ export async function guardarPresentaciones(
   return { ok: items.length ? 'Paquetes guardados.' : 'Se quitaron los paquetes.' }
 }
 
+/**
+ * En qué tamaños de pack se arma un producto armado (decanters de a 50, de a
+ * 100…). No toca el precio: sólo habilita registrar el armado en packs y ver
+ * cómo está armado lo que hay.
+ */
+export async function guardarPacksArmado(
+  _prev: EstadoABM,
+  formData: FormData,
+): Promise<EstadoABM> {
+  await requireAdmin()
+
+  const variante_id = Number(formData.get('variante_id'))
+  const producto_id = Number(formData.get('producto_id'))
+  const texto = String(formData.get('tamanios') ?? '')
+
+  if (!variante_id) return { error: 'Falta la variante.' }
+
+  const partes = texto
+    .split(/[\s,;/]+/)
+    .map((x) => x.trim())
+    .filter(Boolean)
+  const tamanios = partes.map((x) => Number(x.replace(/\./g, '')))
+  const malo = partes.find((_, i) => !Number.isInteger(tamanios[i]) || tamanios[i] < 2)
+  if (malo !== undefined) {
+    return {
+      error: `"${malo}" no es un tamaño de pack: tienen que ser números enteros de 2 en adelante.`,
+      valores: { tamanios: texto },
+    }
+  }
+
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('fn_guardar_packs_armado', {
+    p_variante_id: variante_id,
+    p_tamanios: [...new Set(tamanios)].sort((a, b) => a - b),
+  })
+
+  if (error) {
+    loguear('guardarPacksArmado', error)
+    return { error: mensajeDeBase(error.message), valores: { tamanios: texto } }
+  }
+
+  revalidatePath(`/panel/catalogo/${producto_id}`)
+  revalidatePath('/panel/armado')
+  return {
+    ok: tamanios.length ? 'Packs guardados.' : 'Ahora se arma sólo suelta.',
+  }
+}
+
 /* ----------------------------------------------------------------- fotos -- */
 
 /**

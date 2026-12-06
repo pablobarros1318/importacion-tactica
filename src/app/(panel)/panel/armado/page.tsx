@@ -6,6 +6,11 @@ import { numero, pesos, fecha, haceCuanto, pesosCosto } from '@/lib/format'
 import { FormArmar, type Armable, type Insumo, type Embarque } from '@/components/armado/form-armar'
 import { FormDesarmar, type Desarmable } from '@/components/armado/form-desarmar'
 import { CerrarOrden } from '@/components/armado/cerrar-orden'
+import {
+  EmpaqueArmado,
+  resumenEmpaque,
+  type PackArmado,
+} from '@/components/armado/empaque-armado'
 import { ordenarPor } from '@/lib/orden'
 
 export const metadata = { title: 'Armado' }
@@ -79,7 +84,7 @@ export default async function Armado() {
   }
 
   const supabase = await createClient()
-  const [dispRes, ordenesRes, queArmarRes, embarquesRes] = await Promise.all([
+  const [dispRes, ordenesRes, queArmarRes, embarquesRes, packsRes, tamaniosRes] = await Promise.all([
     supabase.from('v_disponibilidad').select('*').eq('sede_id', sede.id).order('sku'),
     supabase
       .from('v_ordenes_armado')
@@ -93,7 +98,34 @@ export default async function Armado() {
       .eq('estado', 'recibida')
       .order('id', { ascending: false })
       .limit(10),
+    // Cómo está armado lo que hay: cuántas unidades están cerradas en packs
+    supabase.from('v_packs_armados').select('variante_id, packs, sueltas').eq('sede_id', sede.id),
+    // En qué tamaños se arma cada uno, aunque hoy no haya nada armado
+    supabase
+      .from('variantes')
+      .select('id, packs_armado')
+      .eq('es_compuesto', true)
+      .eq('activo', true),
   ])
+
+  if (packsRes.error) console.error('[armado] packs', packsRes.error.message)
+  const packsDe = new Map(
+    ((packsRes.data ?? []) as { variante_id: number; packs: PackArmado[]; sueltas: number }[]).map(
+      (p) => [
+        Number(p.variante_id),
+        {
+          packs: (p.packs ?? []).map((x) => ({ tamanio: Number(x.tamanio), packs: Number(x.packs) })),
+          sueltas: Number(p.sueltas),
+        },
+      ],
+    ),
+  )
+  const tamaniosDe = new Map(
+    ((tamaniosRes.data ?? []) as { id: number; packs_armado: number[] | null }[]).map((v) => [
+      Number(v.id),
+      (v.packs_armado ?? []).map(Number),
+    ]),
+  )
 
   if (dispRes.error) console.error('[armado]', dispRes.error.message)
 
@@ -140,6 +172,7 @@ export default async function Armado() {
       producto: c.nombre_corto ?? c.producto,
       armable: Number(c.armable),
       libres: Number(c.armado_disponible),
+      packs: tamaniosDe.get(Number(c.variante_id)) ?? [],
       insumos: (recetaDe.get(Number(c.variante_id)) ?? []).map((i) => ({
         ...i,
         componente_id: Number(i.componente_id),
@@ -268,6 +301,34 @@ export default async function Armado() {
                       {c.nombre_corto ?? c.producto}
                     </Link>
                     <span className="ml-2 text-xs text-stone-400">{c.sku}</span>
+                    {(() => {
+                      const vid = Number(c.variante_id)
+                      const tam = tamaniosDe.get(vid) ?? []
+                      const emp = packsDe.get(vid) ?? {
+                        packs: [],
+                        sueltas: Number(c.armado_fisico),
+                      }
+                      // Un armado que nunca se cerró en packs no necesita
+                      // decir "todas sueltas": es lo de siempre.
+                      if (tam.length === 0 && emp.packs.length === 0) return null
+                      return (
+                        <details className="mt-1">
+                          <summary className="cursor-pointer text-xs text-stone-500">
+                            {resumenEmpaque(emp.packs, emp.sueltas)}
+                          </summary>
+                          <div className="mt-2">
+                            <EmpaqueArmado
+                              key={JSON.stringify(emp.packs)}
+                              sedeId={Number(sede.id)}
+                              varianteId={vid}
+                              fisico={Number(c.armado_fisico)}
+                              tamanios={tam}
+                              packs={emp.packs}
+                            />
+                          </div>
+                        </details>
+                      )
+                    })()}
                   </td>
                   <td className="px-2 py-2 text-right tabular-nums">
                     <span

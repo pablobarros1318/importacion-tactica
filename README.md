@@ -156,6 +156,23 @@ consumo normal de la receta se descuenta solo; en el recuadro de rotura va
 También se puede **anotar una orden para después** — no mueve stock hasta que se
 cierra — y **desarmar**, que devuelve los insumos cuando se armó de más.
 
+### Sueltas o en packs
+
+Algunos armados (los decanters) se arman sueltos o cerrados en packs de 50, de
+100… En la ficha del producto, **Packs de armado** dice en qué tamaños se
+cierra. Con eso, el formulario de Armado pregunta si quedó *suelta* o en
+*packs de N*, y la cantidad se escribe en packs.
+
+El stock sigue en **unidades** — 3 packs de 50 son 150 en `stock` y en el libro
+mayor — y **el precio no cambia**: sigue por escalones. Lo que se agrega es
+saber cómo está armado lo que hay: en *¿Qué dejé armado?* cada producto dice,
+por ejemplo, *1 × 100 · 2 × 50 · 30 sueltas*, y desde ahí se corrige (abrir un
+pack de 100 en dos de 50, cerrar sueltas en un pack).
+
+Cuando el stock baja, los packs acompañan solos: si salen justo las unidades de
+un pack, se da por salido ese pack; si no, se abre el más chico que cubra la
+diferencia y el resto queda suelto.
+
 ### Las funciones que mueven stock están cerradas
 
 Las funciones que tocan stock corren con permisos elevados (necesitan saltearse
