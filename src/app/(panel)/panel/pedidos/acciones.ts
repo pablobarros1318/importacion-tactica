@@ -159,53 +159,82 @@ export async function cambiarEstado(
   return { ok: `El pedido pasó a ${estado}.` }
 }
 
-export async function registrarPago(
+/**
+ * Un pago de un pedido: una seña, una parte, o lo que falta.
+ *
+ * Un pedido se puede pagar en varias veces y con distintos métodos. Queda
+ * pagado —y puede salir— recién cuando los pagos cubren el total.
+ */
+export async function agregarPago(
   _prev: EstadoPed,
   formData: FormData,
 ): Promise<EstadoPed> {
   await requireAdmin()
   const pedido_id = Number(formData.get('pedido_id'))
-
   const metodo = String(formData.get('metodo_pago') ?? '').trim()
-  // El descuento por efectivo dejó de ser automático: viaja sólo si el que
-  // cobra lo tildó. Sin el campo, se cobra el total.
-  const conDescuento = String(formData.get('descuento_efectivo') ?? '') === '1'
+  const crudo = String(formData.get('monto') ?? '').trim()
+  const monto = crudo === '' ? NaN : aNumero(crudo)
+  const saldar = String(formData.get('saldar') ?? '') === '1'
+  const valores = { monto: crudo, referencia_pago: String(formData.get('referencia_pago') ?? '') }
 
-  // Un monto a mano: una atención a un cliente, un redondeo. Vacío significa
-  // "el que corresponda", no "cero".
-  const crudo = String(formData.get('monto_cobrado') ?? '').trim()
-  const monto = crudo === '' ? null : aNumero(crudo)
-  if (monto !== null && (!Number.isFinite(monto) || monto < 0)) {
-    return { error: 'El monto cobrado no se entiende. Poné un número.' }
+  if (!Number.isFinite(monto) || monto < 0 || (monto === 0 && !saldar)) {
+    return { error: 'Poné cuánto pagó: un número mayor a cero.', valores }
   }
 
   const supabase = await createClient()
-  // Devuelve lo que efectivamente entró.
-  const { data, error } = await supabase.rpc('fn_registrar_pago', {
+  const { data, error } = await supabase.rpc('fn_agregar_pago_pedido', {
     p_pedido_id: pedido_id,
-    p_metodo: metodo || null,
-    p_referencia: String(formData.get('referencia_pago') ?? '').trim() || null,
-    p_descuento_efectivo: conDescuento,
     p_monto: monto,
+    p_metodo: metodo || null,
+    p_referencia: valores.referencia_pago.trim() || null,
+    p_senia: String(formData.get('es_senia') ?? '') === '1',
+    p_descuento_efectivo: String(formData.get('descuento_efectivo') ?? '') === '1',
+    p_saldar: saldar,
   })
 
   if (error) {
-    loguear('registrarPago', error)
+    loguear('agregarPago', error)
+    return { error: error.message, valores }
+  }
+
+  revalidatePath(`/panel/pedidos/${pedido_id}`)
+  revalidatePath('/panel/pedidos')
+  revalidatePath('/panel/reportes')
+  const falta = Number(data ?? 0)
+  return {
+    ok:
+      falta > 0
+        ? `Pago anotado: ${pesosOk(monto)}. Falta ${pesosOk(falta)} para poder entregarlo.`
+        : `Pago anotado: ${pesosOk(monto)}. El pedido quedó pagado.`,
+  }
+}
+
+/** Quitar un pago mal cargado, o una seña que se devolvió. */
+export async function quitarPago(
+  _prev: EstadoPed,
+  formData: FormData,
+): Promise<EstadoPed> {
+  await requireAdmin()
+  const pedido_id = Number(formData.get('pedido_id'))
+  const pago_id = Number(formData.get('pago_id'))
+
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('fn_quitar_pago_pedido', { p_pago_id: pago_id })
+
+  if (error) {
+    loguear('quitarPago', error)
     return { error: error.message }
   }
 
   revalidatePath(`/panel/pedidos/${pedido_id}`)
   revalidatePath('/panel/pedidos')
   revalidatePath('/panel/reportes')
-  const cobrado = `$${Number(data ?? 0).toLocaleString('es-AR', { minimumFractionDigits: 2 })}`
-  return {
-    ok:
-      monto !== null
-        ? `Pago registrado: ${cobrado}, el monto que pusiste.`
-        : conDescuento
-          ? `Pago registrado: ${cobrado} con el descuento por efectivo.`
-          : `Pago registrado: ${cobrado}.`,
-  }
+  revalidatePath('/panel/cuentas', 'layout')
+  return { ok: 'Pago quitado.' }
+}
+
+function pesosOk(n: number) {
+  return `$${n.toLocaleString('es-AR', { minimumFractionDigits: 2 })}`
 }
 
 /**

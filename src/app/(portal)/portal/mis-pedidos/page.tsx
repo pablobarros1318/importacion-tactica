@@ -54,12 +54,20 @@ export default async function MisPedidos({
   const { nuevo } = await searchParams
   const supabase = await createClient()
 
-  const [pedRes, itemsRes, ctaRes] = await Promise.all([
+  const [pedRes, itemsRes, ctaRes, pagRes] = await Promise.all([
     supabase.from('v_mis_pedidos').select('*').order('id', { ascending: false }),
     supabase.from('v_mis_pedido_items').select('*'),
     supabase.from('v_mi_cuenta_pedidos').select('pedido_id'),
+    supabase.from('v_mis_pedidos_pagado').select('pedido_id, pagado').gt('pagado', 0),
   ])
   const aCuenta = new Set((ctaRes.data ?? []).map((r) => Number(r.pedido_id)))
+  // Lo que ya pagó de cada pedido que todavía no está pago completo (la seña).
+  const pagadoDe = new Map(
+    ((pagRes.data ?? []) as { pedido_id: number; pagado: number }[]).map((r) => [
+      Number(r.pedido_id),
+      Number(r.pagado),
+    ]),
+  )
 
   const pedidos = (pedRes.data ?? []) as Pedido[]
   const items = (itemsRes.data ?? []) as Item[]
@@ -154,6 +162,10 @@ export default async function MisPedidos({
                       ? ' · pago recibido'
                       : aCuenta.has(Number(p.id))
                         ? ' · a cuenta corriente'
+                      : pagadoDe.has(Number(p.id)) && p.estado !== 'cancelado'
+                        ? ` · recibimos ${pesos(pagadoDe.get(Number(p.id)) ?? 0)}, falta ${pesos(
+                            Math.max(Number(p.total_cobrado ?? p.total) - (pagadoDe.get(Number(p.id)) ?? 0), 0),
+                          )}`
                       : p.estado !== 'cancelado'
                         ? ' · te escribimos para coordinar el pago'
                         : ''}

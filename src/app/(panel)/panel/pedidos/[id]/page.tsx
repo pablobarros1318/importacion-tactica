@@ -15,7 +15,9 @@ import {
   FormSede,
   FormCostoEnvio,
   CerrarArmadoPedido,
+  ListaPagos,
   type OrdenAbierta,
+  type PagoPedido,
 } from '@/components/pedidos/acciones-pedido'
 import { eliminarPedido } from '../acciones'
 import { ElegirPacks } from '@/components/pedidos/elegir-packs'
@@ -131,7 +133,7 @@ export default async function DetallePedido({
 
   // Cuenta corriente: si este pedido está a cuenta, y si el cliente tiene
   // cuenta (con su saldo). Va aparte de v_pedidos para no tocar esa vista.
-  const [ctaPedRes, ctaCliRes] = await Promise.all([
+  const [ctaPedRes, ctaCliRes, pagosRes] = await Promise.all([
     supabase
       .from('v_cuenta_pedidos')
       .select('monto, pendiente, a_cuenta_at')
@@ -142,7 +144,18 @@ export default async function DetallePedido({
       .select('habilitada, saldo')
       .eq('cliente_id', p.cliente_id)
       .maybeSingle(),
+    supabase
+      .from('pedido_pagos')
+      .select('id, monto, descuento, metodo, referencia, es_senia, created_at')
+      .eq('pedido_id', pedidoId)
+      .order('id'),
   ])
+  if (pagosRes.error) console.error('[pedido] pagos', pagosRes.error.message)
+  const pagos = (pagosRes.data ?? []) as PagoPedido[]
+  // Lo que entró por el pedido y lo que falta. Un pedido queda pagado recién
+  // cuando los pagos (más sus descuentos) cubren el total.
+  const yaPagado = pagos.reduce((a, x) => a + Number(x.monto), 0)
+  const yaDescontado = pagos.reduce((a, x) => a + Number(x.descuento), 0)
   const ctaPedido = ctaPedRes.data as
     | { monto: number; pendiente: number; a_cuenta_at: string }
     | null
@@ -175,6 +188,8 @@ export default async function DetallePedido({
   const pagado = p.estado_pago === 'pagado'
   // Para el flujo, un pedido a cuenta es como uno pagado: puede salir.
   const resuelto = pagado || aCuenta
+  const saldo = Math.max(Math.round((Number(p.total) - yaPagado - yaDescontado) * 100) / 100, 0)
+  const haySenia = pagos.some((x) => x.es_senia)
   const aArmar = Number(p.a_armar)
   const descuentoEfectivo = Number(descRes.data ?? 0.1)
   const descuento = Number(p.descuento_pago ?? 0)
@@ -247,7 +262,11 @@ export default async function DetallePedido({
                 ? Number(ctaPedido?.pendiente) > 0
                   ? 'a cuenta · debe'
                   : 'a cuenta · saldado'
-                : 'falta cobrar'}
+                : yaPagado > 0
+                  ? haySenia
+                    ? 'señado'
+                    : 'pago parcial'
+                  : 'falta cobrar'}
           </span>
         </div>
         <p className="mt-1 text-sm text-stone-500">
@@ -279,6 +298,8 @@ export default async function DetallePedido({
           aArmar={aArmar}
           esEnvio={esEnvio}
           seguimiento={p.seguimiento}
+          saldo={saldo}
+          pagoParcial={yaPagado}
         />
 
         {/* De qué sede sale. Va acá arriba porque se decide antes de
@@ -302,14 +323,23 @@ export default async function DetallePedido({
             <h2 className="font-medium">Cobro</h2>
             <p className="mt-0.5 text-xs text-stone-500">
               {puedeACuenta
-                ? 'Cobralo ahora o dáselo a cuenta corriente: sin una de las dos el pedido no se entrega.'
-                : 'El cliente paga antes de recibir: sin esto el pedido no se entrega.'}
+                ? 'Cobralo (de una o en partes, con seña si querés) o dáselo a cuenta corriente: sin el pago completo o la cuenta, el pedido no se entrega.'
+                : 'Se puede pagar en partes y con distintos métodos, o dejar una seña. Hasta que no esté pago completo, el pedido no se entrega.'}
             </p>
           </div>
+          {pagos.length > 0 && (
+            <div className="border-b border-stone-100 px-4 py-3">
+              <h3 className="mb-1 text-xs font-medium text-stone-500">Pagos anotados</h3>
+              <ListaPagos pedidoId={pedidoId} pagos={pagos} puedeQuitar />
+            </div>
+          )}
           <div className="px-4 py-4">
             <FormPago
               pedidoId={pedidoId}
               total={Number(p.total)}
+              saldo={saldo}
+              pagado={yaPagado}
+              estado={p.estado}
               descuentoEfectivo={descuentoEfectivo}
             />
           </div>
@@ -318,8 +348,9 @@ export default async function DetallePedido({
               <h3 className="mb-2 text-sm font-medium">O dáselo a cuenta corriente</h3>
               <FormDarACuenta
                 pedidoId={pedidoId}
-                total={Number(p.total)}
+                total={saldo}
                 saldo={Number(ctaCliente?.saldo ?? 0)}
+                pagado={yaPagado}
               />
             </div>
           )}
@@ -344,7 +375,20 @@ export default async function DetallePedido({
                 Ver la cuenta de {p.cliente}
               </Link>
             </span>
+            {yaPagado > 0 && (
+              <span className="mt-0.5 block text-xs text-indigo-800">
+                Antes de darlo a cuenta pagó {pesos(yaPagado)} en el pedido: eso no
+                se debe.
+              </span>
+            )}
           </p>
+          {pagos.length > 0 && (
+            <ListaPagos
+              pedidoId={pedidoId}
+              pagos={pagos}
+              puedeQuitar={p.entregado_at == null}
+            />
+          )}
           <div className="flex flex-wrap items-center gap-4">
             <FormCorregirCobro
               pedidoId={pedidoId}
@@ -360,8 +404,9 @@ export default async function DetallePedido({
         <div className="space-y-2 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
           <p>
             Cobrado {pesos(Number(p.total_cobrado))}
-            {p.metodo_pago && ` por ${p.metodo_pago}`}
-            {p.referencia_pago && ` (${p.referencia_pago})`}
+            {pagos.length <= 1 && p.metodo_pago && ` por ${p.metodo_pago}`}
+            {pagos.length <= 1 && p.referencia_pago && ` (${p.referencia_pago})`}
+            {pagos.length > 1 && ` en ${pagos.length} pagos`}
             {p.pagado_at && ` · ${fechaHora(p.pagado_at)}`}
             {descuento > 0 && (
               <span className="mt-0.5 block text-xs text-emerald-800">
@@ -372,7 +417,28 @@ export default async function DetallePedido({
               </span>
             )}
           </p>
+          {pagos.length > 1 && (
+            <ListaPagos
+              pedidoId={pedidoId}
+              pagos={pagos}
+              puedeQuitar={p.entregado_at == null}
+            />
+          )}
+          {pagos.length === 1 && p.entregado_at == null && (
+            <ListaPagos pedidoId={pedidoId} pagos={pagos} puedeQuitar />
+          )}
           <FormCorregirCobro pedidoId={pedidoId} cobrado={Number(p.total_cobrado)} />
+        </div>
+      )}
+
+      {/* Pagos de un pedido cancelado: la seña quedó anotada. Se puede quitar
+          si se devolvió. */}
+      {p.estado === 'cancelado' && pagos.length > 0 && (
+        <div className="space-y-1 rounded-lg border border-stone-200 bg-white px-4 py-3 text-sm">
+          <p>
+            Tenía {pesos(yaPagado)} pagados. Si se devolvieron, quitá los pagos.
+          </p>
+          <ListaPagos pedidoId={pedidoId} pagos={pagos} puedeQuitar />
         </div>
       )}
 
@@ -620,7 +686,7 @@ export default async function DetallePedido({
         </p>
       )}
 
-      {editable && !p.stock_reservado && (
+      {editable && !p.stock_reservado && pagos.length === 0 && (
         <form action={eliminarPedido}>
           <input type="hidden" name="pedido_id" value={pedidoId} />
           <button

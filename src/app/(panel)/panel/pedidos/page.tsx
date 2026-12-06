@@ -61,6 +61,18 @@ export default async function Pedidos({
     : { data: [] }
   const aCuenta = new Set(((ctaData ?? []) as { pedido_id: number }[]).map((x) => Number(x.pedido_id)))
 
+  // Los que tienen una seña o un pago parcial: todavía falta cobrar, pero no todo.
+  const { data: pagData } = todos.length
+    ? await supabase
+        .from('pedidos')
+        .select('id, pagado')
+        .in('id', todos.map((p) => p.id))
+        .gt('pagado', 0)
+    : { data: [] }
+  const pagadoDe = new Map(
+    ((pagData ?? []) as { id: number; pagado: number }[]).map((x) => [Number(x.id), Number(x.pagado)]),
+  )
+
   const abiertos = todos.filter(
     (p) => !['entregado', 'cancelado'].includes(p.estado),
   )
@@ -196,6 +208,10 @@ export default async function Pedidos({
                       <span className="text-emerald-700">pagado</span>
                     ) : aCuenta.has(p.id) ? (
                       <span className="text-indigo-700">a cuenta</span>
+                    ) : pagadoDe.has(p.id) ? (
+                      <span className="text-amber-700">
+                        pagó {pesos(pagadoDe.get(p.id) ?? 0)}
+                      </span>
                     ) : (
                       <span className="text-amber-700">falta cobrar</span>
                     )}
