@@ -58,7 +58,8 @@ export interface Cliente {
   nombre_contacto: string
   nombre: string | null
   apellido: string | null
-  tipo_envio: 'domicilio' | 'sucursal' | null
+  /** Opcional: se propone cuando el pedido va a sucursal. */
+  sucursal_correo: string | null
   cuit_dni: string | null
   email: string | null
   telefono: string | null
@@ -85,7 +86,14 @@ export interface Pedido {
   estado: EstadoPedido
   canal: CanalPedido
   metodo_entrega: MetodoEntrega
+  /** El envío armado en un renglón: "A domicilio: Belgrano 1234, …". */
   direccion_envio: string | null
+  tipo_envio: 'domicilio' | 'sucursal' | null
+  domicilio_envio: string | null
+  sucursal_envio: string | null
+  ciudad_envio: string | null
+  provincia_envio: string | null
+  codigo_postal_envio: string | null
   total: number
   estado_pago: EstadoPago
   metodo_pago: string | null

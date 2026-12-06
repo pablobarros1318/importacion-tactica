@@ -2,7 +2,7 @@
 
 import { useActionState } from 'react'
 import { guardarMisDatos, type EstadoPortal } from '@/app/(portal)/portal/acciones'
-import { CamposEnvio, CamposNombre } from '@/components/clientes/campos-cliente'
+import { CamposDomicilio, CamposNombre } from '@/components/clientes/campos-cliente'
 
 const inicial: EstadoPortal = {}
 const campo =
@@ -12,12 +12,12 @@ export type MisDatos = {
   nombre_contacto: string
   nombre: string | null
   apellido: string | null
-  tipo_envio: string | null
   email: string | null
   telefono: string | null
   whatsapp: string | null
   instagram: string | null
   direccion: string | null
+  sucursal_correo: string | null
   ciudad: string | null
   provincia: string | null
   codigo_postal: string | null
@@ -40,8 +40,8 @@ export function FormMisDatos({
   const valores = {
     nombre: v('nombre') || (estado.valores ? '' : v('nombre_contacto')),
     apellido: v('apellido'),
-    tipo_envio: v('tipo_envio'),
     direccion: v('direccion'),
+    sucursal_correo: v('sucursal_correo'),
     ciudad: v('ciudad'),
     provincia: v('provincia'),
     codigo_postal: v('codigo_postal'),
@@ -76,9 +76,9 @@ export function FormMisDatos({
         </label>
 
         <div className="sm:col-span-2">
-          <CamposEnvio valores={valores} clase={campo} />
+          <CamposDomicilio valores={valores} clase={campo} />
           <span className="mt-1 block text-xs text-stone-500">
-            Si pedís con envío, usamos estos datos por defecto.
+            Si pedís con envío, te proponemos estos datos. La dirección y la sucursal son opcionales.
           </span>
         </div>
 

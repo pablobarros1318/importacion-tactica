@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { useActionState } from 'react'
 import { registrarse, type EstadoFormulario } from '../actions'
 import { CampoContrasena } from '@/components/campo-contrasena'
-import { CamposEnvio, CamposNombre } from '@/components/clientes/campos-cliente'
+import { CamposDomicilio, CamposNombre } from '@/components/clientes/campos-cliente'
 
 const inicial: EstadoFormulario = {}
 
@@ -73,7 +73,7 @@ export default function RegistroPage() {
         <p className="text-xs text-tinta-suave">Es por donde te avisamos cuando el pedido esté listo.</p>
       </div>
 
-      <CamposEnvio valores={estado.valores ?? {}} clase={campo} claseEtiqueta={etiqueta} compacto />
+      <CamposDomicilio valores={estado.valores ?? {}} clase={campo} claseEtiqueta={etiqueta} compacto />
 
       <CampoContrasena
         id="password"

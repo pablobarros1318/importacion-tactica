@@ -10,12 +10,12 @@ export default async function MisDatosPage() {
   const supabase = await createClient()
   await supabase.rpc('fn_asegurar_cliente')
 
-  const [datosRes, envioRes, sedes] = await Promise.all([
+  const [datosRes, nombreRes, sedes] = await Promise.all([
     supabase.from('v_mis_datos').select('*').maybeSingle(),
-    supabase.from('v_mi_envio').select('nombre, apellido, tipo_envio').maybeSingle(),
+    supabase.from('v_mi_ficha').select('nombre, apellido, sucursal_correo').maybeSingle(),
     getSedes(),
   ])
-  const datos = datosRes.data ? { ...datosRes.data, ...(envioRes.data ?? {}) } : null
+  const datos = datosRes.data ? { ...datosRes.data, ...(nombreRes.data ?? {}) } : null
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">

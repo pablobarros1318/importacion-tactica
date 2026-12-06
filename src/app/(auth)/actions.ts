@@ -5,7 +5,7 @@ import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { ConfigInvalida } from '@/lib/supabase/config'
 import { getOrigen } from '@/lib/url'
-import { CAMPOS_ENVIO, validarDatosCliente } from '@/lib/datos-cliente'
+import { CAMPOS_CLIENTE, validarDatosCliente } from '@/lib/datos-cliente'
 
 /**
  * React 19 limpia los campos de un formulario después de ejecutar su action.
@@ -21,8 +21,8 @@ export type EstadoFormulario = {
     nombre?: string
     apellido?: string
     whatsapp?: string
-    tipo_envio?: string
     direccion?: string
+    sucursal_correo?: string
     ciudad?: string
     provincia?: string
     codigo_postal?: string
@@ -105,8 +105,8 @@ export async function registrarse(
   formData: FormData,
 ): Promise<EstadoFormulario> {
   const cliente = Object.fromEntries(
-    CAMPOS_ENVIO.map((k) => [k, String(formData.get(k) ?? '').trim()]),
-  ) as Record<(typeof CAMPOS_ENVIO)[number], string>
+    CAMPOS_CLIENTE.map((k) => [k, String(formData.get(k) ?? '').trim()]),
+  ) as Record<(typeof CAMPOS_CLIENTE)[number], string>
   const email = String(formData.get('email') ?? '').trim()
   const whatsapp = String(formData.get('whatsapp') ?? '').trim()
   const password = String(formData.get('password') ?? '')
@@ -148,8 +148,8 @@ export async function registrarse(
         whatsapp,
         cliente_nombre: cliente.nombre,
         cliente_apellido: cliente.apellido,
-        cliente_tipo_envio: cliente.tipo_envio,
         cliente_direccion: cliente.direccion,
+        cliente_sucursal_correo: cliente.sucursal_correo,
         cliente_ciudad: cliente.ciudad,
         cliente_provincia: cliente.provincia,
         cliente_codigo_postal: cliente.codigo_postal,

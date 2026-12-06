@@ -24,15 +24,24 @@ export default async function PortalCatalogo() {
 
   // La misma vista que la portada abierta: una sola fuente de verdad, y de paso
   // la cantidad exacta de stock tampoco viaja al navegador del cliente.
-  const [catRes, rubrosRes, misDatos] = await Promise.all([
+  const [catRes, rubrosRes, misDatos, miFicha] = await Promise.all([
     supabase.from('v_vidriera').select('*').order('producto'),
     supabase.from('v_categorias_publicas')
       .select('id, padre_id, slug, nombre, nivel, orden, productos')
       .order('orden'),
     supabase
       .from('v_mis_datos')
-      .select('direccion')
-      .maybeSingle<{ direccion: string | null }>(),
+      .select('direccion, ciudad, provincia, codigo_postal')
+      .maybeSingle<{
+        direccion: string | null
+        ciudad: string | null
+        provincia: string | null
+        codigo_postal: string | null
+      }>(),
+    supabase
+      .from('v_mi_ficha')
+      .select('sucursal_correo')
+      .maybeSingle<{ sucursal_correo: string | null }>(),
   ])
 
   if (catRes.error) console.error('[portal]', catRes.error.message)
@@ -61,7 +70,9 @@ export default async function PortalCatalogo() {
         <CatalogoCarrito
           productos={productos}
           categorias={normalizarCategorias((rubrosRes.data ?? []) as Categoria[])}
-          direccionGuardada={misDatos.data?.direccion ?? null}
+          domicilioGuardado={
+            misDatos.data ? { ...misDatos.data, ...(miFicha.data ?? {}) } : null
+          }
         />
       )}
     </div>

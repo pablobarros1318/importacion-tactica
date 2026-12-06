@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { requireAdmin } from '@/lib/auth'
 import { aNumero } from '@/lib/format'
+import { leerEnvioPedido, validarEnvioPedido } from '@/lib/datos-cliente'
 
 export type EstadoPed = {
   error?: string
@@ -56,29 +57,30 @@ export async function crearPedido(
   const cliente_id = Number(formData.get('cliente_id'))
   const sede_id = Number(formData.get('sede_id'))
   const metodo_entrega = String(formData.get('metodo_entrega') ?? 'retiro')
-  const direccion = String(formData.get('direccion_envio') ?? '').trim()
+  const envio = leerEnvioPedido(formData)
   const items = leerItems(formData)
   const valores = {
     observaciones: String(formData.get('observaciones') ?? ''),
-    direccion_envio: direccion,
+    ...envio,
   }
 
   if (!cliente_id) return { error: 'Elegí el cliente.', valores }
   if (items.length === 0) return { error: 'Cargá al menos un producto.', valores }
   const errPrecio = precioInvalido(items)
   if (errPrecio) return { error: errPrecio, valores }
-  if (metodo_entrega === 'envio' && !direccion) {
-    return { error: 'Si es con envío, poné la dirección.', valores }
+  if (metodo_entrega === 'envio') {
+    const falta = validarEnvioPedido(envio)
+    if (falta) return { error: falta, valores }
   }
 
   const supabase = await createClient()
-  const { data, error } = await supabase.rpc('fn_crear_pedido', {
+  const { data, error } = await supabase.rpc('fn_crear_pedido_con_envio', {
     p_cliente_id: cliente_id,
     p_sede_id: sede_id,
     p_items: items,
     p_canal: String(formData.get('canal') ?? 'web'),
     p_metodo_entrega: metodo_entrega,
-    p_direccion: direccion || null,
+    p_envio: metodo_entrega === 'envio' ? envio : null,
     p_observaciones: String(formData.get('observaciones') ?? '').trim() || null,
     p_usuario_id: perfil.id,
   })

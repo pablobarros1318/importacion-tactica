@@ -2,7 +2,7 @@
 
 import { useActionState, useState } from 'react'
 import { guardarCliente, type EstadoCli } from '@/app/(panel)/panel/clientes/acciones'
-import { CamposEnvio, CamposNombre } from '@/components/clientes/campos-cliente'
+import { CamposDomicilio, CamposNombre } from '@/components/clientes/campos-cliente'
 
 const inicial: EstadoCli = {}
 const campo =
@@ -13,7 +13,6 @@ export type Cliente = {
   nombre_contacto: string
   nombre: string | null
   apellido: string | null
-  tipo_envio: string | null
   razon_social: string | null
   cuit_dni: string | null
   email: string | null
@@ -21,6 +20,7 @@ export type Cliente = {
   whatsapp: string | null
   instagram: string | null
   direccion: string | null
+  sucursal_correo: string | null
   ciudad: string | null
   provincia: string | null
   codigo_postal: string | null
@@ -47,8 +47,8 @@ export function FormCliente({
   const valores = {
     nombre: v('nombre') || (estado.valores ? '' : v('nombre_contacto')),
     apellido: v('apellido'),
-    tipo_envio: v('tipo_envio'),
     direccion: v('direccion'),
+    sucursal_correo: v('sucursal_correo'),
     ciudad: v('ciudad'),
     provincia: v('provincia'),
     codigo_postal: v('codigo_postal'),
@@ -102,7 +102,7 @@ export function FormCliente({
         </label>
 
         <div className="sm:col-span-3">
-          <CamposEnvio valores={valores} clase={campo} />
+          <CamposDomicilio valores={valores} clase={campo} />
         </div>
 
         <label className="text-sm sm:col-span-3">

@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { hacerPedido, type EstadoPortal } from '@/app/(portal)/portal/acciones'
 import { guardarCarrito, tomarCarrito, type RenglonCarrito } from '@/lib/carrito'
 import { pesos, numero } from '@/lib/format'
+import { CamposEnvioPedido, type DomicilioGuardado } from '@/components/clientes/campos-cliente'
 import { urlDeFoto } from '@/lib/imagenes'
 import {
   cantidadesPorGrupo,
@@ -83,12 +84,13 @@ function arranques(ficha: Ficha, minimoDe: (p: Producto) => number): number[] {
 export function CatalogoCarrito({
   productos,
   categorias,
-  direccionGuardada = null,
+  domicilioGuardado = null,
   publico = false,
 }: {
   productos: Producto[]
   categorias: Categoria[]
-  direccionGuardada?: string | null
+  /** Lo que el cliente tiene en "Mis datos", para proponerlo en el envío. */
+  domicilioGuardado?: DomicilioGuardado | null
   /** En la vidriera abierta no hay a quién facturarle: el pedido se confirma
    *  después de crear la cuenta, y el carrito viaja guardado en el navegador. */
   publico?: boolean
@@ -504,7 +506,7 @@ export function CatalogoCarrito({
                   >
                     {/* El envío va primero y elegido: es lo que usa casi todo
                         el mundo. El retiro sigue estando para quien lo pida. */}
-                    <option value="envio">Envío a domicilio</option>
+                    <option value="envio">Envío por correo</option>
                     <option value="retiro">Lo paso a buscar</option>
                   </select>
                 </label>
@@ -516,18 +518,16 @@ export function CatalogoCarrito({
                     Cuando esté listo te escribimos por WhatsApp y te decimos
                     dónde pasar a buscarlo.
                   </p>
-                ) : (
-                  <label className="text-sm">
-                    <span className="mb-1 block font-medium">¿A dónde te lo mandamos?</span>
-                    <input
-                      name="direccion"
-                      required
-                      defaultValue={estado.valores?.direccion ?? direccionGuardada ?? ''}
-                      className="w-full rounded-lg border border-arena bg-white px-3 py-2 text-sm outline-none focus:border-oro"
-                    />
-                  </label>
-                )}
+                ) : null}
               </div>
+
+              {entrega === 'envio' && (
+                <CamposEnvioPedido
+                  valores={estado.valores?.tipo_envio ? estado.valores : undefined}
+                  guardado={domicilioGuardado}
+                  clase="w-full rounded-lg border border-arena bg-white px-3 py-2 text-sm outline-none focus:border-oro"
+                />
+              )}
 
               <label className="block text-sm">
                 <span className="mb-1 block font-medium">

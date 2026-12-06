@@ -19,8 +19,8 @@ export async function guardarCliente(
 
   const id = Number(formData.get('id')) || null
   const campos = [
-    'nombre', 'apellido', 'tipo_envio', 'razon_social', 'cuit_dni', 'email',
-    'telefono', 'whatsapp', 'instagram', 'direccion', 'ciudad',
+    'nombre', 'apellido', 'razon_social', 'cuit_dni', 'email',
+    'telefono', 'whatsapp', 'instagram', 'direccion', 'sucursal_correo', 'ciudad',
     'provincia', 'codigo_postal', 'sede_preferida_id', 'notas_internas',
   ]
   const datos = Object.fromEntries(

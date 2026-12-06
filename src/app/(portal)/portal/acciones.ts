@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { requireCliente } from '@/lib/auth'
-import { validarDatosCliente } from '@/lib/datos-cliente'
+import { leerEnvioPedido, validarDatosCliente, validarEnvioPedido } from '@/lib/datos-cliente'
 
 export type EstadoPortal = {
   error?: string
@@ -61,23 +61,23 @@ export async function hacerPedido(
   if (items.length === 0) return { error: 'El carrito está vacío.' }
 
   const entrega = String(formData.get('metodo_entrega') ?? 'retiro')
-  const direccion = String(formData.get('direccion') ?? '').trim()
-  const valores = { direccion, observaciones: String(formData.get('observaciones') ?? '') }
+  const envio = leerEnvioPedido(formData)
+  const observaciones = String(formData.get('observaciones') ?? '')
+  const valores = { ...envio, observaciones }
 
-  if (entrega === 'envio' && !direccion) {
-    return { error: 'Para el envío necesitamos una dirección.', valores }
+  if (entrega === 'envio') {
+    const falta = validarEnvioPedido(envio)
+    if (falta) return { error: falta, valores }
   }
 
   const supabase = await createClient()
-  const { data, error } = await supabase.rpc('fn_crear_mi_pedido', {
+  // El cliente ya no elige sede: el pedido nace en la central y quien lo
+  // prepara decide de dónde sale el stock (lo resuelve la base).
+  const { data, error } = await supabase.rpc('fn_crear_mi_pedido_con_envio', {
     p_items: items,
-    // El cliente ya no elige sede: el pedido nace en la central y quien lo
-    // prepara decide de dónde sale el stock. `null` deja que la base aplique
-    // esa regla en vez de repetirla acá.
-    p_sede_id: null,
     p_metodo_entrega: entrega,
-    p_direccion: direccion || null,
-    p_observaciones: String(formData.get('observaciones') ?? '').trim() || null,
+    p_envio: entrega === 'envio' ? envio : null,
+    p_observaciones: observaciones.trim() || null,
   })
 
   if (error) {
@@ -111,8 +111,8 @@ export async function guardarMisDatos(
   await requireCliente()
 
   const campos = [
-    'nombre', 'apellido', 'tipo_envio', 'telefono', 'whatsapp', 'instagram',
-    'direccion', 'ciudad', 'provincia', 'codigo_postal', 'sede_preferida_id',
+    'nombre', 'apellido', 'telefono', 'whatsapp', 'instagram',
+    'direccion', 'sucursal_correo', 'ciudad', 'provincia', 'codigo_postal', 'sede_preferida_id',
   ]
   const datos = Object.fromEntries(
     campos.map((k) => [k, String(formData.get(k) ?? '').trim()]),
@@ -123,12 +123,12 @@ export async function guardarMisDatos(
 
   const supabase = await createClient()
 
-  // Primero nombre, apellido y envío: valida en la base y, si algo falta,
-  // corta antes de tocar lo demás.
-  const envio = await supabase.rpc('fn_guardar_mi_envio', { p_datos: datos })
-  if (envio.error) {
-    loguear('guardarMisDatos (envío)', envio.error)
-    return { error: envio.error.message, valores: datos }
+  // Primero lo obligatorio (nombre, apellido, provincia, ciudad, CP) y la
+  // sucursal: valida en la base y, si algo falta, corta antes de tocar lo demás.
+  const ficha = await supabase.rpc('fn_guardar_mi_ficha', { p_datos: datos })
+  if (ficha.error) {
+    loguear('guardarMisDatos (ficha)', ficha.error)
+    return { error: ficha.error.message, valores: datos }
   }
 
   const { error } = await supabase.rpc('fn_guardar_mis_datos', {

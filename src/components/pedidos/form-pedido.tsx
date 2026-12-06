@@ -5,6 +5,7 @@ import { crearPedido, guardarItems, type EstadoPed } from '@/app/(panel)/panel/p
 import { pesos, numero, aNumero } from '@/lib/format'
 import { cantidadesPorGrupo, precioSegunGrupo } from '@/lib/grupos-precio'
 import { ComboBusqueda } from '@/components/combo-busqueda'
+import { CamposEnvioPedido } from '@/components/clientes/campos-cliente'
 
 const inicial: EstadoPed = {}
 const campo =
@@ -15,6 +16,10 @@ export type OpcionCliente = {
   nombre: string
   whatsapp: string | null
   direccion: string | null
+  sucursal_correo: string | null
+  ciudad: string | null
+  provincia: string | null
+  codigo_postal: string | null
 }
 export type Escala = { desde: number; hasta: number | null; precio: number }
 export type Vendible = {
@@ -100,8 +105,7 @@ export function FormPedido({
 
   // El domicilio del cliente se completa solo, pero queda editable: puede
   // querer que se lo manden al trabajo esta vez.
-  const direccionCliente =
-    clientes?.find((c) => String(c.id) === clienteId)?.direccion ?? ''
+  const clienteElegido = clientes?.find((c) => String(c.id) === clienteId) ?? null
 
   const cambiar = (i: number, k: keyof Renglon, v: string) =>
     setFilas((f) => f.map((x, j) => (j === i ? { ...x, [k]: v } : x)))
@@ -182,24 +186,21 @@ export function FormPedido({
           </label>
 
           {entrega === 'envio' && (
-            <label className="text-sm sm:col-span-3">
-              <span className="mb-1 block font-medium">Dirección de envío</span>
-              <input
-                // La `key` fuerza a React a rehacer el campo cuando cambia el
-                // cliente elegido; sin eso el valor por defecto no se
-                // actualiza y quedaría la dirección del cliente anterior.
+            <div className="sm:col-span-3">
+              <CamposEnvioPedido
+                // La `key` rehace los campos cuando cambia el cliente elegido;
+                // sin eso quedarían los datos del cliente anterior.
                 key={clienteId || 'sin-cliente'}
-                name="direccion_envio"
-                required
-                defaultValue={estado.valores?.direccion_envio || direccionCliente}
-                className={campo}
+                valores={estado.valores?.tipo_envio ? estado.valores : undefined}
+                guardado={clienteElegido}
+                clase={campo}
               />
-              {direccionCliente && (
+              {clienteElegido && (
                 <span className="mt-1 block text-xs text-stone-500">
-                  Es la que tiene cargada en Clientes. Cambiala si esta vez va a otro lado.
+                  Se propone lo que tiene cargado en Clientes. Cambialo si esta vez va a otro lado.
                 </span>
               )}
-            </label>
+            </div>
           )}
         </div>
       )}

@@ -16,7 +16,7 @@ export default async function NuevoPedido() {
   const [cliRes, vendRes, insumos] = await Promise.all([
     supabase
       .from('v_clientes')
-      .select('id, nombre_contacto, whatsapp, direccion')
+      .select('id, nombre_contacto, whatsapp, direccion, sucursal_correo, ciudad, provincia, codigo_postal')
       .eq('activo', true)
       .order('nombre_contacto'),
     supabase.from('v_para_vender').select('*').eq('sede_id', sede?.id ?? 0).order('producto'),
@@ -29,12 +29,20 @@ export default async function NuevoPedido() {
       nombre_contacto: string
       whatsapp: string | null
       direccion: string | null
+      sucursal_correo: string | null
+      ciudad: string | null
+      provincia: string | null
+      codigo_postal: string | null
     }[]
   ).map((c) => ({
     id: Number(c.id),
     nombre: c.nombre_contacto,
     whatsapp: c.whatsapp,
     direccion: c.direccion,
+    sucursal_correo: c.sucursal_correo,
+    ciudad: c.ciudad,
+    provincia: c.provincia,
+    codigo_postal: c.codigo_postal,
   }))
 
   // Los insumos van al final: se venden sueltos de vez en cuando, no son lo
