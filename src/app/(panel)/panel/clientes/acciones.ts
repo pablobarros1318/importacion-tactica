@@ -42,3 +42,66 @@ export async function guardarCliente(
   revalidatePath('/panel/pedidos')
   return { ok: id ? 'Cliente actualizado.' : `${datos.nombre_contacto} agregado.` }
 }
+
+export type EstadoAgenda = {
+  error?: string
+  ok?: string
+  /** El .xlsx en base64, listo para bajar. Solo viene si hubo clientes nuevos. */
+  archivo?: string
+  nombreArchivo?: string
+  /** Cambia en cada descarga, para que el cliente no baje dos veces el mismo. */
+  marca?: number
+}
+
+/**
+ * Baja el Excel de contactos con los clientes que todavía no se agendaron y
+ * los marca como agendados, todo en un paso (lo hace la base).
+ */
+export async function exportarAgenda(_prev: EstadoAgenda): Promise<EstadoAgenda> {
+  await requireAdmin()
+  const supabase = await createClient()
+
+  const { data, error } = await supabase.rpc('fn_exportar_clientes_agenda')
+  if (error) {
+    console.error('[clientes] exportarAgenda —', error.message)
+    return { error: error.message }
+  }
+
+  const filas = (data ?? []) as { id: number; nombre: string; celular: string }[]
+  if (filas.length === 0) {
+    return { ok: 'No hay clientes nuevos para agendar.' }
+  }
+
+  const { crearXlsx } = await import('@/lib/xlsx')
+  const xlsx = crearXlsx(
+    [['Nombre', 'Celular'], ...filas.map((f) => [f.nombre, f.celular])],
+    { hoja: 'Clientes', anchos: [36, 20] },
+  )
+  const hoy = new Date().toLocaleDateString('sv-SE', {
+    timeZone: 'America/Argentina/Buenos_Aires',
+  })
+
+  revalidatePath('/panel/clientes')
+  return {
+    ok: `${filas.length} ${filas.length === 1 ? 'cliente marcado' : 'clientes marcados'} como agendados.`,
+    archivo: xlsx.toString('base64'),
+    nombreArchivo: `clientes-para-agendar-${hoy}.xlsx`,
+    marca: Date.now(),
+  }
+}
+
+export async function marcarAgendado(formData: FormData) {
+  await requireAdmin()
+  const id = Number(formData.get('cliente_id'))
+  const agendado = formData.get('agendado') === '1'
+  if (!id) return
+
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('fn_agendar_cliente', {
+    p_cliente_id: id,
+    p_agendado: agendado,
+  })
+  if (error) console.error('[clientes] marcarAgendado —', error.message)
+
+  revalidatePath('/panel/clientes')
+}

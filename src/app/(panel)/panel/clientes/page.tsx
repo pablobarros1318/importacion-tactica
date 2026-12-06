@@ -4,6 +4,8 @@ import { createClient } from '@/lib/supabase/server'
 import { numero, pesos, haceCuanto } from '@/lib/format'
 import { FormCliente, type Cliente } from '@/components/pedidos/form-cliente'
 import { BuscadorEnVivo } from '@/components/buscador-en-vivo'
+import { BotonAgenda } from '@/components/clientes/boton-agenda'
+import { marcarAgendado } from './acciones'
 
 export const metadata = { title: 'Clientes' }
 
@@ -13,6 +15,7 @@ type Fila = Cliente & {
   comprado: number
   ultimo_pedido: string | null
   activo: boolean
+  agendado_at: string | null
 }
 
 export default async function Clientes({
@@ -47,6 +50,8 @@ export default async function Clientes({
     : todos
 
   const sinWhatsapp = todos.filter((c) => !c.whatsapp)
+  const tieneCelular = (c: Fila) => Boolean(c.whatsapp?.trim() || c.telefono?.trim())
+  const paraAgendar = todos.filter((c) => !c.agendado_at && tieneCelular(c)).length
 
   return (
     <div className="space-y-6">
@@ -77,6 +82,9 @@ export default async function Clientes({
 
       <div className="flex flex-wrap items-center gap-3 rounded-lg border border-stone-200 bg-white px-4 py-3">
         <BuscadorEnVivo valorInicial={q ?? ''} placeholder="Buscar por nombre, mail, WhatsApp…" />
+        <div className="ml-auto">
+          <BotonAgenda pendientes={paraAgendar} />
+        </div>
       </div>
 
       {filas.length === 0 ? (
@@ -113,6 +121,32 @@ export default async function Clientes({
                     </Link>
                   )
                 })()}
+
+                {c.agendado_at ? (
+                  <form action={marcarAgendado} className="inline-flex">
+                    <input type="hidden" name="cliente_id" value={c.id} />
+                    <input type="hidden" name="agendado" value="0" />
+                    <button
+                      type="submit"
+                      title={`Agendado ${haceCuanto(c.agendado_at)}. Tocá para desmarcar y que vuelva a salir en el próximo Excel.`}
+                      className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs text-emerald-700 hover:bg-emerald-100"
+                    >
+                      agendado
+                    </button>
+                  </form>
+                ) : tieneCelular(c) ? (
+                  <form action={marcarAgendado} className="inline-flex">
+                    <input type="hidden" name="cliente_id" value={c.id} />
+                    <input type="hidden" name="agendado" value="1" />
+                    <button
+                      type="submit"
+                      title="Sale en el próximo Excel. Tocá para marcarlo como agendado sin bajarlo."
+                      className="rounded-full bg-amber-50 px-2 py-0.5 text-xs text-amber-800 hover:bg-amber-100"
+                    >
+                      sin agendar
+                    </button>
+                  </form>
+                ) : null}
 
                 <div className="ml-auto flex items-center gap-3">
                   {c.link_whatsapp && (
