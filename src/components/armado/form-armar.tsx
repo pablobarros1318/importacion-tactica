@@ -54,13 +54,27 @@ export function FormArmar({
   const [cantidad, setCantidad] = useState('')
   // 0 es suelta; si no, el tamaño del pack. La cantidad escrita es de packs.
   const [pack, setPack] = useState(0)
+  // Un tamaño que no está entre los de siempre, escrito en el momento
+  const [otro, setOtro] = useState(false)
+  const [otroTam, setOtroTam] = useState('')
 
   const [estadoArmar, accionArmar, armando] = useActionState(registrarArmado, inicial)
   const [estadoPlan, accionPlan, planificando] = useActionState(planificarArmado, inicial)
 
   const elegido = armables.find((a) => a.variante_id === varianteId)
   const packsDelElegido = elegido?.packs ?? []
-  const tamPack = packsDelElegido.includes(pack) ? pack : 0
+  const tamOtro = Number(otroTam) || 0
+  const tamPack = otro
+    ? Number.isInteger(tamOtro) && tamOtro >= 2
+      ? tamOtro
+      : 0
+    : packsDelElegido.includes(pack)
+      ? pack
+      : 0
+  const elegir = (t: number) => {
+    setOtro(false)
+    setPack(t)
+  }
   const escrita = Number(cantidad.replace(',', '.')) || 0
   // Todo lo que sigue (techo, consumo de insumos) va en unidades
   const n = tamPack ? escrita * tamPack : escrita
@@ -124,7 +138,7 @@ export function FormArmar({
                 valorInicial={String(varianteId || '')}
                 alElegir={(v) => {
                   setVarianteId(Number(v) || '')
-                  setPack(0)
+                  elegir(0)
                 }}
                 opciones={armables.map((a) => ({
                   valor: String(a.variante_id),
@@ -168,27 +182,66 @@ export function FormArmar({
           </div>
 
           <input type="hidden" name="pack" value={tamPack || ''} />
-          {packsDelElegido.length > 0 && (
+          {elegido && (
             <div className="text-sm">
-              <span className="mb-1 block font-medium">¿Cómo {modo === 'armar' ? 'quedó' : 'va'} armado?</span>
-              <div className="flex flex-wrap gap-1">
-                {[0, ...packsDelElegido].map((t) => (
-                  <button
-                    key={t}
-                    type="button"
-                    onClick={() => setPack(t)}
-                    aria-pressed={tamPack === t}
-                    className={[
-                      'rounded-md border px-3 py-1.5 text-sm transition',
-                      tamPack === t
-                        ? 'border-stone-900 bg-stone-900 text-white'
-                        : 'border-stone-300 text-stone-600 hover:bg-stone-100',
-                    ].join(' ')}
-                  >
-                    {t ? `Packs de ${numero(t)}` : 'Sueltas'}
-                  </button>
-                ))}
+              <span className="mb-1 block font-medium">
+                ¿Cómo {modo === 'armar' ? 'quedó' : 'va'} armado?
+              </span>
+              <div className="flex flex-wrap items-center gap-1">
+                {[0, ...packsDelElegido].map((t) => {
+                  const activo = !otro && tamPack === t
+                  return (
+                    <button
+                      key={t}
+                      type="button"
+                      onClick={() => elegir(t)}
+                      aria-pressed={activo}
+                      className={[
+                        'rounded-md border px-3 py-1.5 text-sm transition',
+                        activo
+                          ? 'border-stone-900 bg-stone-900 text-white'
+                          : 'border-stone-300 text-stone-600 hover:bg-stone-100',
+                      ].join(' ')}
+                    >
+                      {t ? `Packs de ${numero(t)}` : 'Sueltas'}
+                    </button>
+                  )
+                })}
+                <span
+                  className={[
+                    'flex items-center gap-1.5 rounded-md border px-2 py-1 transition',
+                    otro ? 'border-stone-900' : 'border-stone-300',
+                  ].join(' ')}
+                >
+                  <span className={otro ? 'text-stone-900' : 'text-stone-600'}>
+                    {packsDelElegido.length ? 'Otro pack de' : 'Packs de'}
+                  </span>
+                  <input
+                    inputMode="numeric"
+                    value={otroTam}
+                    onFocus={() => setOtro(true)}
+                    onChange={(e) => {
+                      if (!/^\d*$/.test(e.target.value)) return
+                      setOtroTam(e.target.value)
+                      setOtro(true)
+                    }}
+                    placeholder="50"
+                    aria-label="Unidades por pack"
+                    className="w-16 rounded border border-stone-300 px-1.5 py-0.5 text-sm tabular-nums outline-none focus:border-stone-900"
+                  />
+                  <span className="text-stone-500">u.</span>
+                </span>
               </div>
+              {otro && otroTam !== '' && tamPack === 0 && (
+                <span className="mt-1 block text-xs text-amber-700">
+                  Un pack trae por lo menos 2 unidades.
+                </span>
+              )}
+              {otro && modo === 'armar' && tamPack > 0 && !packsDelElegido.includes(tamPack) && (
+                <span className="mt-1 block text-xs text-stone-500">
+                  Queda guardado como opción para la próxima vez.
+                </span>
+              )}
             </div>
           )}
 
@@ -284,7 +337,7 @@ export function FormArmar({
 
           <button
             type="submit"
-            disabled={pendiente}
+            disabled={pendiente || (otro && tamPack === 0)}
             className="rounded-md bg-stone-900 px-4 py-2 text-sm font-medium text-white hover:bg-stone-800 disabled:opacity-60"
           >
             {pendiente

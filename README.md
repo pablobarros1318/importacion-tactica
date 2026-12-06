@@ -159,9 +159,10 @@ cierra — y **desarmar**, que devuelve los insumos cuando se armó de más.
 ### Sueltas o en packs
 
 Algunos armados (los decanters) se arman sueltos o cerrados en packs de 50, de
-100… En la ficha del producto, **Packs de armado** dice en qué tamaños se
-cierra. Con eso, el formulario de Armado pregunta si quedó *suelta* o en
-*packs de N*, y la cantidad se escribe en packs.
+100… Al armar, el formulario pregunta si quedó *suelta* o en *packs de N*, y la
+cantidad se escribe en packs. El tamaño se escribe ahí mismo; los que ya se
+usaron (o se cargaron en **Packs de armado**, en la ficha del producto)
+aparecen como botón.
 
 El stock sigue en **unidades** — 3 packs de 50 son 150 en `stock` y en el libro
 mayor — y **el precio no cambia**: sigue por escalones. Lo que se agrega es
