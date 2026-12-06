@@ -68,6 +68,7 @@ export interface Cliente {
   sede_preferida_id: number | null
   notas_internas: string | null
   activo: boolean
+  cuenta_corriente: boolean
   created_at: string
   updated_at: string
 }
@@ -87,6 +88,9 @@ export interface Pedido {
   metodo_pago: string | null
   referencia_pago: string | null
   pagado_at: string | null
+  /** Se dio a cuenta corriente: sale sin pago. */
+  a_cuenta: boolean
+  a_cuenta_at: string | null
   stock_reservado: boolean
   requiere_armado: boolean
   observaciones: string | null

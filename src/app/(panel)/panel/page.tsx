@@ -148,7 +148,7 @@ export default async function InicioPanel() {
     supabase.from('v_sugerencia_transferencia').select('*').limit(5),
     supabase
       .from('pedidos')
-      .select('id, numero, estado, estado_pago, total, requiere_armado, created_at')
+      .select('id, numero, estado, estado_pago, a_cuenta, total, requiere_armado, created_at')
       .in('estado', ['pendiente', 'confirmado', 'armando', 'listo'])
       .order('created_at', { ascending: false })
       .limit(8),
@@ -185,7 +185,7 @@ export default async function InicioPanel() {
   const filasSugerencias = (sugerencias.data ?? []) as VistaSugerenciaTransferencia[]
   const filasPedidos = (pedidos.data ?? []) as Pick<
     Pedido,
-    'id' | 'numero' | 'estado' | 'estado_pago' | 'total' | 'requiere_armado' | 'created_at'
+    'id' | 'numero' | 'estado' | 'estado_pago' | 'a_cuenta' | 'total' | 'requiere_armado' | 'created_at'
   >[]
   const sedesColumna = (sedesRes.data ?? []) as SedeColumna[]
 
@@ -267,7 +267,7 @@ export default async function InicioPanel() {
   const totalLibres = filasArmado.reduce((a, f) => a + f.total, 0)
   const porArmar = filasPendientes.reduce((a, f) => a + Number(f.hay_que_armar ?? 0), 0)
   const sinPagar = filasPedidos.filter(
-    (p) => p.estado_pago === 'pendiente' && p.estado !== 'pendiente',
+    (p) => p.estado_pago === 'pendiente' && !p.a_cuenta && p.estado !== 'pendiente',
   ).length
 
   const neg = (resumen.data ?? null) as {

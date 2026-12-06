@@ -52,12 +52,21 @@ export default async function Pedidos({
   if (error) console.error('[pedidos]', error.message)
   const todos = (data ?? []) as Fila[]
 
+  // Cuáles están a cuenta corriente: salen sin pago y no son "falta cobrar".
+  const { data: ctaData } = todos.length
+    ? await supabase
+        .from('v_cuenta_pedidos')
+        .select('pedido_id')
+        .in('pedido_id', todos.map((p) => p.id))
+    : { data: [] }
+  const aCuenta = new Set(((ctaData ?? []) as { pedido_id: number }[]).map((x) => Number(x.pedido_id)))
+
   const abiertos = todos.filter(
     (p) => !['entregado', 'cancelado'].includes(p.estado),
   )
   const filas = estado ? todos.filter((p) => p.estado === estado) : todos
 
-  const sinPago = abiertos.filter((p) => p.estado_pago !== 'pagado')
+  const sinPago = abiertos.filter((p) => p.estado_pago !== 'pagado' && !aCuenta.has(p.id))
   const conArmado = abiertos.filter((p) => Number(p.a_armar) > 0)
 
   const filtro = (e: string) =>
@@ -185,6 +194,8 @@ export default async function Pedidos({
                   <td className="px-2 py-2">
                     {p.estado_pago === 'pagado' ? (
                       <span className="text-emerald-700">pagado</span>
+                    ) : aCuenta.has(p.id) ? (
+                      <span className="text-indigo-700">a cuenta</span>
                     ) : (
                       <span className="text-amber-700">falta cobrar</span>
                     )}

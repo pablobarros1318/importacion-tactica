@@ -9,6 +9,8 @@ import {
   cambiarSede,
   guardarCostoEnvio,
   cerrarArmadoDelPedido,
+  darACuenta,
+  sacarDeCuenta,
   type EstadoPed,
 } from '@/app/(panel)/panel/pedidos/acciones'
 import { pesos, aNumero } from '@/lib/format'
@@ -349,6 +351,126 @@ export function FormPago({
 }
 
 /**
+ * Dárselo a cuenta corriente: el cliente se lleva la mercadería y paga después.
+ *
+ * Es la alternativa al cobro, no un agregado: o se cobra, o queda debiendo.
+ * El "otro monto" es el mismo del cobro —el precio especial que se le hace a
+ * este cliente— y lo que se escribe es lo que queda debiendo.
+ */
+export function FormDarACuenta({
+  pedidoId,
+  total,
+  saldo,
+}: {
+  pedidoId: number
+  total: number
+  /** Lo que ya debe el cliente antes de este pedido. */
+  saldo: number
+}) {
+  const [res, accion, pendiente] = useActionState(darACuenta, inicial)
+  const [otroMonto, setOtroMonto] = useState(false)
+  const [monto, setMonto] = useState('')
+
+  const escrito = aNumero(monto)
+  const manual = otroMonto && monto.trim() !== '' && Number.isFinite(escrito)
+  const aCuenta = manual ? escrito : total
+
+  return (
+    <form action={accion} className="space-y-3">
+      <input type="hidden" name="pedido_id" value={pedidoId} />
+
+      <p className="text-sm text-stone-600">
+        Se lo lleva y lo paga después. El pedido puede salir sin pago y el
+        monto se suma a lo que debe
+        {saldo > 0 ? (
+          <>
+            {' '}
+            (hoy debe <strong className="font-medium tabular-nums">{pesos(saldo)}</strong>).
+          </>
+        ) : (
+          ' (hoy no debe nada).'
+        )}
+      </p>
+
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={otroMonto}
+          onChange={(e) => setOtroMonto(e.target.checked)}
+          className="size-4 rounded border-stone-300"
+        />
+        <span>Le cobro otro monto</span>
+      </label>
+
+      {otroMonto && (
+        <div className="flex flex-wrap items-center gap-2 pl-6">
+          <CampoDecimal
+            name="monto_cuenta"
+            value={monto}
+            onChange={setMonto}
+            placeholder={String(Math.round(total))}
+            aria-label="Monto a cuenta"
+            className="w-36 rounded-md border border-stone-300 px-2.5 py-1.5 text-sm tabular-nums outline-none focus:border-stone-900"
+          />
+          <span className="text-xs text-stone-500">
+            Queda debiendo esto; la diferencia con el total se anota como descuento.
+          </span>
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center gap-3">
+        <button
+          type="submit"
+          disabled={pendiente || (otroMonto && !manual)}
+          className="rounded-md border border-indigo-300 bg-indigo-50 px-3 py-1.5 text-sm font-medium text-indigo-900 hover:bg-indigo-100 disabled:opacity-60"
+        >
+          {pendiente ? 'Anotando…' : `Dar a cuenta ${pesos(aCuenta)}`}
+        </button>
+        {aCuenta !== total && (
+          <span className="text-sm text-stone-500">
+            <span className="tabular-nums line-through">{pesos(total)}</span>{' '}
+            <strong className="tabular-nums text-stone-900">{pesos(aCuenta)}</strong>
+          </span>
+        )}
+      </div>
+
+      {res.error && (
+        <p role="alert" className="text-sm text-red-700">
+          {res.error}
+        </p>
+      )}
+      {res.ok && (
+        <p role="status" className="text-sm text-emerald-700">
+          {res.ok}
+        </p>
+      )}
+    </form>
+  )
+}
+
+/** Deshacer el "a cuenta" mientras la mercadería no salió. */
+export function BotonSacarDeCuenta({ pedidoId }: { pedidoId: number }) {
+  const [res, accion, pendiente] = useActionState(sacarDeCuenta, inicial)
+  return (
+    <form action={accion} className="inline">
+      <input type="hidden" name="pedido_id" value={pedidoId} />
+      <button
+        type="submit"
+        disabled={pendiente}
+        className="text-xs text-stone-500 underline underline-offset-4 hover:text-stone-900 disabled:opacity-60"
+      >
+        {pendiente ? 'Sacando…' : 'Sacarlo de la cuenta'}
+      </button>
+      {res.error && (
+        <span role="alert" className="ml-2 text-xs text-red-700">
+          {res.error}
+        </span>
+      )}
+    </form>
+  )
+}
+
+/**
  * Arreglar lo cobrado después, sin tocar el pedido.
  *
  * Anular el pago no sirve una vez que el pedido salió —está bloqueado a
@@ -358,9 +480,12 @@ export function FormPago({
 export function FormCorregirCobro({
   pedidoId,
   cobrado,
+  aCuenta = false,
 }: {
   pedidoId: number
   cobrado: number
+  /** En un pedido a cuenta lo que se corrige es lo que debe, no lo que entró. */
+  aCuenta?: boolean
 }) {
   const [res, accion, pendiente] = useActionState(corregirCobro, inicial)
   const [abierto, setAbierto] = useState(false)
@@ -372,7 +497,7 @@ export function FormCorregirCobro({
         onClick={() => setAbierto(true)}
         className="text-xs text-stone-500 underline underline-offset-4 hover:text-stone-900"
       >
-        Corregir lo cobrado
+        {aCuenta ? 'Corregir el monto' : 'Corregir lo cobrado'}
       </button>
     )
   }
@@ -381,7 +506,9 @@ export function FormCorregirCobro({
     <form action={accion} className="flex flex-wrap items-end gap-2">
       <input type="hidden" name="pedido_id" value={pedidoId} />
       <label className="text-sm">
-        <span className="mb-1 block text-xs text-stone-500">Entró en realidad</span>
+        <span className="mb-1 block text-xs text-stone-500">
+          {aCuenta ? 'Lo que debe por este pedido' : 'Entró en realidad'}
+        </span>
         <CampoDecimal
           name="monto_cobrado"
           defaultValue={cobrado}

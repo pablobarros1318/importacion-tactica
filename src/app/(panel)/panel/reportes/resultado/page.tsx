@@ -15,6 +15,10 @@ export const metadata = { title: 'Resultado' }
 type Fila = {
   periodo: string
   cobrado: number
+  /** Parte de lo vendido que se dio a cuenta corriente: no entró a la caja. */
+  vendido_a_cuenta: number
+  /** Pagos de cuentas corrientes que entraron en el período: suman a la caja. */
+  a_cuenta: number
   costo_vendido: number
   bruto: number
   gastos_operativos: number
@@ -45,6 +49,10 @@ function mesLargo(iso: string): string {
  *   CAJA      — ¿cuánta plata te quedó? Lo cobrado menos todo lo que saliste a
  *               pagar. El mes que llega un embarque se hunde, y el mes que lo
  *               vendés sube. Es así y está bien: es caja, no resultado.
+ *
+ * La cuenta corriente sigue la misma lógica: lo que se da a cuenta es venta
+ * (resultado) el día que sale, pero entra a la caja el día que lo pagan. La
+ * caja viene calculada de la base para no repetir esa regla acá.
  */
 export default async function Resultado({
   searchParams,
@@ -71,6 +79,8 @@ export default async function Resultado({
   const filas = ((data ?? []) as Fila[]).map((f) => ({
     periodo: f.periodo,
     cobrado: Number(f.cobrado),
+    vendido_a_cuenta: Number(f.vendido_a_cuenta ?? 0),
+    a_cuenta: Number(f.a_cuenta ?? 0),
     costo_vendido: Number(f.costo_vendido),
     bruto: Number(f.bruto),
     gastos_operativos: Number(f.gastos_operativos),
@@ -87,7 +97,9 @@ export default async function Resultado({
   const costo = suma('costo_vendido')
   const operativos = suma('gastos_operativos')
   const resultado = cobrado - costo - operativos
-  const caja = cobrado - suma('gastos_total')
+  const caja = suma('caja')
+  const fiado = suma('vendido_a_cuenta')
+  const pagosCuenta = suma('a_cuenta')
   const margenPct = cobrado > 0 ? Math.round((resultado / cobrado) * 1000) / 10 : null
 
   return (
@@ -107,7 +119,10 @@ export default async function Resultado({
       />
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Metrica valor={pesos(cobrado)} etiqueta="Entró (lo cobrado)" />
+        <Metrica
+          valor={pesos(cobrado)}
+          etiqueta={fiado > 0 ? `Vendido · ${pesos(fiado)} a cuenta` : 'Entró (lo cobrado)'}
+        />
         <Metrica valor={pesos(costo + operativos)} etiqueta="Costó (mercadería vendida + gastos)" tenue />
         <Metrica
           valor={pesos(resultado)}
@@ -116,7 +131,11 @@ export default async function Resultado({
         />
         <Metrica
           valor={pesos(caja)}
-          etiqueta="Caja: lo cobrado menos todo lo pagado"
+          etiqueta={
+            fiado > 0 || pagosCuenta > 0
+              ? `Caja: lo que entró (con ${pesos(pagosCuenta)} de pagos a cuenta) menos todo lo pagado`
+              : 'Caja: lo cobrado menos todo lo pagado'
+          }
           tono={caja >= 0 ? 'bueno' : 'malo'}
         />
       </div>
@@ -135,6 +154,12 @@ export default async function Resultado({
           el mes que llega un embarque la caja se va abajo aunque el negocio
           esté ganando, y el mes que lo vendés vuelve a subir.
         </p>
+        <p className="mt-1">
+          Con la <strong className="font-medium text-stone-900">cuenta corriente</strong>{' '}
+          pasa lo mismo: lo que se da a cuenta es venta el día que sale, pero a
+          la caja entra recién cuando el cliente lo paga. Esos pagos son la
+          columna <em>A cuenta</em>.
+        </p>
       </div>
 
       {filas.length === 0 ? (
@@ -147,11 +172,12 @@ export default async function Resultado({
         </Vacio>
       ) : (
         <section className="overflow-x-auto rounded-lg border border-stone-200 bg-white">
-          <table className="w-full min-w-[52rem] text-sm">
+          <table className="w-full min-w-[58rem] text-sm">
             <thead>
               <tr className="border-b border-stone-100 text-left text-xs text-stone-500">
                 <th className="px-4 py-2 font-normal">Mes</th>
                 <th className="px-2 py-2 text-right font-normal">Cobrado</th>
+                <th className="px-2 py-2 text-right font-normal">A cuenta</th>
                 <th className="px-2 py-2 text-right font-normal">Costo de lo vendido</th>
                 <th className="px-2 py-2 text-right font-normal">Bruto</th>
                 <th className="px-2 py-2 text-right font-normal">Gastos</th>
@@ -163,7 +189,23 @@ export default async function Resultado({
               {filas.map((f) => (
                 <tr key={f.periodo} data-mes={f.periodo}>
                   <td className="px-4 py-2 whitespace-nowrap">{mesLargo(f.periodo)}</td>
-                  <td className="px-2 py-2 text-right tabular-nums">{pesos(f.cobrado)}</td>
+                  <td className="px-2 py-2 text-right tabular-nums">
+                    {pesos(f.cobrado)}
+                    {f.vendido_a_cuenta > 0 && (
+                      <span
+                        className="block text-xs text-stone-400"
+                        title="Vendido a cuenta corriente: cuenta para el resultado, entra a la caja cuando lo pagan"
+                      >
+                        {pesos(f.vendido_a_cuenta)} fiado
+                      </span>
+                    )}
+                  </td>
+                  <td
+                    className="px-2 py-2 text-right tabular-nums text-indigo-700"
+                    title="Pagos de cuentas corrientes que entraron este mes: suman a la caja"
+                  >
+                    {f.a_cuenta > 0 ? `+${pesos(f.a_cuenta)}` : <span className="text-stone-300">—</span>}
+                  </td>
                   <td className="px-2 py-2 text-right tabular-nums text-stone-500">
                     {pesos(f.costo_vendido)}
                   </td>

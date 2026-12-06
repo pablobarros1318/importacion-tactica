@@ -153,6 +153,7 @@ export async function cambiarEstado(
   revalidatePath('/panel/pedidos')
   revalidatePath('/panel/stock')
   revalidatePath('/panel/armado')
+  revalidatePath('/panel/cuentas', 'layout')
   return { ok: `El pedido pasó a ${estado}.` }
 }
 
@@ -205,6 +206,66 @@ export async function registrarPago(
   }
 }
 
+/**
+ * Dar el pedido a cuenta corriente: sale sin pago y queda debiendo.
+ *
+ * El monto funciona igual que en el cobro: vacío es el total, y un número
+ * escrito a mano manda (el precio especial que se le hace a ese cliente).
+ */
+export async function darACuenta(
+  _prev: EstadoPed,
+  formData: FormData,
+): Promise<EstadoPed> {
+  await requireAdmin()
+  const pedido_id = Number(formData.get('pedido_id'))
+
+  const crudo = String(formData.get('monto_cuenta') ?? '').trim()
+  const monto = crudo === '' ? null : aNumero(crudo)
+  if (monto !== null && (!Number.isFinite(monto) || monto < 0)) {
+    return { error: 'El monto no se entiende. Poné un número.' }
+  }
+
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('fn_dar_a_cuenta', {
+    p_pedido_id: pedido_id,
+    p_monto: monto,
+  })
+
+  if (error) {
+    loguear('darACuenta', error)
+    return { error: error.message }
+  }
+
+  revalidatePath(`/panel/pedidos/${pedido_id}`)
+  revalidatePath('/panel/pedidos')
+  revalidatePath('/panel/cuentas', 'layout')
+  return {
+    ok: `Anotado a cuenta: $${Number(data ?? 0).toLocaleString('es-AR', { minimumFractionDigits: 2 })}. Ya puede salir sin pago.`,
+  }
+}
+
+/** Deshacer el "a cuenta" mientras el pedido no salió. */
+export async function sacarDeCuenta(
+  _prev: EstadoPed,
+  formData: FormData,
+): Promise<EstadoPed> {
+  await requireAdmin()
+  const pedido_id = Number(formData.get('pedido_id'))
+
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('fn_sacar_de_cuenta', { p_pedido_id: pedido_id })
+
+  if (error) {
+    loguear('sacarDeCuenta', error)
+    return { error: error.message }
+  }
+
+  revalidatePath(`/panel/pedidos/${pedido_id}`)
+  revalidatePath('/panel/pedidos')
+  revalidatePath('/panel/cuentas', 'layout')
+  return { ok: 'Sacado de la cuenta. Vuelve a faltar el cobro.' }
+}
+
 /** Arreglar lo cobrado cuando el pedido ya salió y no se puede anular el pago. */
 export async function corregirCobro(
   _prev: EstadoPed,
@@ -233,6 +294,7 @@ export async function corregirCobro(
   revalidatePath(`/panel/pedidos/${pedido_id}`)
   revalidatePath('/panel/pedidos')
   revalidatePath('/panel/reportes')
+  revalidatePath('/panel/cuentas', 'layout')
   return {
     ok: `Corregido: entró $${Number(data ?? 0).toLocaleString('es-AR', { minimumFractionDigits: 2 })}.`,
   }

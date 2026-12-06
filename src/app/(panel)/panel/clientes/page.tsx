@@ -24,10 +24,15 @@ export default async function Clientes({
   const { q = '' } = await searchParams
   const supabase = await createClient()
 
-  const { data, error } = await supabase
-    .from('v_clientes')
-    .select('*')
-    .order('nombre_contacto')
+  const [{ data, error }, ctaRes] = await Promise.all([
+    supabase.from('v_clientes').select('*').order('nombre_contacto'),
+    supabase.from('v_cuentas_corrientes').select('cliente_id, habilitada, saldo'),
+  ])
+  const cuentas = new Map(
+    ((ctaRes.data ?? []) as { cliente_id: number; habilitada: boolean; saldo: number }[]).map(
+      (x) => [Number(x.cliente_id), x],
+    ),
+  )
 
   if (error) console.error('[clientes]', error.message)
   const todos = (data ?? []) as Fila[]
@@ -93,6 +98,21 @@ export default async function Clientes({
                     : 'sin pedidos'}
                   {c.ultimo_pedido && ` · último ${haceCuanto(c.ultimo_pedido)}`}
                 </span>
+
+                {(() => {
+                  const cta = cuentas.get(Number(c.id))
+                  if (!cta) return null
+                  const saldo = Number(cta.saldo)
+                  return (
+                    <Link
+                      href={`/panel/cuentas/${c.id}`}
+                      className="rounded-full bg-indigo-50 px-2 py-0.5 text-xs text-indigo-700 hover:bg-indigo-100"
+                    >
+                      cuenta corriente
+                      {saldo > 0 ? ` · debe ${pesos(saldo)}` : cta.habilitada ? '' : ' · cerrada'}
+                    </Link>
+                  )
+                })()}
 
                 <div className="ml-auto flex items-center gap-3">
                   {c.link_whatsapp && (

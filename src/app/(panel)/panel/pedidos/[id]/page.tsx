@@ -9,6 +9,8 @@ import {
   AccionesPedido,
   FormPago,
   FormCorregirCobro,
+  FormDarACuenta,
+  BotonSacarDeCuenta,
   BotonArmados,
   FormSede,
   FormCostoEnvio,
@@ -126,6 +128,27 @@ export default async function DetallePedido({
   const p = pedRes.data as Pedido | null
   if (!p) notFound()
 
+  // Cuenta corriente: si este pedido está a cuenta, y si el cliente tiene
+  // cuenta (con su saldo). Va aparte de v_pedidos para no tocar esa vista.
+  const [ctaPedRes, ctaCliRes] = await Promise.all([
+    supabase
+      .from('v_cuenta_pedidos')
+      .select('monto, pendiente, a_cuenta_at')
+      .eq('pedido_id', pedidoId)
+      .maybeSingle(),
+    supabase
+      .from('v_cuentas_corrientes')
+      .select('habilitada, saldo')
+      .eq('cliente_id', p.cliente_id)
+      .maybeSingle(),
+  ])
+  const ctaPedido = ctaPedRes.data as
+    | { monto: number; pendiente: number; a_cuenta_at: string }
+    | null
+  const ctaCliente = ctaCliRes.data as { habilitada: boolean; saldo: number } | null
+  const aCuenta = ctaPedido != null
+  const puedeACuenta = Boolean(ctaCliente?.habilitada)
+
   const items = (itemsRes.data ?? []) as Item[]
   const acciones = ((waRes.data ?? []) as Accion[]).sort((a, b) => a.orden - b.orden)
 
@@ -149,12 +172,14 @@ export default async function DetallePedido({
 
   const editable = p.estado === 'pendiente'
   const pagado = p.estado_pago === 'pagado'
+  // Para el flujo, un pedido a cuenta es como uno pagado: puede salir.
+  const resuelto = pagado || aCuenta
   const aArmar = Number(p.a_armar)
   const descuentoEfectivo = Number(descRes.data ?? 0.1)
   const descuento = Number(p.descuento_pago ?? 0)
   // Se cobró algo distinto de lo que suman los renglones: por el descuento de
   // efectivo, por una atención, o porque se cobró de más.
-  const ajustado = pagado && Number(p.total_cobrado) !== Number(p.total)
+  const ajustado = resuelto && Number(p.total_cobrado) !== Number(p.total)
 
   // Con qué packs armados sale cada renglón. Se elige con el pedido ya
   // confirmado y hasta que sale; después queda a la vista cómo salió.
@@ -208,10 +233,20 @@ export default async function DetallePedido({
           <span className={`rounded-full px-2 py-0.5 text-xs ${COLOR[p.estado]}`}>{p.estado}</span>
           <span
             className={`rounded-full px-2 py-0.5 text-xs ${
-              pagado ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'
+              pagado
+                ? 'bg-emerald-50 text-emerald-700'
+                : aCuenta
+                  ? 'bg-indigo-50 text-indigo-700'
+                  : 'bg-amber-50 text-amber-700'
             }`}
           >
-            {pagado ? 'pagado' : 'falta cobrar'}
+            {pagado
+              ? 'pagado'
+              : aCuenta
+                ? Number(ctaPedido?.pendiente) > 0
+                  ? 'a cuenta · debe'
+                  : 'a cuenta · saldado'
+                : 'falta cobrar'}
           </span>
         </div>
         <p className="mt-1 text-sm text-stone-500">
@@ -239,7 +274,7 @@ export default async function DetallePedido({
         <AccionesPedido
           pedidoId={pedidoId}
           estado={p.estado}
-          pagado={pagado}
+          pagado={resuelto}
           aArmar={aArmar}
           esEnvio={esEnvio}
           seguimiento={p.seguimiento}
@@ -260,12 +295,14 @@ export default async function DetallePedido({
         )}
       </section>
 
-      {!pagado && p.estado !== 'cancelado' && (
+      {!resuelto && p.estado !== 'cancelado' && (
         <section className="rounded-lg border border-stone-200 bg-white">
           <div className="border-b border-stone-100 px-4 py-3">
             <h2 className="font-medium">Cobro</h2>
             <p className="mt-0.5 text-xs text-stone-500">
-              El cliente paga antes de recibir: sin esto el pedido no se entrega.
+              {puedeACuenta
+                ? 'Cobralo ahora o dáselo a cuenta corriente: sin una de las dos el pedido no se entrega.'
+                : 'El cliente paga antes de recibir: sin esto el pedido no se entrega.'}
             </p>
           </div>
           <div className="px-4 py-4">
@@ -275,7 +312,47 @@ export default async function DetallePedido({
               descuentoEfectivo={descuentoEfectivo}
             />
           </div>
+          {puedeACuenta && (
+            <div className="border-t border-stone-100 px-4 py-4">
+              <h3 className="mb-2 text-sm font-medium">O dáselo a cuenta corriente</h3>
+              <FormDarACuenta
+                pedidoId={pedidoId}
+                total={Number(p.total)}
+                saldo={Number(ctaCliente?.saldo ?? 0)}
+              />
+            </div>
+          )}
         </section>
+      )}
+
+      {aCuenta && ctaPedido && (
+        <div className="space-y-2 rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm text-indigo-950">
+          <p>
+            A cuenta corriente por {pesos(Number(ctaPedido.monto))}
+            {ctaPedido.a_cuenta_at && ` · ${fechaHora(ctaPedido.a_cuenta_at)}`}
+            <span className="mt-0.5 block text-xs text-indigo-800">
+              {Number(ctaPedido.pendiente) > 0
+                ? Number(ctaPedido.pendiente) < Number(ctaPedido.monto)
+                  ? `Pagó una parte: de este pedido falta ${pesos(Number(ctaPedido.pendiente))}.`
+                  : `De este pedido no pagó nada todavía.`
+                : 'Ya quedó cubierto con los pagos a cuenta.'}{' '}
+              <Link
+                href={`/panel/cuentas/${p.cliente_id}`}
+                className="underline underline-offset-4"
+              >
+                Ver la cuenta de {p.cliente}
+              </Link>
+            </span>
+          </p>
+          <div className="flex flex-wrap items-center gap-4">
+            <FormCorregirCobro
+              pedidoId={pedidoId}
+              cobrado={Number(ctaPedido.monto)}
+              aCuenta
+            />
+            {p.entregado_at == null && <BotonSacarDeCuenta pedidoId={pedidoId} />}
+          </div>
+        </div>
       )}
 
       {pagado && (
@@ -421,7 +498,7 @@ export default async function DetallePedido({
                     )}
                     <tr>
                       <td colSpan={4} className="py-2 text-right font-medium">
-                        Total cobrado
+                        {aCuenta ? 'Total a cuenta' : 'Total cobrado'}
                       </td>
                       <td className="px-2 py-2 text-right font-semibold tabular-nums">
                         {pesos(Number(p.total_cobrado))}
