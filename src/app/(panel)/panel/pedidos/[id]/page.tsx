@@ -19,7 +19,8 @@ import {
 } from '@/components/pedidos/acciones-pedido'
 import { eliminarPedido } from '../acciones'
 import { ElegirPacks } from '@/components/pedidos/elegir-packs'
-import { resumenEmpaque, packsDeJson } from '@/lib/packs'
+import { packsDeJson } from '@/lib/packs'
+import { ChipsEmpaque } from '@/components/stock/chips-empaque'
 import { ordenarPor } from '@/lib/orden'
 import { insumosParaVender } from '@/lib/insumos-a-vender'
 
@@ -439,10 +440,13 @@ export default async function DetallePedido({
                         if (elegidos.length === 0) return null
                         const enPacks = elegidos.reduce((a, x) => a + x.tamanio * x.packs, 0)
                         return (
-                          <span className="block text-xs text-stone-500">
+                          <div className="text-xs text-stone-500">
                             {p.entregado_at ? 'Salió en ' : 'Iba en '}
-                            {resumenEmpaque(elegidos, Number(pk.cantidad) - enPacks)}
-                          </span>
+                            <ChipsEmpaque
+                              packs={elegidos}
+                              sueltas={Number(pk.cantidad) - enPacks}
+                            />
+                          </div>
                         )
                       })()}
                     </td>

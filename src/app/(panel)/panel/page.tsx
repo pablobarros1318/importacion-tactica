@@ -8,7 +8,8 @@ import {
   type SedeColumna,
   type FilaSedes,
 } from '@/components/stock/tabla-sedes'
-import { resumenEmpaque, type PackArmado } from '@/lib/packs'
+import type { PackArmado } from '@/lib/packs'
+import { ChipsEmpaque } from '@/components/stock/chips-empaque'
 import type {
   VistaDisponibilidad,
   VistaPendienteArmado,
@@ -174,10 +175,11 @@ export default async function InicioPanel() {
       .filter((p) => (p.packs ?? []).length > 0)
       .map((p) => [
         Number(p.variante_id),
-        resumenEmpaque(
-          p.packs.map((x) => ({ tamanio: Number(x.tamanio), packs: Number(x.packs) })),
-          Number(p.sueltas),
-        ),
+        <ChipsEmpaque
+          key={p.variante_id}
+          packs={p.packs.map((x) => ({ tamanio: Number(x.tamanio), packs: Number(x.packs) }))}
+          sueltas={Number(p.sueltas)}
+        />,
       ]),
   )
 

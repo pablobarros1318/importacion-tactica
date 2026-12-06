@@ -7,7 +7,8 @@ import { FormArmar, type Armable, type Insumo, type Embarque } from '@/component
 import { FormDesarmar, type Desarmable } from '@/components/armado/form-desarmar'
 import { CerrarOrden } from '@/components/armado/cerrar-orden'
 import { EmpaqueArmado } from '@/components/armado/empaque-armado'
-import { resumenEmpaque, type PackArmado } from '@/lib/packs'
+import type { PackArmado } from '@/lib/packs'
+import { ChipsEmpaque } from '@/components/stock/chips-empaque'
 import { ordenarPor } from '@/lib/orden'
 
 export const metadata = { title: 'Armado' }
@@ -311,7 +312,7 @@ export default async function Armado() {
                       return (
                         <details className="mt-1">
                           <summary className="cursor-pointer text-xs text-stone-500">
-                            {resumenEmpaque(emp.packs, emp.sueltas)}
+                            <ChipsEmpaque packs={emp.packs} sueltas={emp.sueltas} />
                           </summary>
                           <div className="mt-2">
                             <EmpaqueArmado

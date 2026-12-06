@@ -9,7 +9,8 @@ import {
   type PackLibre,
 } from '@/components/transferencias/form-transferencia'
 import { borrar } from './acciones'
-import { resumenEmpaque, packsDeJson } from '@/lib/packs'
+import { packsDeJson } from '@/lib/packs'
+import { ChipsEmpaque } from '@/components/stock/chips-empaque'
 import { ordenarPor } from '@/lib/orden'
 
 export const metadata = { title: 'Transferencias' }
@@ -36,12 +37,22 @@ type Item = {
   packs: Record<string, number> | null
 }
 
-/** "Decant 5 ml × 1.550 (10 × 100 · 10 × 50 · 50 sueltas)" */
-function textoItem(i: Item) {
+/** "Decant 5 ml × 1.550 [10 × 100u] [10 × 50u] [50 sueltas]" */
+function ItemTransferencia({ i }: { i: Item }) {
   const packs = packsDeJson(i.packs)
-  if (packs.length === 0) return `${i.producto} × ${numero(Number(i.cantidad))}`
+  const cantidad = Number(i.cantidad)
   const enPacks = packs.reduce((a, p) => a + p.tamanio * p.packs, 0)
-  return `${i.producto} × ${numero(Number(i.cantidad))} (${resumenEmpaque(packs, Number(i.cantidad) - enPacks)})`
+  return (
+    <>
+      {i.producto} × {numero(cantidad)}
+      {packs.length > 0 && (
+        <>
+          {' '}
+          <ChipsEmpaque packs={packs} sueltas={cantidad - enPacks} />
+        </>
+      )}
+    </>
+  )
 }
 
 export default async function Transferencias({
@@ -201,7 +212,9 @@ export default async function Transferencias({
 
                 <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-stone-500">
                   {itemsDe(Number(t.id)).map((i) => (
-                    <li key={i.sku}>{textoItem(i)}</li>
+                    <li key={i.sku}>
+                      <ItemTransferencia i={i} />
+                    </li>
                   ))}
                 </ul>
               </div>

@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import type { ReactNode } from 'react'
 import { numero } from '@/lib/format'
 
 export type SedeColumna = { id: number; codigo: string; nombre: string }
@@ -16,7 +17,7 @@ export type FilaSedes = {
   /** Un número más, propio de cada tablero. */
   extra?: number
   /** Una línea chica debajo del nombre, por ejemplo cómo está armado. */
-  detalle?: string
+  detalle?: ReactNode
 }
 
 /**
@@ -85,7 +86,7 @@ export function TablaSedes({
                   </Link>
                   <span className="ml-2 text-xs text-stone-400">{f.sku}</span>
                   {f.detalle && (
-                    <span className="block text-xs text-stone-500">{f.detalle}</span>
+                    <div className="text-xs text-stone-500">{f.detalle}</div>
                   )}
                 </td>
                 <td
