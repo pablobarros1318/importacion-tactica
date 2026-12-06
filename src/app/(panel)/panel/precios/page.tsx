@@ -3,6 +3,7 @@ import { requireAdmin } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
 import { pesos, numero, pesosCosto } from '@/lib/format'
 import { ordenarPor } from '@/lib/orden'
+import { BuscadorEnVivo } from '@/components/buscador-en-vivo'
 
 export const metadata = { title: 'Precios' }
 
@@ -94,16 +95,8 @@ export default async function Precios({
         </p>
       </div>
 
-      <form className="flex flex-wrap items-center gap-3 rounded-lg border border-stone-200 bg-white px-4 py-3">
-        <input
-          name="q"
-          defaultValue={q}
-          placeholder="Buscar por nombre o SKU…"
-          className="min-w-0 flex-1 rounded-md border border-stone-300 px-2.5 py-1.5 text-sm outline-none focus:border-stone-900"
-        />
-        <button type="submit" className="rounded-md bg-stone-900 px-3 py-1.5 text-sm text-white">
-          Buscar
-        </button>
+      <div className="flex flex-wrap items-center gap-3 rounded-lg border border-stone-200 bg-white px-4 py-3">
+        <BuscadorEnVivo valorInicial={q ?? ''} placeholder="Buscar por nombre o SKU…" />
         {busqueda && (
           <Link
             href="/panel/precios"
@@ -119,7 +112,7 @@ export default async function Precios({
               : `${numero(porSku.length)} ${porSku.length === 1 ? 'producto' : 'productos'}`}
           </span>
         )}
-      </form>
+      </div>
 
       {sinPrecio.length > 0 && (
         <section className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3">

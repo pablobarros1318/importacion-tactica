@@ -6,6 +6,7 @@ import { numero, pesos } from '@/lib/format'
 import { FilaStockDetalle, type FilaStock } from '@/components/stock/fila-stock'
 import { FormCarga, type OpcionSku } from '@/components/stock/form-carga'
 import { ordenarPor } from '@/lib/orden'
+import { BuscadorEnVivo } from '@/components/buscador-en-vivo'
 
 export const metadata = { title: 'Stock' }
 
@@ -224,19 +225,12 @@ export default async function Stock({
         </p>
       )}
 
-      <form className="flex flex-wrap items-center gap-3 rounded-lg border border-stone-200 bg-white px-4 py-3">
-        <input
-          name="q"
-          defaultValue={q}
+      <div className="flex flex-wrap items-center gap-3 rounded-lg border border-stone-200 bg-white px-4 py-3">
+        <BuscadorEnVivo
+          valorInicial={q ?? ''}
           placeholder="Buscar por nombre o SKU…"
-          className="min-w-0 flex-1 rounded-md border border-stone-300 px-2.5 py-1.5 text-sm outline-none focus:border-stone-900"
+          conservar={{ clase, bajo, con }}
         />
-        {clase && <input type="hidden" name="clase" value={clase} />}
-        {bajo && <input type="hidden" name="bajo" value={bajo} />}
-        {con && <input type="hidden" name="con" value={con} />}
-        <button type="submit" className="rounded-md bg-stone-900 px-3 py-1.5 text-sm text-white">
-          Buscar
-        </button>
         <div className="flex gap-1">
           {[
             { v: '', l: 'Todo' },
@@ -277,7 +271,7 @@ export default async function Stock({
             Bajo mínimo
           </Link>
         </div>
-      </form>
+      </div>
 
       {visibles.length === 0 ? (
         <p className="rounded-lg border border-dashed border-stone-300 bg-white px-6 py-16 text-center text-sm text-stone-400">

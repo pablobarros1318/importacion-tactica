@@ -3,6 +3,7 @@ import { requireAdmin } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
 import { pesos, numero } from '@/lib/format'
 import { ordenarPor } from '@/lib/orden'
+import { BuscadorEnVivo } from '@/components/buscador-en-vivo'
 
 export const metadata = { title: 'Catálogo' }
 
@@ -122,18 +123,12 @@ export default async function Catalogo({
         </p>
       )}
 
-      <form className="flex flex-wrap items-center gap-3 rounded-lg border border-stone-200 bg-white px-4 py-3">
-        <input
-          name="q"
-          defaultValue={q}
+      <div className="flex flex-wrap items-center gap-3 rounded-lg border border-stone-200 bg-white px-4 py-3">
+        <BuscadorEnVivo
+          valorInicial={q ?? ''}
           placeholder="Buscar por nombre o SKU…"
-          className="min-w-0 flex-1 rounded-md border border-stone-300 px-2.5 py-1.5 text-sm outline-none focus:border-stone-900"
+          conservar={{ clase, con }}
         />
-        {clase && <input type="hidden" name="clase" value={clase} />}
-        {con && <input type="hidden" name="con" value={con} />}
-        <button type="submit" className="rounded-md bg-stone-900 px-3 py-1.5 text-sm text-white">
-          Buscar
-        </button>
         <div className="flex gap-1">
           {[
             { v: '', l: 'Todo' },
@@ -162,7 +157,7 @@ export default async function Catalogo({
             Con stock
           </Link>
         </div>
-      </form>
+      </div>
 
       {productos.length === 0 ? (
         <p className="rounded-lg border border-dashed border-stone-300 bg-white px-6 py-16 text-center text-sm text-stone-400">
