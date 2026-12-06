@@ -54,10 +54,12 @@ export default async function MisPedidos({
   const { nuevo } = await searchParams
   const supabase = await createClient()
 
-  const [pedRes, itemsRes] = await Promise.all([
+  const [pedRes, itemsRes, ctaRes] = await Promise.all([
     supabase.from('v_mis_pedidos').select('*').order('id', { ascending: false }),
     supabase.from('v_mis_pedido_items').select('*'),
+    supabase.from('v_mi_cuenta_pedidos').select('pedido_id'),
   ])
+  const aCuenta = new Set((ctaRes.data ?? []).map((r) => Number(r.pedido_id)))
 
   const pedidos = (pedRes.data ?? []) as Pedido[]
   const items = (itemsRes.data ?? []) as Item[]
@@ -150,6 +152,8 @@ export default async function MisPedidos({
                       : `Lo retirás en ${p.sede}${p.sede_direccion ? ` · ${p.sede_direccion}` : ''}`}
                     {p.estado_pago === 'pagado'
                       ? ' · pago recibido'
+                      : aCuenta.has(Number(p.id))
+                        ? ' · a cuenta corriente'
                       : p.estado !== 'cancelado'
                         ? ' · te escribimos para coordinar el pago'
                         : ''}

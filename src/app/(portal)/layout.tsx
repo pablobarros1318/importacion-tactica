@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { requireCliente } from '@/lib/auth'
+import { createClient } from '@/lib/supabase/server'
 import { salir } from '@/app/(auth)/actions'
 import { Monograma, Wordmark } from '@/components/marca'
 import { BarraEnvios, PieTienda, WhatsAppFlotante } from '@/components/portal/portada'
@@ -12,12 +13,18 @@ const NAV = [
   { href: '/portal/mis-datos', corto: 'Datos', largo: 'Mis datos' },
 ]
 
+// Sólo para quien tiene (o tuvo, y le queda algo) cuenta corriente.
+const CUENTA = { href: '/portal/mi-cuenta', corto: 'Cuenta', largo: 'Mi cuenta' }
+
 export default async function PortalLayout({
   children,
 }: {
   children: React.ReactNode
 }) {
   const perfil = await requireCliente()
+  const supabase = await createClient()
+  const { data: cuenta } = await supabase.from('v_mi_cuenta').select('saldo').maybeSingle()
+  const nav = cuenta ? [NAV[0], NAV[1], CUENTA, NAV[2]] : NAV
 
   return (
     <div className="marca min-h-dvh">
@@ -35,7 +42,7 @@ export default async function PortalLayout({
           </Link>
 
           <nav className="ml-auto flex items-center gap-0.5 sm:gap-1">
-            {NAV.map((n) => (
+            {nav.map((n) => (
               <Link
                 key={n.href}
                 href={n.href}
