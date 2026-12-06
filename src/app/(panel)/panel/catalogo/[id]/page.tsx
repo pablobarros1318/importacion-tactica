@@ -308,6 +308,7 @@ export default async function DetalleProducto({
                         atributosProducto={atributos}
                         valores={v.atributos ?? {}}
                         sku={v.sku}
+                        skuBase={producto.sku_base}
                       />
                       <CambiarClase
                         varianteId={v.id}

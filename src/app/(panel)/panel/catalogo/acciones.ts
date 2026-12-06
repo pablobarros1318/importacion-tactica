@@ -829,6 +829,10 @@ export async function renombrarVariante(
  *
  * Sólo toca los atributos que llegan en el formulario; los demás que tuviera
  * la variante se conservan. Un valor vacío quita ese atributo.
+ *
+ * También guarda el SKU, que el formulario resugiere a partir de los
+ * atributos. Cambiarlo no rompe nada: todo en la base apunta a la variante
+ * por su id, y los pedidos ya hechos guardan una copia del SKU de ese momento.
  */
 export async function editarAtributosVariante(
   _prev: EstadoABM,
@@ -838,7 +842,12 @@ export async function editarAtributosVariante(
 
   const variante_id = Number(formData.get('variante_id'))
   const producto_id = Number(formData.get('producto_id'))
+  const sku = String(formData.get('sku') ?? '').trim().toUpperCase()
   if (!variante_id) return { error: 'Falta la variante.' }
+  if (!sku) return { error: 'La variante necesita un SKU.' }
+  if (!/^[A-Z0-9-]+$/.test(sku)) {
+    return { error: 'El SKU sólo puede tener letras, números y guiones.' }
+  }
 
   const nombres = formData.getAll('attr_nombre').map(String)
   const valores = formData.getAll('attr_valor').map(String)
@@ -865,7 +874,7 @@ export async function editarAtributosVariante(
 
   const { error } = await supabase
     .from('variantes')
-    .update({ atributos })
+    .update({ atributos, sku })
     .eq('id', variante_id)
 
   if (error) {
@@ -876,5 +885,7 @@ export async function editarAtributosVariante(
   revalidatePath(`/panel/catalogo/${producto_id}`)
   revalidatePath('/panel/catalogo')
   revalidatePath('/')
+  revalidatePath('/panel/precios')
+  revalidatePath('/panel/stock')
   return { ok: 'Atributos guardados.' }
 }
