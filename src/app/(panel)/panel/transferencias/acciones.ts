@@ -28,8 +28,18 @@ export async function crearTransferencia(
 
   const skus = formData.getAll('item_sku').map(String)
   const cants = formData.getAll('item_cantidad').map(String)
+  // Por renglón, los packs que viajan: {"100": 10, "50": 10}. Vacío si va suelto.
+  const packs = formData.getAll('item_packs').map(String)
   const items = skus
-    .map((sku, i) => ({ sku, cantidad: aNumero(cants[i] ?? '0') }))
+    .map((sku, i) => {
+      let p: Record<string, number> | null = null
+      try {
+        p = packs[i] ? (JSON.parse(packs[i]) as Record<string, number>) : null
+      } catch {
+        p = null
+      }
+      return { sku, cantidad: aNumero(cants[i] ?? '0'), ...(p ? { packs: p } : {}) }
+    })
     .filter((x) => x.sku && x.cantidad > 0)
 
   if (!origen || !destino) return { error: 'Elegí desde qué sede y hacia cuál.' }

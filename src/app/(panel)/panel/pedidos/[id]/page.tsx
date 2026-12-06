@@ -16,6 +16,8 @@ import {
   type OrdenAbierta,
 } from '@/components/pedidos/acciones-pedido'
 import { eliminarPedido } from '../acciones'
+import { ElegirPacks } from '@/components/pedidos/elegir-packs'
+import { resumenEmpaque, packsDeJson } from '@/lib/packs'
 import { ordenarPor } from '@/lib/orden'
 
 type Pedido = {
@@ -152,6 +154,23 @@ export default async function DetallePedido({
   // Se cobró algo distinto de lo que suman los renglones: por el descuento de
   // efectivo, por una atención, o porque se cobró de más.
   const ajustado = pagado && Number(p.total_cobrado) !== Number(p.total)
+
+  // Con qué packs armados sale cada renglón. Se elige con el pedido ya
+  // confirmado y hasta que sale; después queda a la vista cómo salió.
+  const packsRes = !editable
+    ? await supabase.rpc('fn_packs_del_pedido', { p_pedido_id: pedidoId })
+    : { data: [], error: null }
+  if (packsRes.error) console.error('[pedido] packs', packsRes.error.message)
+  const packsDe = new Map(
+    ((packsRes.data ?? []) as {
+      item_id: number
+      sku: string
+      cantidad: number
+      elegidos: Record<string, number>
+      disponibles: Record<string, number>
+    }[]).map((x) => [x.sku, x]),
+  )
+  const sePuedenElegirPacks = p.estado !== 'cancelado' && p.entregado_at == null
 
   const vendRes = editable
     ? await supabase.from('v_para_vender').select('*').eq('sede_id', p.sede_id).order('producto')
@@ -316,6 +335,30 @@ export default async function DetallePedido({
                     <td className="py-2">
                       {i.producto}
                       <span className="ml-2 text-xs text-stone-400">{i.sku}</span>
+                      {(() => {
+                        const pk = packsDe.get(i.sku)
+                        if (!pk) return null
+                        if (sePuedenElegirPacks) {
+                          return (
+                            <ElegirPacks
+                              pedidoId={pedidoId}
+                              itemId={Number(pk.item_id)}
+                              cantidad={Number(pk.cantidad)}
+                              elegidos={pk.elegidos ?? {}}
+                              disponibles={pk.disponibles ?? {}}
+                            />
+                          )
+                        }
+                        const elegidos = packsDeJson(pk.elegidos)
+                        if (elegidos.length === 0) return null
+                        const enPacks = elegidos.reduce((a, x) => a + x.tamanio * x.packs, 0)
+                        return (
+                          <span className="block text-xs text-stone-500">
+                            {p.entregado_at ? 'Salió en ' : 'Iba en '}
+                            {resumenEmpaque(elegidos, Number(pk.cantidad) - enPacks)}
+                          </span>
+                        )
+                      })()}
                     </td>
                     <td className="px-2 py-2 text-right tabular-nums">
                       {numero(Number(i.cantidad))}

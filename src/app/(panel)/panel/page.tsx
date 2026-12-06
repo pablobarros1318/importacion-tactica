@@ -8,6 +8,7 @@ import {
   type SedeColumna,
   type FilaSedes,
 } from '@/components/stock/tabla-sedes'
+import { resumenEmpaque, type PackArmado } from '@/lib/packs'
 import type {
   VistaDisponibilidad,
   VistaPendienteArmado,
@@ -141,7 +142,7 @@ export default async function InicioPanel() {
   const sede = await getSedeActiva()
   const supabase = await createClient()
 
-  const [pendientes, sugerencias, pedidos, resumen, consolidado, sedesRes, minimosRes] =
+  const [pendientes, sugerencias, pedidos, resumen, consolidado, sedesRes, minimosRes, packsRes] =
     await Promise.all([
     supabase.from('v_pendiente_armado').select('*').order('created_at').limit(8),
     supabase.from('v_sugerencia_transferencia').select('*').limit(5),
@@ -162,7 +163,23 @@ export default async function InicioPanel() {
     supabase.from('v_disponibilidad').select('*'),
     supabase.from('sedes').select('id, codigo, nombre').eq('activo', true).order('id'),
     supabase.from('stock').select('variante_id, stock_minimo'),
+    // Cómo está armado lo de la sede que se mira: sueltas o en packs
+    sede
+      ? supabase.from('v_packs_armados').select('variante_id, packs, sueltas').eq('sede_id', sede.id)
+      : Promise.resolve({ data: [] }),
   ])
+
+  const empaqueDe = new Map(
+    ((packsRes.data ?? []) as { variante_id: number; packs: PackArmado[]; sueltas: number }[])
+      .filter((p) => (p.packs ?? []).length > 0)
+      .map((p) => [
+        Number(p.variante_id),
+        resumenEmpaque(
+          p.packs.map((x) => ({ tamanio: Number(x.tamanio), packs: Number(x.packs) })),
+          Number(p.sueltas),
+        ),
+      ]),
+  )
 
   const filasPendientes = (pendientes.data ?? []) as VistaPendienteArmado[]
   const filasSugerencias = (sugerencias.data ?? []) as VistaSugerenciaTransferencia[]
@@ -238,6 +255,8 @@ export default async function InicioPanel() {
       total: Number(d.armado_disponible),
       porSede: null,
       extra: Number(d.armable),
+      // Sólo si algo está en packs: "todas sueltas" es lo de siempre.
+      detalle: empaqueDe.get(Number(d.variante_id)),
     }))
     .sort((a, b) => b.total - a.total || a.nombre.localeCompare(b.nombre, 'es'))
 

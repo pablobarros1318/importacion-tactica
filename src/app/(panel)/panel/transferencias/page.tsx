@@ -6,8 +6,10 @@ import {
   FormTransferencia,
   BotonTransferir,
   type Disponible,
+  type PackLibre,
 } from '@/components/transferencias/form-transferencia'
 import { borrar } from './acciones'
+import { resumenEmpaque, packsDeJson } from '@/lib/packs'
 import { ordenarPor } from '@/lib/orden'
 
 export const metadata = { title: 'Transferencias' }
@@ -31,6 +33,15 @@ type Item = {
   sku: string
   producto: string
   cantidad: number
+  packs: Record<string, number> | null
+}
+
+/** "Decant 5 ml × 1.550 (10 × 100 · 10 × 50 · 50 sueltas)" */
+function textoItem(i: Item) {
+  const packs = packsDeJson(i.packs)
+  if (packs.length === 0) return `${i.producto} × ${numero(Number(i.cantidad))}`
+  const enPacks = packs.reduce((a, p) => a + p.tamanio * p.packs, 0)
+  return `${i.producto} × ${numero(Number(i.cantidad))} (${resumenEmpaque(packs, Number(i.cantidad) - enPacks)})`
 }
 
 export default async function Transferencias({
@@ -43,12 +54,25 @@ export default async function Transferencias({
   const [sedes, sedeActiva] = await Promise.all([getSedes(), getSedeActiva()])
   const supabase = await createClient()
 
-  const [trfRes, itemsRes, stockRes, sugRes] = await Promise.all([
+  const [trfRes, itemsRes, stockRes, sugRes, packsRes] = await Promise.all([
     supabase.from('v_transferencias').select('*').order('id', { ascending: false }).limit(40),
     supabase.from('v_transferencia_items').select('*'),
     supabase.from('v_stock_disponible').select('sede_id, sku, producto, disponible').order('producto'),
     supabase.from('v_sugerencia_transferencia').select('*'),
+    // Los packs armados que se pueden mandar: los que no están elegidos para
+    // un pedido ni para otra transferencia
+    supabase.from('v_packs_libres').select('sede_id, sku, tamanio, libres'),
   ])
+
+  if (packsRes.error) console.error('[transferencias] packs', packsRes.error.message)
+  const packsLibres: PackLibre[] = (
+    (packsRes.data ?? []) as { sede_id: number; sku: string; tamanio: number; libres: number }[]
+  ).map((p) => ({
+    sku: p.sku,
+    sede_id: Number(p.sede_id),
+    tamanio: Number(p.tamanio),
+    libres: Number(p.libres),
+  }))
 
   if (trfRes.error) console.error('[transferencias]', trfRes.error.message)
 
@@ -125,6 +149,7 @@ export default async function Transferencias({
             sedes={sedes.map((s) => ({ id: Number(s.id), nombre: s.nombre }))}
             origenPorDefecto={Number(sedeActiva?.id ?? sedes[0]?.id ?? 0)}
             disponibles={disponiblesOrdenados}
+            packsLibres={packsLibres}
             skuInicial={sugerido?.sku}
             cantidadInicial={sugerido ? Number(sugerido.sugerido) : undefined}
           />
@@ -176,9 +201,7 @@ export default async function Transferencias({
 
                 <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-stone-500">
                   {itemsDe(Number(t.id)).map((i) => (
-                    <li key={i.sku}>
-                      {i.producto} × {numero(Number(i.cantidad))}
-                    </li>
+                    <li key={i.sku}>{textoItem(i)}</li>
                   ))}
                 </ul>
               </div>

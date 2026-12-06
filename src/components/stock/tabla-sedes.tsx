@@ -15,6 +15,8 @@ export type FilaSedes = {
   minimo?: number
   /** Un número más, propio de cada tablero. */
   extra?: number
+  /** Una línea chica debajo del nombre, por ejemplo cómo está armado. */
+  detalle?: string
 }
 
 /**
@@ -82,6 +84,9 @@ export function TablaSedes({
                     {f.nombre}
                   </Link>
                   <span className="ml-2 text-xs text-stone-400">{f.sku}</span>
+                  {f.detalle && (
+                    <span className="block text-xs text-stone-500">{f.detalle}</span>
+                  )}
                 </td>
                 <td
                   className={[

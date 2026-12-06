@@ -363,3 +363,44 @@ export async function cerrarArmadoDelPedido(
   revalidatePath('/panel/pedidos')
   return { ok: `Orden cerrada: ${cantidad} unidades armadas y sumadas al stock.` }
 }
+
+/**
+ * Con qué packs armados sale un renglón: "estas 150 van en 1 pack de 100 y 1
+ * de 50". Quedan apartados para este pedido y salen al despacharlo. Lo que no
+ * está en packs sale suelto.
+ */
+export async function elegirPacks(_prev: EstadoPed, formData: FormData): Promise<EstadoPed> {
+  await requireAdmin()
+
+  const pedido_id = Number(formData.get('pedido_id'))
+  const item_id = Number(formData.get('item_id'))
+  const tamanios = formData.getAll('pack_tamanio').map(String)
+  const cantidades = formData.getAll('pack_cantidad').map((v) => aNumero(v))
+
+  if (!item_id) return { error: 'Falta el renglón.' }
+  if (cantidades.some((c) => Number.isFinite(c) && (c < 0 || !Number.isInteger(c)))) {
+    return { error: 'Los packs se cuentan enteros.' }
+  }
+
+  const packs: Record<string, number> = {}
+  tamanios.forEach((t, i) => {
+    const n = cantidades[i]
+    if (Number.isFinite(n) && n > 0) packs[t] = n
+  })
+
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('fn_elegir_packs_pedido', {
+    p_item_id: item_id,
+    p_packs: packs,
+  })
+
+  if (error) {
+    loguear('elegirPacks', error)
+    return { error: error.message }
+  }
+
+  revalidatePath(`/panel/pedidos/${pedido_id}`)
+  revalidatePath('/panel/armado')
+  revalidatePath('/panel/transferencias')
+  return { ok: 'Guardado.' }
+}

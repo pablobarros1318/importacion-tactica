@@ -170,9 +170,21 @@ saber cómo está armado lo que hay: en *¿Qué dejé armado?* cada producto dic
 por ejemplo, *1 × 100 · 2 × 50 · 30 sueltas*, y desde ahí se corrige (abrir un
 pack de 100 en dos de 50, cerrar sueltas en un pack).
 
-Cuando el stock baja, los packs acompañan solos: si salen justo las unidades de
-un pack, se da por salido ese pack; si no, se abre el más chico que cubra la
-diferencia y el resto queda suelto.
+Los packs se eligen al moverlos:
+
+- **Transferencias:** al preparar una, un armado con packs pide cuántos packs
+  de cada tamaño y cuántas sueltas van. Salen del origen y llegan al destino
+  como packs.
+- **Pedidos:** con el pedido confirmado, cada renglón armado dice *Sale en* y
+  se eligen los packs. Al despachar salen esos.
+
+Lo elegido queda **comprometido**: un pack apartado para un pedido abierto o
+una transferencia preparada no se ofrece para otra cosa.
+
+Cuando el stock baja sin que nadie elija (un conteo, un desarme), los packs
+acompañan solos: salen primero las sueltas; si no alcanzan y salen justo las
+unidades de un pack, se da por salido ese pack; si no, se abre el más chico que
+cubra la diferencia y el resto queda suelto.
 
 ### Las funciones que mueven stock están cerradas
 
