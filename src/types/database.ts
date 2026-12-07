@@ -47,6 +47,8 @@ export interface Sede {
   permite_retiro: boolean
   permite_armado: boolean
   es_central: boolean
+  /** Falso en Mercado Libre: sólo se le manda stock, no salen pedidos de ahí. */
+  recibe_pedidos: boolean
   activo: boolean
   created_at: string
 }

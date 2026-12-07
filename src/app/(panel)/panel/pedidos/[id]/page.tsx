@@ -182,7 +182,16 @@ export default async function DetallePedido({
   }))
   const costoEnvio = gestion?.costo_envio == null ? null : Number(gestion.costo_envio)
   const esEnvio = p.metodo_entrega === 'envio'
-  const opcionesSede = sedes.map((s) => ({ id: Number(s.id), nombre: s.nombre }))
+  // Mercado Libre no recibe pedidos (sólo las ventas de Mercado Libre salen de
+  // ahí). Se deja la sede actual para que el selector la muestre igual.
+  const opcionesSede = sedes
+    .filter(
+      (s) =>
+        s.recibe_pedidos !== false ||
+        p.canal === 'mercadolibre' ||
+        Number(s.id) === Number(p.sede_id),
+    )
+    .map((s) => ({ id: Number(s.id), nombre: s.nombre }))
 
   const editable = p.estado === 'pendiente'
   const pagado = p.estado_pago === 'pagado'

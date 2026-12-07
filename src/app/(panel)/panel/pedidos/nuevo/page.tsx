@@ -11,6 +11,34 @@ export const metadata = { title: 'Nuevo pedido' }
 export default async function NuevoPedido() {
   await requireAdmin()
   const sede = await getSedeActiva()
+
+  // Mercado Libre sólo guarda el stock que se le manda: de ahí no sale ningún
+  // pedido. Las ventas de Mercado Libre se cargan en su sección.
+  if (sede && sede.recibe_pedidos === false) {
+    return (
+      <div className="max-w-4xl space-y-6">
+        <div>
+          <Link
+            href="/panel/pedidos"
+            className="text-sm text-stone-500 underline-offset-4 hover:text-stone-900 hover:underline"
+          >
+            ← Volver a pedidos
+          </Link>
+          <h1 className="mt-2 text-xl font-semibold tracking-tight">Nuevo pedido</h1>
+        </div>
+        <p className="rounded-lg border border-dashed border-stone-300 bg-white px-6 py-12 text-center text-sm text-stone-500">
+          {sede.nombre} no recibe pedidos: es sólo para mandarle stock. Cambiá
+          de sede arriba para cargar el pedido. Las ventas de Mercado Libre se
+          cargan en{' '}
+          <Link href="/panel/mercadolibre" className="underline underline-offset-4">
+            Mercado Libre
+          </Link>
+          .
+        </p>
+      </div>
+    )
+  }
+
   const supabase = await createClient()
 
   const [cliRes, vendRes, insumos] = await Promise.all([

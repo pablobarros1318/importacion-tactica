@@ -35,7 +35,9 @@ export default async function MisDatosPage() {
       <div className="rounded-lg border border-stone-200 bg-white px-4 py-4">
         <FormMisDatos
           datos={datos as MisDatos | null}
-          sedes={sedes.map((s) => ({ id: Number(s.id), nombre: s.nombre }))}
+          sedes={sedes
+            .filter((s) => s.recibe_pedidos !== false)
+            .map((s) => ({ id: Number(s.id), nombre: s.nombre }))}
         />
       </div>
     </div>
