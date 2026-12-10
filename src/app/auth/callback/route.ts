@@ -25,6 +25,12 @@ export async function GET(request: NextRequest) {
     if (!error) {
       return NextResponse.redirect(`${origin}${destino}`)
     }
+    console.error(
+      '[auth] callback falló —',
+      JSON.stringify({ status: error.status, code: error.code, message: error.message }),
+    )
+  } else {
+    console.error('[auth] callback sin code —', searchParams.toString())
   }
 
   return NextResponse.redirect(
