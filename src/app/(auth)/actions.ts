@@ -219,6 +219,106 @@ export async function registrarse(
   return { ok: 'Listo. Te mandamos un mail para confirmar la cuenta.' }
 }
 
+/**
+ * Pide el mail para elegir una contraseña nueva.
+ *
+ * El enlace del mail pasa por /auth/callback, que canjea el código por una
+ * sesión y deja a la persona en /recuperar/nueva ya logueada. La respuesta es
+ * la misma exista o no la cuenta: si no, este formulario serviría para
+ * averiguar qué mails están registrados.
+ */
+export async function pedirRecuperacion(
+  _prev: EstadoFormulario,
+  formData: FormData,
+): Promise<EstadoFormulario> {
+  const email = String(formData.get('email') ?? '').trim()
+  if (!email) return { error: 'Escribí tu mail.', valores: { email } }
+
+  let supabase
+  try {
+    supabase = await createClient()
+  } catch (e) {
+    registrarFallo('pedirRecuperacion (configuración)', e)
+    const msg = mensajeDeConfig(e)
+    if (msg) return { error: msg, valores: { email } }
+    throw e
+  }
+
+  const origen = await getOrigen()
+  if (!origen) {
+    return { error: 'No pudimos armar el enlace. Probá de nuevo en un momento.', valores: { email } }
+  }
+
+  const { error } = await supabase.auth.resetPasswordForEmail(email, {
+    redirectTo: `${origen}/auth/callback?next=/recuperar/nueva`,
+  })
+
+  if (error) {
+    registrarFallo('pedirRecuperacion', error)
+    if (error.status === 429) {
+      return {
+        error: 'Pediste demasiados mails seguidos. Esperá unos minutos y probá de nuevo.',
+        valores: { email },
+      }
+    }
+    if (!error.status || error.status >= 500) {
+      return {
+        error: 'No pudimos mandar el mail. Probá de nuevo en un momento.',
+        valores: { email },
+      }
+    }
+  }
+
+  return {
+    ok:
+      `Si ${email} tiene una cuenta, te llega un mail con un enlace para elegir ` +
+      'una contraseña nueva. Abrilo en este mismo navegador.',
+  }
+}
+
+/** Guarda la contraseña nueva de quien llegó desde el enlace del mail. */
+export async function elegirContrasena(
+  _prev: EstadoFormulario,
+  formData: FormData,
+): Promise<EstadoFormulario> {
+  const password = String(formData.get('password') ?? '')
+  const repetida = String(formData.get('repetida') ?? '')
+
+  if (password.length < 8) {
+    return { error: 'La contraseña tiene que tener al menos 8 caracteres.' }
+  }
+  if (password !== repetida) {
+    return { error: 'Las dos contraseñas no coinciden.' }
+  }
+
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) {
+    return {
+      error: 'El enlace venció o ya se usó. Pedí uno nuevo desde "¿Olvidaste tu contraseña?".',
+    }
+  }
+
+  const { error } = await supabase.auth.updateUser({ password })
+
+  if (error) {
+    registrarFallo('elegirContrasena', error)
+    const msg = (error.message ?? '').toLowerCase()
+    if (msg.includes('different from the old')) {
+      return { error: 'La contraseña nueva tiene que ser distinta de la anterior.' }
+    }
+    if (msg.includes('password')) {
+      return { error: 'Esa contraseña es muy débil. Probá con una más larga.' }
+    }
+    return { error: 'No pudimos guardar la contraseña. Probá de nuevo en un momento.' }
+  }
+
+  revalidatePath('/', 'layout')
+  redirect('/')
+}
+
 export async function salir() {
   const supabase = await createClient()
   await supabase.auth.signOut()

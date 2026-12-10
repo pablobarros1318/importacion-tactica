@@ -59,7 +59,14 @@ function Formulario() {
         />
       </div>
 
-      <CampoContrasena id="password" label="Contraseña" />
+      <div className="space-y-1.5">
+        <CampoContrasena id="password" label="Contraseña" />
+        <p className="text-right text-sm">
+          <Link href="/recuperar" className="text-tinta-suave underline decoration-oro underline-offset-4 hover:text-tinta">
+            ¿Olvidaste tu contraseña?
+          </Link>
+        </p>
+      </div>
 
       {estado.error && (
         <p
