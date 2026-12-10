@@ -59,11 +59,12 @@ export async function updateSession(request: NextRequest) {
     },
   )
 
-  // getUser() valida el token contra Supabase. No usar getSession() acá: lee
-  // la cookie sin verificarla, y la cookie la puede escribir cualquiera.
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  // getClaims() verifica la firma del token. Con claves asimétricas lo hace acá
+  // mismo, sin ir a Supabase: getUser() era una ida y vuelta en CADA clic.
+  // Con la clave vieja (HS256) cae solo en getUser(). No usar getSession():
+  // lee la cookie sin verificarla, y la cookie la puede escribir cualquiera.
+  const { data } = await supabase.auth.getClaims()
+  const user = data?.claims ?? null
 
   const { pathname } = request.nextUrl
   const esPublica = pathname === PORTADA || PUBLICAS.some((p) => pathname.startsWith(p))

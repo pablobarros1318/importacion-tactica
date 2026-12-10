@@ -11,15 +11,16 @@ import type { Perfil, Sede } from '@/types/database'
 export const getPerfil = cache(async (): Promise<Perfil | null> => {
   const supabase = await createClient()
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-  if (!user) return null
+  // getClaims() y no getUser(): verifica la firma sin ir a Supabase (ver
+  // src/lib/supabase/middleware.ts). `sub` es el id del usuario.
+  const { data: sesion } = await supabase.auth.getClaims()
+  const userId = sesion?.claims?.sub
+  if (!userId) return null
 
   const { data, error } = await supabase
     .from('perfiles')
     .select('*')
-    .eq('id', user.id)
+    .eq('id', userId)
     .maybeSingle<Perfil>()
 
   if (error) {
