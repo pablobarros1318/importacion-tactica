@@ -75,7 +75,7 @@ export async function entrar(
     throw e
   }
 
-  const { error } = await supabase.auth.signInWithPassword({ email, password })
+  const { data: sesion, error } = await supabase.auth.signInWithPassword({ email, password })
 
   if (error) {
     registrarFallo('entrar', error)
@@ -97,6 +97,19 @@ export async function entrar(
   }
 
   revalidatePath('/', 'layout')
+
+  // Sin destino pedido, directo a su lugar. Mandar a '/' costaba una vuelta
+  // entera de más: armar la portada sólo para que redirija al panel o al portal.
+  if (volver === '/') {
+    const { data: perfil } = await supabase
+      .from('perfiles')
+      .select('rol')
+      .eq('id', sesion.user.id)
+      .maybeSingle<{ rol: string }>()
+    // Sin perfil, '/' sigue siendo el camino: getPerfil lo crea ahí.
+    if (perfil) redirect(perfil.rol === 'admin' ? '/panel' : '/portal')
+  }
+
   redirect(volver)
 }
 
