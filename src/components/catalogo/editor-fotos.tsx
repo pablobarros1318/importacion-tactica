@@ -44,6 +44,7 @@ export function EditorFotos({
   sku,
   fotos,
   heredadas = 0,
+  sinSubir = false,
 }: {
   productoId?: number
   varianteId?: number | null
@@ -53,6 +54,8 @@ export function EditorFotos({
   fotos: Foto[]
   /** Cuántas fotos generales del producto usaría si no tiene propias */
   heredadas?: number
+  /** Sólo mostrar y quitar: para las fotos viejas del producto. */
+  sinSubir?: boolean
 }) {
   const entrada = useRef<HTMLInputElement>(null)
   const [subiendo, setSubiendo] = useState(false)
@@ -176,6 +179,7 @@ export function EditorFotos({
         </ul>
       )}
 
+      {!sinSubir && (
       <div className="flex flex-wrap items-center gap-3">
         <label className="inline-flex cursor-pointer items-center rounded-md border border-stone-300 bg-white px-3 py-1.5 text-xs font-medium hover:border-stone-900">
           <input
@@ -191,6 +195,7 @@ export function EditorFotos({
         </label>
         <span className="text-[11px] text-stone-400">JPG, PNG o WebP · hasta 5 MB</span>
       </div>
+      )}
 
       {error && (
         <p role="alert" className="text-xs text-red-700">

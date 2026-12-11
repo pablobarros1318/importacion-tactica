@@ -216,21 +216,32 @@ export default async function DetalleProducto({
         </div>
       </section>
 
-      <section className="rounded-lg border border-stone-200 bg-white">
-        <div className="border-b border-stone-100 px-4 py-3">
-          <h2 className="font-medium">Fotos del producto</h2>
-          <p className="mt-0.5 text-xs text-stone-500">
-            Valen para todas las variantes. Si una variante tiene fotos propias, esas ganan.
-          </p>
-        </div>
-        <div className="px-4 py-4">
-          <EditorFotos
-            productoId={productoId}
-            sku={producto.sku_base}
-            fotos={fotosDelProducto}
-          />
-        </div>
-      </section>
+      {/* Las fotos generales se cargan por subcategoría, en Catálogo ›
+          Categorías › Fotos de grupo. Acá sólo quedan, para poder quitarlas,
+          las que se habían subido al producto antes de ese cambio. */}
+      {fotosDelProducto.length > 0 && (
+        <section className="rounded-lg border border-stone-200 bg-white">
+          <div className="border-b border-stone-100 px-4 py-3">
+            <h2 className="font-medium">Fotos viejas del producto</h2>
+            <p className="mt-0.5 text-xs text-stone-500">
+              Las fotos generales ahora van en{' '}
+              <Link href="/panel/catalogo/categorias" className="underline underline-offset-2">
+                Categorías › Fotos de grupo
+              </Link>
+              . Éstas se siguen usando de reserva para las variantes sin foto propia
+              hasta que las borres.
+            </p>
+          </div>
+          <div className="px-4 py-4">
+            <EditorFotos
+              productoId={productoId}
+              sku={producto.sku_base}
+              fotos={fotosDelProducto}
+              sinSubir
+            />
+          </div>
+        </section>
+      )}
 
       <section className="rounded-lg border border-stone-200 bg-white">
         <div className="border-b border-stone-100 px-4 py-3">
@@ -387,8 +398,8 @@ export default async function DetalleProducto({
                             {fotosDe(v.id).length
                               ? `· ${numero(fotosDe(v.id).length)} propias`
                               : fotosDelProducto.length
-                                ? '· usa las del producto'
-                                : '· falta cargarlas'}
+                                ? '· usa las viejas del producto'
+                                : '· sin foto propia: usa la de grupo de su subcategoría'}
                           </span>
                         </summary>
                         <div className="mt-3">

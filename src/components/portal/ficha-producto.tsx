@@ -63,7 +63,9 @@ export function FichaProducto({
     setActiva(sku)
     setFotoGrupo(null)
   }
-  const foto = fotoGrupo ?? urlDeFoto(v.foto)
+  // Sin foto propia (ni vieja del producto), la variante se muestra con la de
+  // grupo de su subcategoría antes que con un cuadro vacío.
+  const foto = fotoGrupo ?? urlDeFoto(v.foto) ?? fotosGrupo[0] ?? null
   const enPaquetes = (v.presentaciones ?? []).length > 0
   const pres = cesta.presentacionDe(v)
   const minimo = cesta.minimoDe(v)
