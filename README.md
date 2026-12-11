@@ -439,6 +439,8 @@ tiene seguimiento cargado, la línea entera desaparece del mensaje.
 
 ## Comandos
 
+Para subir cambios a producción, paso a paso: ver [DEPLOY.md](DEPLOY.md).
+
 ```bash
 npm run dev         # desarrollo
 npm run build       # build de producción

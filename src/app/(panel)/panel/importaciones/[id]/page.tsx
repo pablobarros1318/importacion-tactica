@@ -10,6 +10,7 @@ import {
 } from '@/components/importaciones/form-importacion'
 import { EditorItems, type OpcionSku, type Renglon } from '@/components/importaciones/editor-items'
 import { FormRecepcion, type ItemRecepcion } from '@/components/importaciones/form-recepcion'
+import { BotonEliminarImportacion } from '@/components/importaciones/boton-eliminar-importacion'
 
 type ItemVista = {
   variante_id: number
@@ -96,7 +97,10 @@ export default async function DetalleImportacion({
         >
           ← Volver a importaciones
         </Link>
-        <h1 className="mt-2 text-xl font-semibold tracking-tight">{imp.codigo}</h1>
+        <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
+          <h1 className="text-xl font-semibold tracking-tight">{imp.codigo}</h1>
+          {!recibida && <BotonEliminarImportacion id={impId} codigo={imp.codigo} />}
+        </div>
         <p className="mt-1 text-sm text-stone-500">
           {vista?.transporte_texto ?? 'sin indicar cómo viaja'} ·{' '}
           {imp.estado.replace('_', ' ')}

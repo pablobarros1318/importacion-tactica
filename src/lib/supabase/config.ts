@@ -78,11 +78,23 @@ export function leerConfig(): ConfigSupabase {
     )
   }
 
-  if (!avisado && anonKey.split('.').length !== 3) {
+  // La clave secreta viaja al navegador si se pone acá: cualquiera la leería
+  // y tendría acceso total a la base, saltando RLS.
+  if (anonKey.startsWith('sb_secret_')) {
+    throw new ConfigInvalida(
+      'NEXT_PUBLIC_SUPABASE_ANON_KEY tiene la clave SECRETA (sb_secret_...). ' +
+        'Esa no puede ir al navegador: usá la "publishable" (sb_publishable_...).',
+    )
+  }
+
+  // Dos formatos válidos: la anon key clásica (un JWT, tres partes separadas
+  // por puntos) y la publishable nueva (sb_publishable_...).
+  const esJwt = anonKey.split('.').length === 3
+  if (!avisado && !esJwt && !anonKey.startsWith('sb_publishable_')) {
     avisado = true
     console.warn(
-      '[supabase] la anon key no tiene forma de JWT. Revisá que sea la "anon key" ' +
-        'y no otra cosa (la URL, la service_role, o la contraseña de la base).',
+      '[supabase] la anon key no parece ni un JWT ni una clave sb_publishable_. ' +
+        'Revisá que no sea otra cosa (la URL, la service_role o la contraseña de la base).',
     )
   }
 
