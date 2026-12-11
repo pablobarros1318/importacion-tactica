@@ -5,6 +5,8 @@ import {
   ArbolCategorias,
   type CategoriaPanel,
 } from '@/components/catalogo/arbol-categorias'
+import { EditorFotos, type Foto } from '@/components/catalogo/editor-fotos'
+import { conSangria } from '@/lib/categorias'
 
 export const metadata = { title: 'Categorías' }
 
@@ -12,13 +14,18 @@ export default async function Categorias() {
   await requireAdmin()
 
   const supabase = await createClient()
-  const { data } = await supabase
-    .from('v_arbol_categorias')
-    .select('*')
-    .order('orden')
-    .order('nombre')
+  const [{ data }, fotosRes] = await Promise.all([
+    supabase.from('v_arbol_categorias').select('*').order('orden').order('nombre'),
+    // Falla sola si todavía no se corrió supabase/fotos-categoria.sql.
+    supabase
+      .from('imagenes_categoria')
+      .select('id, categoria_id, path, alt, orden')
+      .order('orden'),
+  ])
 
   const categorias = (data ?? []) as CategoriaPanel[]
+  const fotos = (fotosRes.data ?? []) as (Foto & { categoria_id: number })[]
+  const fotosDe = (id: number) => fotos.filter((x) => Number(x.categoria_id) === id)
 
   return (
     <div className="max-w-3xl space-y-6">
@@ -36,19 +43,62 @@ export default async function Categorias() {
           variante puede afinar una capa más.
         </p>
         <p className="mt-2 text-sm text-stone-500">
-          El nodo más profundo de cada SKU es también el que decide{' '}
+          Para el escalón de precio{' '}
           <strong className="font-medium text-stone-700">
-            qué cantidades se suman
-          </strong>{' '}
-          para el escalón de precio: si los colores de 5 ml cuelgan de un nodo y
-          los de 10 ml de otro, 30 de 5 ml y 20 de 10 ml no se mezclan. Cuando
-          en un mismo nodo conviven tamaños distintos, destildá «las cantidades
-          se suman entre sí» al editarlo y cada variante vuelve a contar sola.
+            se suma la línea entera
+          </strong>
+          : la categoría más alta del camino que tenga tildado «las cantidades
+          se suman entre sí». Todo lo que cuelga de ella —tapas, tamaños,
+          terminaciones— suma junto, con un mínimo de 10 por variante. Si una
+          subcategoría lo tiene destildado, sus variantes cuentan solas.
         </p>
       </div>
 
       <section className="rounded-lg border border-stone-200 bg-white px-4 py-4">
         <ArbolCategorias categorias={categorias} />
+      </section>
+
+      <section className="rounded-lg border border-stone-200 bg-white">
+        <div className="border-b border-stone-200 px-4 py-3">
+          <h2 className="text-sm font-semibold">Fotos de grupo</h2>
+          <p className="mt-0.5 text-xs text-stone-500">
+            Las fotos con todos los colores juntos: «Facetado», «10 ml». Van de
+            tapa en la tarjeta de la tienda y primeras en la ficha; al elegir un
+            color se ve el PNG de esa variante. Si una subcategoría no tiene,
+            usa la de la categoría de arriba.
+          </p>
+          {fotosRes.error && (
+            <p className="mt-2 rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-800">
+              Para cargarlas falta correr <code>supabase/fotos-categoria.sql</code> en
+              Supabase.
+            </p>
+          )}
+        </div>
+        {!fotosRes.error && (
+          <ul className="divide-y divide-stone-100">
+            {conSangria(categorias.filter((c) => c.activo)).map(({ cat, etiqueta }) => (
+              <li key={cat.id} className="px-4 py-2">
+                <details>
+                  <summary className="cursor-pointer text-sm">
+                    {etiqueta}{' '}
+                    <span className="text-xs text-stone-500">
+                      {fotosDe(cat.id).length
+                        ? `· ${fotosDe(cat.id).length} foto${fotosDe(cat.id).length === 1 ? '' : 's'}`
+                        : '· sin fotos'}
+                    </span>
+                  </summary>
+                  <div className="mt-3">
+                    <EditorFotos
+                      categoriaId={cat.id}
+                      sku={`categorias/${cat.slug}`}
+                      fotos={fotosDe(cat.id)}
+                    />
+                  </div>
+                </details>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
 
       <p className="text-xs text-stone-500">

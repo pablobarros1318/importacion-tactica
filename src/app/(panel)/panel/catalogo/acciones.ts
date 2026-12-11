@@ -168,6 +168,29 @@ export async function crearVariante(
   return { ok: 'Variante agregada.' }
 }
 
+/**
+ * Marca o desmarca una variante como destacada: completa "Más vendidos" y el
+ * carrusel de la portada mientras haya pocas ventas. Lo que más se vende
+ * entra solo; esto es el respaldo manual.
+ */
+export async function destacarVariante(formData: FormData): Promise<void> {
+  await requireAdmin()
+  const variante_id = Number(formData.get('variante_id'))
+  const producto_id = Number(formData.get('producto_id'))
+  if (!variante_id) return
+
+  const supabase = await createClient()
+  const { error } = await supabase
+    .from('variantes')
+    .update({ destacado: formData.get('destacar') === '1' })
+    .eq('id', variante_id)
+  if (error) loguear('destacarVariante', error)
+
+  revalidatePath(`/panel/catalogo/${producto_id}`)
+  revalidatePath('/portal')
+  revalidatePath('/')
+}
+
 export async function archivarVariante(formData: FormData): Promise<void> {
   await requireAdmin()
   const id = Number(formData.get('variante_id'))
@@ -449,6 +472,103 @@ export async function borrarImagen(formData: FormData): Promise<void> {
 
   revalidatePath(`/panel/catalogo/${producto_id}`)
   revalidatePath('/portal')
+}
+
+/* ------------------------------------------------- fotos de subcategoría -- */
+// Las fotos de grupo: "Facetado" o "10 ml" con todos los colores juntos.
+// Van a la tabla `imagenes_categoria` (supabase/fotos-categoria.sql).
+
+export async function registrarImagenCategoria(
+  _prev: EstadoABM,
+  formData: FormData,
+): Promise<EstadoABM> {
+  await requireAdmin()
+  const categoria_id = Number(formData.get('categoria_id'))
+  const path = String(formData.get('path') ?? '').trim()
+  const alt = String(formData.get('alt') ?? '').trim()
+  if (!categoria_id || !path) return { error: 'Falta la foto.' }
+
+  const supabase = await createClient()
+  // La nueva va al final: la portada sólo cambia cuando se pide.
+  const { data: ultima } = await supabase
+    .from('imagenes_categoria')
+    .select('orden')
+    .eq('categoria_id', categoria_id)
+    .order('orden', { ascending: false })
+    .limit(1)
+    .maybeSingle<{ orden: number }>()
+
+  const { error } = await supabase.from('imagenes_categoria').insert({
+    categoria_id,
+    path,
+    alt: alt || null,
+    orden: (ultima?.orden ?? -1) + 1,
+  })
+  if (error) {
+    loguear('registrarImagenCategoria', error)
+    return {
+      error: error.message.includes('imagenes_categoria')
+        ? 'Falta correr supabase/fotos-categoria.sql en Supabase.'
+        : mensajeDeBase(error.message),
+    }
+  }
+
+  revalidatePath('/panel/catalogo/categorias')
+  revalidatePath('/portal')
+  revalidatePath('/')
+  return { ok: 'Foto agregada.' }
+}
+
+export async function borrarImagenCategoria(formData: FormData): Promise<void> {
+  await requireAdmin()
+  const id = Number(formData.get('imagen_id'))
+  if (!id) return
+
+  const supabase = await createClient()
+  // Primero la fila y después el archivo, por lo mismo que en `borrarImagen`.
+  const { data, error } = await supabase
+    .from('imagenes_categoria')
+    .delete()
+    .eq('id', id)
+    .select('path')
+    .maybeSingle<{ path: string }>()
+  if (error) {
+    loguear('borrarImagenCategoria', error)
+    return
+  }
+  if (data?.path && !/^https?:\/\//i.test(data.path)) {
+    const { error: eStorage } = await supabase.storage.from(BUCKET).remove([data.path])
+    if (eStorage) loguear('borrarImagenCategoria (archivo)', eStorage)
+  }
+
+  revalidatePath('/panel/catalogo/categorias')
+  revalidatePath('/portal')
+  revalidatePath('/')
+}
+
+export async function portadaImagenCategoria(formData: FormData): Promise<void> {
+  await requireAdmin()
+  const id = Number(formData.get('imagen_id'))
+  const categoria_id = Number(formData.get('categoria_id'))
+  if (!id || !categoria_id) return
+
+  const supabase = await createClient()
+  const { data: primera } = await supabase
+    .from('imagenes_categoria')
+    .select('orden')
+    .eq('categoria_id', categoria_id)
+    .order('orden')
+    .limit(1)
+    .maybeSingle<{ orden: number }>()
+  const { error } = await supabase
+    .from('imagenes_categoria')
+    .update({ orden: (primera?.orden ?? 0) - 1 })
+    .eq('id', id)
+  if (error) loguear('portadaImagenCategoria', error)
+
+  revalidatePath('/panel/catalogo/categorias')
+  revalidatePath('/portal')
+  revalidatePath('/')
 }
 
 export async function hacerPortada(formData: FormData): Promise<void> {

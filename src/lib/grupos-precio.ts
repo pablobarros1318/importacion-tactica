@@ -48,6 +48,25 @@ export function cantidadesPorGrupo(
   return total
 }
 
+/**
+ * Lo mínimo que puede ir de cada variante cuando suma con otras de su línea.
+ * Repite `fn_minimo_por_variante` de la base: si se cambia allá, cambiarlo acá.
+ */
+export const MINIMO_POR_VARIANTE = 10
+
+/**
+ * El mínimo de UNA variante. Si suma con otras de la línea, son 10 (o el de la
+ * línea, si fuera menor); si va sola, su mínimo es el del grupo entero.
+ */
+export function minimoDeVariante(
+  p: { agrupa_cantidades?: boolean; hermanas_de_grupo?: number },
+  minimoDelGrupo: number,
+): number {
+  return p.agrupa_cantidades && (p.hermanas_de_grupo ?? 1) > 1
+    ? Math.min(MINIMO_POR_VARIANTE, minimoDelGrupo)
+    : minimoDelGrupo
+}
+
 export function grupoDe(p: ConPrecio): string {
   return p.grupo_precio ?? `sku:${p.sku}`
 }

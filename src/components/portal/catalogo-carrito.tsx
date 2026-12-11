@@ -11,6 +11,7 @@ import {
   cantidadesPorGrupo,
   faltaParaElMinimo,
   grupoDe,
+  minimoDeVariante,
   precioSegunGrupo,
   proximoEscalon,
 } from '@/lib/grupos-precio'
@@ -21,6 +22,7 @@ import {
   fichas,
   type Cesta,
   type Ficha,
+  type FotosCategoria,
   type Presentacion,
 } from '@/lib/vidriera'
 import {
@@ -32,10 +34,9 @@ import {
   type Unidad,
 } from '@/lib/unidades'
 import { Destello, Monograma } from '@/components/marca'
-import { FiltrosCatalogo } from '@/components/portal/filtros-catalogo'
-import { MosaicoRubros } from '@/components/portal/mosaico-rubros'
 import { FichaProducto } from '@/components/portal/ficha-producto'
 import { ContadorCantidad } from '@/components/portal/contador-cantidad'
+import { MAS_VENDIDOS, MenuRubros } from '@/components/portal/menu-rubros'
 
 // Los tipos viven en un módulo neutro —los usa la página, que corre en el
 // servidor— y se reexportan acá para no tener que tocar las dos pantallas que
@@ -86,9 +87,15 @@ export function CatalogoCarrito({
   categorias,
   domicilioGuardado = null,
   publico = false,
+  masVendidos = [],
+  fotosCategoria = {},
 }: {
   productos: Producto[]
   categorias: Categoria[]
+  /** Las VARIANTES más vendidas, de la primera a la última (`v_mas_vendidos`). */
+  masVendidos?: number[]
+  /** Las fotos de grupo de cada subcategoría (`imagenes_categoria`). */
+  fotosCategoria?: FotosCategoria
   /** Lo que el cliente tiene en "Mis datos", para proponerlo en el envío. */
   domicilioGuardado?: DomicilioGuardado | null
   /** En la vidriera abierta no hay a quién facturarle: el pedido se confirma
@@ -104,14 +111,15 @@ export function CatalogoCarrito({
   const [estado, accion, pendiente] = useActionState(hacerPedido, inicial)
   const [entrega, setEntrega] = useState<'retiro' | 'envio'>('envio')
   const [abierto, setAbierto] = useState(false)
-  // La categoría elegida. `null` es "todo". Guardamos la hoja: el camino hasta
-  // ella se reconstruye solo.
+  // La categoría elegida. `null` es "todo" y `MAS_VENDIDOS` es la lista de
+  // los más vendidos. Guardamos la hoja: el camino hasta ella se reconstruye solo.
   const [rubro, setRubro] = useState<number | null>(null)
   const [busqueda, setBusqueda] = useState('')
   const [soloStock, setSoloStock] = useState(false)
-  const [filtros, setFiltros] = useState(false)
   /** El producto que se está mirando por dentro, o null si estamos en la grilla. */
-  const [mirando, setMirando] = useState<number | null>(null)
+  const [mirando, setMirando] = useState<string | null>(null)
+  /** La variante con la que se abre la ficha, si se llegó a una en particular. */
+  const [abrirEn, setAbrirEn] = useState<string | null>(null)
   const [orden, setOrden] = useState<Orden>('destacados')
 
   // Al volver de crear la cuenta, el carrito que se armó en la vidriera
@@ -166,6 +174,9 @@ export function CatalogoCarrito({
   const minimoDe = (p: Producto) =>
     Math.max(esGranel(p.unidad) ? 0.001 : 1, normalizar(Number(p.minimo_compra ?? 1), p.unidad))
 
+  // Dentro de una línea se combinan, pero de cada variante van al menos 10.
+  const minimoVariante = (p: Producto) => minimoDeVariante(p, minimoDe(p))
+
   /** Los renglones que participan del escalón: los paquetes tienen precio propio. */
   const sueltos = useMemo(
     () =>
@@ -202,6 +213,7 @@ export function CatalogoCarrito({
     precioDe,
     presentacionDe,
     minimoDe,
+    minimoVariante,
   }
 
   const lineas = useMemo(
@@ -265,17 +277,41 @@ export function CatalogoCarrito({
     const nombre = (sku: string) => {
       const p = productos.find((x) => x.sku === sku)
       if (!p) return sku
-      return (p.hermanas_de_grupo ?? 1) > 1 ? p.categoria : (p.nombre_corto ?? p.producto)
+      if ((p.hermanas_de_grupo ?? 1) <= 1) return p.nombre_corto ?? p.producto
+      // El grupo es la línea entera (`cat:<id>`), no la subcategoría de la
+      // variante: el aviso nombra lo que de verdad suma junto.
+      const linea = /^cat:(\d+)$/.exec(grupoDe(p))?.[1]
+      return categorias.find((c) => c.id === Number(linea))?.nombre ?? p.categoria
     }
-    return faltaParaElMinimo(sueltos, productos).map((f) => ({
-      ...f,
+    const delGrupoCorto = faltaParaElMinimo(sueltos, productos).map((f) => ({
       texto: `${nombre(f.nombreSku)}: faltan ${numero(f.falta)} para el mínimo de ${numero(
         f.minimo,
       )}`,
     }))
-  }, [sueltos, productos])
+    // Y cada variante por separado: sumar 50 en la línea no alcanza si una
+    // de ellas va con menos de 10.
+    const porVariante = sueltos.flatMap(({ sku, cantidad }) => {
+      const p = productos.find((x) => x.sku === sku)
+      if (!p || cantidad <= 0) return []
+      const m = minimoDeVariante(p, Math.max(1, Number(p.minimo_compra ?? 1)))
+      return cantidad < m
+        ? [{ texto: `${p.nombre_corto ?? p.sku}: van al menos ${numero(m)} de cada una` }]
+        : []
+    })
+    return [...delGrupoCorto, ...porVariante]
+  }, [sueltos, productos, categorias])
 
   // -------------------------------------------------------------- la grilla -
+  // El mejor puesto entre las variantes de una tarjeta: una tarjeta entra en
+  // "Más vendidos" si alguna de sus variantes está en el ranking.
+  const puestoEnRanking = (f: Ficha) =>
+    Math.min(
+      ...f.variantes.map((v) => {
+        const i = masVendidos.indexOf(Number(v.variante_id))
+        return i < 0 ? Infinity : i
+      }),
+    )
+
   const texto = busqueda.trim().toLowerCase()
   const visibles = useMemo(() => {
     const filtradas = productos
@@ -289,15 +325,25 @@ export function CatalogoCarrito({
       )
 
     return (
-      fichas(filtradas)
+      fichas(filtradas, fotosCategoria)
         // Un producto aparece bajo toda su rama: uno cuyo SKU está en "5 ml" se
         // encuentra también entrando por Color, por Linea Color o por Decants.
-        .filter((f) => rubro === null || f.rama.includes(rubro))
+        .filter((f) =>
+          rubro === MAS_VENDIDOS
+            ? puestoEnRanking(f) < Infinity
+            : rubro === null || f.rama.includes(rubro),
+        )
         // Lo que no hay va al final: sigue estando —para que se vea que existe—
-        // pero no le come el lugar a lo que sí se puede pedir hoy.
-        .sort((a, b) => Number(b.hayStock) - Number(a.hayStock))
+        // pero no le come el lugar a lo que sí se puede pedir hoy. En los más
+        // vendidos, dentro de eso, manda el puesto.
+        .sort(
+          (a, b) =>
+            Number(b.hayStock) - Number(a.hayStock) ||
+            (rubro === MAS_VENDIDOS ? puestoEnRanking(a) - puestoEnRanking(b) : 0),
+        )
     )
-  }, [productos, rubro, texto, soloStock])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- puestoEnRanking sólo lee masVendidos
+  }, [productos, rubro, texto, soloStock, masVendidos, fotosCategoria])
 
   // El orden elegido se aplica arriba del de siempre: lo que no hay sigue yendo
   // al final, ordenado por precio entre sí.
@@ -313,69 +359,82 @@ export function CatalogoCarrito({
                 (orden === 'precio-desc' ? -1 : 1)),
         )
 
-  const todas = useMemo(() => fichas(productos), [productos])
+  const todas = useMemo(() => fichas(productos, fotosCategoria), [productos, fotosCategoria])
 
   const ficha = useMemo(
-    () => (mirando == null ? null : todas.find((f) => f.id === mirando) ?? null),
+    () => (mirando == null ? null : todas.find((f) => f.clave === mirando) ?? null),
     [mirando, todas],
   )
 
-  const titulo = rubro === null ? 'Todos los productos' : (categorias.find((c) => c.id === rubro)?.nombre ?? 'Productos')
+  // La portada enlaza a un producto con `#producto-<id>`: se abre su ficha y
+  // se baja hasta ella. El ancla se borra después, así el mismo enlace vuelve
+  // a funcionar si se toca otra vez (el navegador sólo avisa cuando cambia).
+  useEffect(() => {
+    const abrir = () => {
+      const m = /^#(producto|variante)-(\d+)$/.exec(window.location.hash)
+      if (!m) return
+      const id = Number(m[2])
+      history.replaceState(null, '', window.location.pathname + window.location.search)
+      // A una variante: la tarjeta donde está, abierta en ella. A un producto:
+      // su primera tarjeta con stock, abierta en la portada.
+      const variante = m[1] === 'variante' ? productos.find((p) => Number(p.variante_id) === id) : null
+      const piezas = variante
+        ? todas.filter((f) => f.variantes.some((v) => v.sku === variante.sku))
+        : todas.filter((f) => f.id === id)
+      const elegida = piezas.find((f) => f.hayStock) ?? piezas[0]
+      if (!elegida) return
+      setAbrirEn(variante?.sku ?? null)
+      setMirando(elegida.clave)
+      requestAnimationFrame(() =>
+        document.getElementById('grilla')?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+      )
+    }
+    abrir()
+    window.addEventListener('hashchange', abrir)
+    return () => window.removeEventListener('hashchange', abrir)
+  }, [todas, productos])
 
-  // Al elegir desde los mosaicos, la grilla queda abajo: se baja hasta ella
-  // para que se vea que algo cambió.
-  const irAProductos = () =>
-    requestAnimationFrame(() =>
-      document.getElementById('grilla')?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
-    )
+  const titulo =
+    rubro === null
+      ? 'Todos los productos'
+      : rubro === MAS_VENDIDOS
+        ? 'Más vendidos'
+        : (categorias.find((c) => c.id === rubro)?.nombre ?? 'Productos')
 
   return (
-    <div id="productos" className="scroll-mt-20 space-y-8">
-      {!ficha && (
-        <MosaicoRubros
-          categorias={categorias}
-          fichas={todas}
-          rubro={rubro}
-          elegir={(v) => {
-            setRubro(v)
-            setMirando(null)
-          }}
-        />
-      )}
+    <div id="productos" className="scroll-mt-48 space-y-8">
+      <MenuRubros
+        categorias={categorias}
+        fichas={todas}
+        hayMasVendidos={masVendidos.length > 0}
+        rubro={rubro}
+        elegir={(v) => {
+          setRubro(v)
+          setMirando(null)
+        }}
+      />
 
-      <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
-        <FiltrosCatalogo
-          categorias={categorias}
-          rubro={rubro}
-          setRubro={(v) => {
-            setRubro(v)
-            setMirando(null)
-          }}
-          busqueda={busqueda}
-          setBusqueda={(v) => {
-            setBusqueda(v)
-            setMirando(null)
-          }}
-          soloStock={soloStock}
-          setSoloStock={setSoloStock}
-          total={todas.length}
-          abierto={filtros}
-          cerrar={() => {
-            // Sólo en el celular, donde los filtros tapan la grilla: en la
-            // columna del costado la grilla ya está a la vista.
-            if (filtros) irAProductos()
-            setFiltros(false)
-          }}
-        />
-
-        <div id="grilla" className="min-w-0 flex-1 scroll-mt-20">
+      {/* Sin columna lateral: las líneas están en el menú de arriba, las
+          subcategorías en las burbujas que cuelgan de él, y la grilla usa el
+          ancho entero. */}
+      <div>
+        <div id="grilla" className="scroll-mt-48">
           {ficha ? (
-            <FichaProducto ficha={ficha} cesta={cesta} volver={() => setMirando(null)} />
+            <FichaProducto
+              // La clave reinicia la ficha cuando se llega a otra variante.
+              key={`${ficha.clave}:${abrirEn ?? ''}`}
+              ficha={ficha}
+              cesta={cesta}
+              inicial={abrirEn}
+              volver={() => {
+                setMirando(null)
+                setAbrirEn(null)
+              }}
+            />
           ) : (
             <>
-              {/* La barra de la grilla: qué se está mirando, cuánto hay y en
-                  qué orden. En el celular trae también el botón de filtros,
-                  que se pliega detrás porque no hay costado. */}
+              {/* La barra de la grilla: qué se está mirando y cuánto hay a la
+                  izquierda; buscar, disponibilidad y orden a la derecha. */}
               <div className="mb-5 flex flex-wrap items-end gap-3 border-b border-arena pb-3">
                 <div className="mr-auto">
                   <h2 className="titulo text-2xl text-tinta">{titulo}</h2>
@@ -384,13 +443,45 @@ export function CatalogoCarrito({
                     {texto && ` con "${busqueda.trim()}"`}
                   </p>
                 </div>
+                <label className="relative w-full sm:w-64">
+                  <span className="sr-only">Buscar en el catálogo</span>
+                  <svg
+                    viewBox="0 0 24 24"
+                    width={16}
+                    height={16}
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={1.8}
+                    strokeLinecap="round"
+                    aria-hidden
+                    className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-tinta-suave/70"
+                  >
+                    <path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14Zm5-2 4.5 4.5" />
+                  </svg>
+                  <input
+                    type="search"
+                    value={busqueda}
+                    onChange={(e) => {
+                      setBusqueda(e.target.value)
+                      setMirando(null)
+                    }}
+                    placeholder="Buscar: 10 ml, dorada…"
+                    className="w-full rounded-full border border-arena bg-crema-hueso py-1.5 pl-9 pr-4 text-sm text-tinta outline-none placeholder:text-tinta-suave/60 focus:border-oro"
+                  />
+                </label>
                 <button
                   type="button"
-                  onClick={() => setFiltros((x) => !x)}
-                  aria-expanded={filtros}
-                  className="rounded-full border border-arena bg-crema-hueso px-4 py-1.5 text-sm text-tinta-suave lg:hidden"
+                  onClick={() => setSoloStock((x) => !x)}
+                  aria-pressed={soloStock}
+                  title="Lo que no hay ahora igual se puede encargar: te avisamos cuando llega."
+                  className={[
+                    'rounded-full border px-3.5 py-1.5 text-sm whitespace-nowrap transition',
+                    soloStock
+                      ? 'border-tinta bg-tinta text-crema-hueso'
+                      : 'border-arena bg-crema-hueso text-tinta-suave hover:text-tinta',
+                  ].join(' ')}
                 >
-                  {filtros ? 'Ocultar filtros' : 'Buscar y filtrar'}
+                  Sólo con stock
                 </button>
                 <label className="flex items-center gap-2 text-sm text-tinta-suave">
                   <span className="hidden sm:inline">Ordenar</span>
@@ -414,13 +505,16 @@ export function CatalogoCarrito({
                     : 'Todavía no hay nada publicado en este rubro.'}
                 </p>
               ) : (
-                <div className="grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 sm:gap-x-5 sm:gap-y-8 xl:grid-cols-4 2xl:grid-cols-5">
+                <div className="grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 sm:gap-x-5 sm:gap-y-8 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
                   {ordenadas.map((f) => (
                     <Tarjeta
-                      key={f.id}
+                      key={f.clave}
                       ficha={f}
                       cesta={cesta}
-                      entrar={() => setMirando(f.id)}
+                      entrar={() => {
+                        setAbrirEn(null)
+                        setMirando(f.clave)
+                      }}
                     />
                   ))}
                 </div>
@@ -591,11 +685,18 @@ function Tarjeta({
 }) {
   const una = ficha.variantes.length === 1 ? ficha.variantes[0] : null
   const p = una ?? ficha.portada
-  const foto = urlDeFoto(p.foto)
-  // La segunda foto aparece al pasar el mouse: otra del mismo SKU si la hay, y
-  // si no la de otra variante. Es lo que hace que la grilla se sienta viva.
+  // La tapa es la foto de grupo de la subcategoría (todos los colores juntos)
+  // si la hay; si no, la de la variante. La de una variante sola —el PNG de
+  // la botellita— queda para el hover y para la ficha.
+  const grupo = ficha.fotosGrupo.map(urlDeFoto).filter((u): u is string => !!u)
+  const foto = grupo[0] ?? urlDeFoto(p.foto)
+  // La segunda foto aparece al pasar el mouse: otra del grupo o del mismo SKU
+  // si la hay, y si no la de otra variante. Es lo que hace que la grilla se
+  // sienta viva.
   const otra =
     [
+      ...grupo.slice(1),
+      urlDeFoto(p.foto),
       ...(p.fotos ?? []).map(urlDeFoto),
       ...ficha.variantes.filter((x) => x.sku !== p.sku).map((x) => urlDeFoto(x.foto)),
     ].find((u) => u && u !== foto) ?? null
@@ -831,16 +932,16 @@ function Tarjeta({
           ) : enCarrito === 0 ? (
             <button
               type="button"
-              onClick={() => cesta.poner(p.sku, enPaquetes ? 1 : minimo, pres?.id ?? null)}
+              onClick={() => cesta.poner(p.sku, enPaquetes ? 1 : cesta.minimoVariante(p), pres?.id ?? null)}
               className="w-full rounded-full bg-tinta px-3 py-2 text-sm font-medium text-crema-hueso transition hover:bg-tinta/90"
             >
               {/* Sin stock igual se puede pedir: queda como pedido pendiente y
                   se entrega cuando llega o se arma. Pero decirle "Agregar"
                   prometería algo que hoy no hay. */}
               {ficha.hayStock ? 'Agregar' : 'Encargar'}
-              {!enPaquetes && minimo > 1 && (
+              {!enPaquetes && cesta.minimoVariante(p) > 1 && (
                 <span className="ml-1 font-normal opacity-70">
-                  {enUnidad(minimo, unidad)}
+                  {enUnidad(cesta.minimoVariante(p), unidad)}
                 </span>
               )}
             </button>

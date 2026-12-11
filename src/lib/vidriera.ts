@@ -91,8 +91,14 @@ export type Categoria = {
   productos: number
 }
 
-/** Un producto entero, con todas sus variantes juntas. */
+/**
+ * Una tarjeta de la vidriera: un producto, o la parte de un producto que cuelga
+ * de una misma subcategoría (ver `fichas`).
+ */
 export type Ficha = {
+  /** Única por tarjeta: `<producto>` o `<producto>:<subcategoría>`. */
+  clave: string
+  /** El producto. Varias tarjetas pueden compartirlo. */
   id: number
   nombre: string
   descripcion: string | null
@@ -106,25 +112,65 @@ export type Ficha = {
   ruta: string | null
   /** Cómo llamar a lo que distingue sus variantes. Null si nadie lo escribió. */
   atributo: string | null
+  /**
+   * Las fotos de grupo de su subcategoría (rutas del bucket), la portada
+   * primero. Si la subcategoría no tiene, las de la más cercana hacia arriba
+   * que sí tenga. Vacío si ninguna tiene: ahí manda la foto de la variante.
+   */
+  fotosGrupo: string[]
+}
+
+/** Las fotos de grupo, por subcategoría: { [categoria_id]: [ruta, …] }. */
+export type FotosCategoria = Record<number, string[]>
+
+/**
+ * Arma el mapa de fotos de grupo con lo que devuelve `imagenes_categoria`, ya
+ * ordenado por `orden`. Si la tabla todavía no existe llega null: mapa vacío.
+ */
+export function agruparFotosCategoria(
+  filas: { categoria_id: number; path: string }[] | null | undefined,
+): FotosCategoria {
+  const mapa: FotosCategoria = {}
+  for (const f of filas ?? []) {
+    const id = Number(f.categoria_id)
+    ;(mapa[id] ??= []).push(f.path)
+  }
+  return mapa
 }
 
 /**
- * Junta las variantes por producto, respetando el orden en que vinieron.
+ * Junta las variantes en tarjetas, respetando el orden en que vinieron.
+ *
+ * Una tarjeta por producto Y subcategoría. Si las variantes de un producto
+ * cuelgan de subcategorías distintas —Linea Básicos › Tapa Transparentes y
+ * › Tapa Negra—, cada una va en su tarjeta: son cosas que el cliente quiere
+ * ver por separado, aunque en la base sean un solo producto y al comprarlas
+ * sumen juntas para el precio (eso lo decide la línea, no la tarjeta).
  *
  * El orden importa: la pantalla ya ordenó por categoría y por nombre antes de
  * llamar acá, y rehacerlo con un `sort` propio sería pisar esa decisión desde
  * un lugar que no sabe por qué se tomó.
  */
-export function fichas(variantes: Producto[]): Ficha[] {
-  const por = new Map<number, Producto[]>()
+export function fichas(variantes: Producto[], fotosCategoria: FotosCategoria = {}): Ficha[] {
+  const por = new Map<string, Producto[]>()
   for (const v of variantes) {
-    const id = Number(v.producto_id)
-    const ya = por.get(id)
+    const clave = `${Number(v.producto_id)}:${v.categoria_id ?? ''}`
+    const ya = por.get(clave)
     if (ya) ya.push(v)
-    else por.set(id, [v])
+    else por.set(clave, [v])
   }
 
-  return [...por.entries()].map(([id, vs]) => {
+  // Cuántas tarjetas salen de cada producto: si es una sola, se llama como el
+  // producto; si son varias, cada una lleva el nombre de su subcategoría.
+  const partes = new Map<number, number>()
+  for (const vs of por.values()) {
+    const id = Number(vs[0].producto_id)
+    partes.set(id, (partes.get(id) ?? 0) + 1)
+  }
+
+  return [...por.entries()].map(([clave, vs]) => {
+    const id = Number(vs[0].producto_id)
+    const partido = (partes.get(id) ?? 1) > 1
     // La portada es la primera que se puede pedir hoy: abrir una ficha en un
     // color agotado, teniendo seis disponibles al lado, se lee como que no hay
     // nada.
@@ -133,8 +179,15 @@ export function fichas(variantes: Producto[]): Ficha[] {
     for (const v of vs) for (const c of normalizarRama(v.categoria_rama)) rama.add(c)
 
     return {
+      clave: partido ? clave : String(id),
+      // De la subcategoría de la tarjeta hacia arriba, la primera con fotos.
+      fotosGrupo:
+        [...(portada.categoria_ruta ?? [])]
+          .reverse()
+          .map((n) => fotosCategoria[Number(n.id)])
+          .find((x) => x && x.length > 0) ?? [],
       id,
-      nombre: vs[0].producto,
+      nombre: partido ? `${vs[0].producto} · ${vs[0].categoria}` : vs[0].producto,
       descripcion: vs.find((v) => v.descripcion_corta)?.descripcion_corta ?? null,
       variantes: vs,
       portada,
@@ -253,4 +306,6 @@ export type Cesta = {
   presentacionDe: (p: Producto) => Presentacion | null
   /** El mínimo de compra ya normalizado a la unidad de la variante. */
   minimoDe: (p: Producto) => number
+  /** Lo menos que puede ir de ESTA variante: 10 si suma con su línea. */
+  minimoVariante: (p: Producto) => number
 }

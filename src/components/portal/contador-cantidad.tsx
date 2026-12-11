@@ -19,8 +19,8 @@ import type { Cesta, Producto } from '@/lib/vidriera'
  *
  *  · lo que se vende por peso NO puede ser `type="number"`, porque ese tipo
  *    valida contra la locale del navegador y se come la coma de "250,5";
- *  · el paso del más y del menos es el mínimo de compra, no uno: si se vende
- *    de a 50, tocar "+" tiene que sumar 50;
+ *  · el paso del más y del menos es el mínimo de la variante, no uno: si se
+ *    vende de a 50, tocar "+" tiene que sumar 50 (y 10 si combina con su línea);
  *  · mientras alguien escribe, se guarda lo tecleado tal cual — si no, "250,"
  *    se reformatea a "250" y la coma desaparece justo antes de los decimales.
  */
@@ -38,13 +38,21 @@ export function ContadorCantidad({
   const enCarrito = cesta.carrito[p.sku]?.paquetes ?? 0
   const enPaquetes = (p.presentaciones ?? []).length > 0
   const granel = esGranel(p.unidad) && !enPaquetes
-  const salto = enPaquetes ? 1 : cesta.minimoDe(p)
+  // De a cuánto suman el más y el menos: el mínimo de la variante (10 si
+  // combina con su línea; si va sola, el de siempre).
+  const salto = enPaquetes ? 1 : cesta.minimoVariante(p)
+  // Bajar por debajo del mínimo la saca del carrito: dejar 5 cuando van al
+  // menos 10 sería armar un pedido que después no se puede confirmar.
+  const bajar = () => {
+    const n = enCarrito - salto
+    cesta.poner(p.sku, n >= salto ? n : 0)
+  }
 
   return (
     <div className="flex items-stretch overflow-hidden rounded-lg border border-arena bg-white">
       <button
         type="button"
-        onClick={() => cesta.poner(p.sku, Math.max(0, enCarrito - salto))}
+        onClick={bajar}
         aria-label={
           enPaquetes
             ? `Sacar un paquete de ${nombre}`

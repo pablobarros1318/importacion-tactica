@@ -18,7 +18,7 @@ import { EditorPacksArmado } from '@/components/catalogo/editor-packs-armado'
 import { EditorCosto, type Desglose } from '@/components/catalogo/editor-costo'
 import { BotonEliminar } from '@/components/catalogo/boton-eliminar'
 import { EditorFotos, type Foto } from '@/components/catalogo/editor-fotos'
-import { archivarVariante } from '../acciones'
+import { archivarVariante, destacarVariante } from '../acciones'
 
 type Variante = {
   id: number
@@ -333,6 +333,29 @@ export default async function DetalleProducto({
                         categorias={(cats.data ?? []) as Opcion[]}
                         sku={v.sku}
                       />
+                      {/* Sólo si la base ya tiene la columna (supabase/mas-vendidos.sql). */}
+                      {'destacado' in v && (
+                        <form action={destacarVariante}>
+                          <input type="hidden" name="variante_id" value={v.id} />
+                          <input type="hidden" name="producto_id" value={productoId} />
+                          <input
+                            type="hidden"
+                            name="destacar"
+                            value={(v as { destacado?: boolean }).destacado ? '0' : '1'}
+                          />
+                          <button
+                            type="submit"
+                            title="Completa «Más vendidos» y el carrusel de la portada mientras haya pocas ventas."
+                            className={
+                              (v as { destacado?: boolean }).destacado
+                                ? 'rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800'
+                                : 'text-xs text-stone-500 underline-offset-4 hover:text-stone-900 hover:underline'
+                            }
+                          >
+                            {(v as { destacado?: boolean }).destacado ? '★ Destacada' : '☆ Destacar'}
+                          </button>
+                        </form>
+                      )}
                       <form action={archivarVariante}>
                         <input type="hidden" name="variante_id" value={v.id} />
                         <input type="hidden" name="producto_id" value={productoId} />

@@ -12,6 +12,9 @@ import {
   registrarImagen,
   borrarImagen,
   hacerPortada,
+  registrarImagenCategoria,
+  borrarImagenCategoria,
+  portadaImagenCategoria,
 } from '@/app/(panel)/panel/catalogo/acciones'
 
 export type Foto = {
@@ -22,7 +25,9 @@ export type Foto = {
 }
 
 /**
- * Subir, ordenar y borrar las fotos de un producto o de una variante.
+ * Subir, ordenar y borrar las fotos de un producto, de una variante o de una
+ * subcategoría (las fotos de grupo). Con `categoriaId` trabaja sobre la
+ * subcategoría y `productoId` no se usa.
  *
  * El archivo va directo del navegador al bucket de Supabase Storage, y recién
  * después se registra la ruta en la base. Si subiera por el servidor, el mismo
@@ -33,14 +38,17 @@ export type Foto = {
  * verdad — el resto se ven todas juntas en la ficha.
  */
 export function EditorFotos({
-  productoId,
+  productoId = 0,
   varianteId = null,
+  categoriaId = null,
   sku,
   fotos,
   heredadas = 0,
 }: {
-  productoId: number
+  productoId?: number
   varianteId?: number | null
+  /** Si viene, las fotos son de esta subcategoría y no de un producto. */
+  categoriaId?: number | null
   sku: string
   fotos: Foto[]
   /** Cuántas fotos generales del producto usaría si no tiene propias */
@@ -50,6 +58,14 @@ export function EditorFotos({
   const [subiendo, setSubiendo] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [, empezar] = useTransition()
+
+  // Las mismas tres acciones, apuntadas al producto o a la subcategoría.
+  const registrar = categoriaId ? registrarImagenCategoria : registrarImagen
+  const borrar = categoriaId ? borrarImagenCategoria : borrarImagen
+  const portada = categoriaId ? portadaImagenCategoria : hacerPortada
+  const dueño = categoriaId
+    ? { name: 'categoria_id', value: categoriaId }
+    : { name: 'producto_id', value: productoId }
 
   async function alElegir(e: React.ChangeEvent<HTMLInputElement>) {
     const archivos = Array.from(e.target.files ?? [])
@@ -84,12 +100,12 @@ export function EditorFotos({
         }
 
         const datos = new FormData()
-        datos.set('producto_id', String(productoId))
-        if (varianteId) datos.set('variante_id', String(varianteId))
+        datos.set(dueño.name, String(dueño.value))
+        if (varianteId && !categoriaId) datos.set('variante_id', String(varianteId))
         datos.set('path', path)
         datos.set('alt', archivo.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' '))
 
-        const r = await registrarImagen({}, datos)
+        const r = await registrar({}, datos)
         if (r.error) setError(r.error)
       }
     } catch (e) {
@@ -132,9 +148,9 @@ export function EditorFotos({
                 {i === 0 ? (
                   <span className="text-[11px] text-stone-400">se ve en la vidriera</span>
                 ) : (
-                  <form action={hacerPortada}>
+                  <form action={portada}>
                     <input type="hidden" name="imagen_id" value={f.id} />
-                    <input type="hidden" name="producto_id" value={productoId} />
+                    <input type="hidden" name={dueño.name} value={dueño.value} />
                     <button
                       type="submit"
                       className="text-[11px] text-stone-500 underline-offset-2 hover:text-stone-900 hover:underline"
@@ -143,9 +159,9 @@ export function EditorFotos({
                     </button>
                   </form>
                 )}
-                <form action={borrarImagen}>
+                <form action={borrar}>
                   <input type="hidden" name="imagen_id" value={f.id} />
-                  <input type="hidden" name="producto_id" value={productoId} />
+                  <input type="hidden" name={dueño.name} value={dueño.value} />
                   <button
                     type="submit"
                     aria-label={`Borrar la foto ${i + 1}`}

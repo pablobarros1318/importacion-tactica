@@ -40,15 +40,30 @@ export function FichaProducto({
   ficha,
   cesta,
   volver,
+  inicial = null,
 }: {
   ficha: Ficha
   cesta: Cesta
   volver: () => void
+  /** El SKU con el que se abre, si se llegó a una variante en particular. */
+  inicial?: string | null
 }) {
-  const [activa, setActiva] = useState<string>(ficha.portada.sku)
+  const [activa, setActiva] = useState<string>(
+    ficha.variantes.some((x) => x.sku === inicial) ? (inicial as string) : ficha.portada.sku,
+  )
   const v = ficha.variantes.find((x) => x.sku === activa) ?? ficha.portada
   const grupos = bloques(ficha)
-  const foto = urlDeFoto(v.foto)
+
+  // Las fotos de grupo (todos los colores juntos) van primero: es lo que se ve
+  // al entrar. Al elegir una variante pasa a su foto puntual. Si se llegó a
+  // una variante en particular, se abre directo en ella.
+  const fotosGrupo = ficha.fotosGrupo.map(urlDeFoto).filter((u): u is string => !!u)
+  const [fotoGrupo, setFotoGrupo] = useState<string | null>(inicial ? null : (fotosGrupo[0] ?? null))
+  const elegir = (sku: string) => {
+    setActiva(sku)
+    setFotoGrupo(null)
+  }
+  const foto = fotoGrupo ?? urlDeFoto(v.foto)
   const enPaquetes = (v.presentaciones ?? []).length > 0
   const pres = cesta.presentacionDe(v)
   const minimo = cesta.minimoDe(v)
@@ -90,6 +105,30 @@ export function FichaProducto({
             )}
           </div>
 
+          {/* Las fotos de grupo, aparte de las variantes: mirarlas no elige
+              ninguna, sólo cambia la foto grande. */}
+          {fotosGrupo.length > 0 && (
+            <ul className="mt-3 flex flex-wrap gap-2" aria-label="Fotos de la línea">
+              {fotosGrupo.map((u, i) => (
+                <li key={u}>
+                  <button
+                    type="button"
+                    onClick={() => setFotoGrupo(u)}
+                    aria-pressed={fotoGrupo === u}
+                    aria-label={`Foto de grupo ${i + 1}`}
+                    className={[
+                      'block h-14 w-14 overflow-hidden rounded-lg border bg-crema-suave transition',
+                      fotoGrupo === u ? 'border-oro ring-1 ring-oro' : 'border-arena hover:border-oro-claro',
+                    ].join(' ')}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={u} alt="" className="h-full w-full object-cover" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+
           {/* Las miniaturas son el "pasar de una variante a otra": se toca una
               y cambia la foto, el precio y los escalones, sin recargar nada y
               sin perder de vista los casilleros de abajo. */}
@@ -101,7 +140,7 @@ export function FichaProducto({
                 const corta = etiquetaCorta(x, ficha.nombre)
                 const marco = [
                   'relative block overflow-hidden rounded-lg border transition',
-                  x.sku === activa
+                  x.sku === activa && !fotoGrupo
                     ? 'border-oro ring-1 ring-oro'
                     : 'border-arena hover:border-oro-claro',
                   x.hay_stock ? '' : 'opacity-60',
@@ -116,7 +155,7 @@ export function FichaProducto({
                     <button
                       type="button"
                       data-mini={x.sku}
-                      onClick={() => setActiva(x.sku)}
+                      onClick={() => elegir(x.sku)}
                       aria-pressed={x.sku === activa}
                       title={x.nombre_corto ?? x.sku}
                       className={
@@ -245,7 +284,9 @@ export function FichaProducto({
                 <h4 className="text-sm font-medium text-tinta">{g.nombre}</h4>
                 {g.agrupa && g.variantes.length > 1 ? (
                   <span className="text-xs text-tinta-suave">
-                    las cantidades se suman entre sí
+                    las cantidades se suman entre sí · al menos{' '}
+                    {numero(Math.min(...g.variantes.map((x) => cesta.minimoVariante(x))))} de
+                    cada una
                   </span>
                 ) : (
                   !g.agrupa && (
@@ -298,7 +339,7 @@ export function FichaProducto({
                     // baja al renglón.
                     solo={!g.agrupa}
                     activa={x.sku === activa}
-                    mirar={() => setActiva(x.sku)}
+                    mirar={() => elegir(x.sku)}
                   />
                 ))}
               </ul>
@@ -366,7 +407,6 @@ function Renglon({
   const enPaquetes = paquetes.length > 0
   const pres = cesta.presentacionDe(p)
   const foto = urlDeFoto(p.foto)
-  const minimo = cesta.minimoDe(p)
   const precio = enPaquetes ? Number(pres?.precio ?? 0) : cesta.precioDe(p)
   const subtotal = precio * enCarrito
   const cerca = enPaquetes ? null : proximoEscalon(p, cesta.delGrupo(p))
@@ -448,13 +488,13 @@ function Renglon({
         {enCarrito === 0 ? (
           <button
             type="button"
-            onClick={() => cesta.poner(p.sku, enPaquetes ? 1 : minimo, pres?.id ?? null)}
+            onClick={() => cesta.poner(p.sku, enPaquetes ? 1 : cesta.minimoVariante(p), pres?.id ?? null)}
             className="w-full rounded-lg border border-tinta px-3 py-1.5 text-sm font-medium text-tinta transition hover:bg-tinta hover:text-crema-hueso"
           >
             Agregar
-            {!enPaquetes && minimo > 1 && (
+            {!enPaquetes && cesta.minimoVariante(p) > 1 && (
               <span className="ml-1 font-normal opacity-70">
-                {enUnidad(minimo, p.unidad)}
+                {enUnidad(cesta.minimoVariante(p), p.unidad)}
               </span>
             )}
           </button>
