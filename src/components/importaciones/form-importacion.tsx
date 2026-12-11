@@ -35,10 +35,13 @@ export function FormImportacion({
   importacion,
   sedes,
   soloLectura = false,
+  codigoSugerido,
 }: {
   importacion?: Importacion
   sedes: Opcion[]
   soloLectura?: boolean
+  /** Para un embarque nuevo: el próximo IMP-AAAA-NNN. Se puede pisar. */
+  codigoSugerido?: string
 }) {
   const [estado, accion, pendiente] = useActionState(guardarImportacion, inicial)
   const esNueva = !importacion
@@ -66,8 +69,8 @@ export function FormImportacion({
           <input
             name="codigo"
             required
-            placeholder="IMP-2026-03"
-            defaultValue={estado.valores?.codigo ?? v('codigo')}
+            placeholder="IMP-2026-001"
+            defaultValue={estado.valores?.codigo ?? (v('codigo') || codigoSugerido)}
             className={`${campo} uppercase`}
           />
         </label>
