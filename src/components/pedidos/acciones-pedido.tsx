@@ -11,10 +11,12 @@ import {
   guardarCostoEnvio,
   cerrarArmadoDelPedido,
   darACuenta,
+  editarSeguimiento,
   sacarDeCuenta,
   type EstadoPed,
 } from '@/app/(panel)/panel/pedidos/acciones'
 import { pesos, aNumero, fechaHora } from '@/lib/format'
+import { PROVEEDORES_ENVIO } from '@/lib/envios'
 import { CampoDecimal } from '@/components/campo-decimal'
 
 const inicial: EstadoPed = {}
@@ -98,6 +100,7 @@ export function AccionesPedido({
   aArmar,
   esEnvio,
   seguimiento,
+  proveedorEnvio = null,
   saldo = 0,
   pagoParcial = 0,
 }: {
@@ -107,6 +110,8 @@ export function AccionesPedido({
   aArmar: number
   esEnvio: boolean
   seguimiento: string | null
+  /** Por qué correo sale (ver src/lib/envios.ts). */
+  proveedorEnvio?: string | null
   /** Lo que falta pagar. */
   saldo?: number
   /** Lo que ya entró (seña o pagos parciales). */
@@ -133,6 +138,17 @@ export function AccionesPedido({
           <input type="hidden" name="pedido_id" value={pedidoId} />
 
           {pideSeguimiento && (
+            <label className="mr-1 w-full self-start text-sm sm:w-52">
+              <span className="mb-1 block text-xs text-stone-500">¿Por dónde sale?</span>
+              <SelectProveedor
+                // Si volvió con error, se rehace con lo que estaba elegido.
+                key={res.valores?.proveedor_envio ?? 'inicial'}
+                valor={res.valores?.proveedor_envio ?? proveedorEnvio ?? ''}
+              />
+            </label>
+          )}
+
+          {pideSeguimiento && (
             <label className="mr-1 w-full text-sm sm:w-72">
               <span className="mb-1 block text-xs text-stone-500">
                 Número de seguimiento{' '}
@@ -140,12 +156,12 @@ export function AccionesPedido({
               </span>
               <input
                 name="seguimiento"
-                defaultValue={seguimiento ?? ''}
+                defaultValue={res.valores?.seguimiento ?? seguimiento ?? ''}
                 placeholder="el código del correo o la app"
                 className="w-full rounded-md border border-stone-300 px-2.5 py-1.5 text-sm outline-none focus:border-stone-900"
               />
               <span className="mt-1 block text-xs text-stone-500">
-                Queda guardado y sale en el mensaje de WhatsApp que le avisa que salió.
+                Queda guardado y sale en el mail y en el WhatsApp que le avisan que salió.
               </span>
             </label>
           )}
@@ -1032,6 +1048,125 @@ export function CerrarArmadoPedido({ orden }: { orden: OrdenAbierta }) {
           {res.ok}
         </p>
       )}
+    </form>
+  )
+}
+
+function SelectProveedor({ valor, requerido = false }: { valor: string; requerido?: boolean }) {
+  return (
+    <select
+      name="proveedor_envio"
+      defaultValue={valor}
+      required={requerido}
+      className="w-full rounded-md border border-stone-300 bg-white px-2.5 py-1.5 text-sm outline-none focus:border-stone-900"
+    >
+      <option value="">Elegí…</option>
+      {PROVEEDORES_ENVIO.map((p) => (
+        <option key={p.valor} value={p.valor}>
+          {p.nombre}
+        </option>
+      ))}
+    </select>
+  )
+}
+
+/**
+ * Corregir el seguimiento de un pedido que ya salió, o cargarlo si el correo
+ * dio el número después.
+ */
+export function FormSeguimiento({
+  pedidoId,
+  seguimiento,
+  proveedorEnvio,
+  conMail,
+}: {
+  pedidoId: number
+  seguimiento: string | null
+  proveedorEnvio: string | null
+  /** Si los mails están configurados: sin eso, ofrecer avisar sería mentir. */
+  conMail: boolean
+}) {
+  const [abierto, setAbierto] = useState(false)
+  const [res, accion, pendiente] = useActionState(editarSeguimiento, inicial)
+
+  // Guardado bien, se cierra y queda el aviso.
+  const [ultimo, setUltimo] = useState(res)
+  if (res !== ultimo) {
+    setUltimo(res)
+    if (res.ok) setAbierto(false)
+  }
+
+  if (!abierto) {
+    return (
+      <div className="flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          onClick={() => setAbierto(true)}
+          className="text-xs text-stone-600 underline underline-offset-4 hover:text-stone-900"
+        >
+          {seguimiento ? 'Editar seguimiento' : 'Cargar seguimiento'}
+        </button>
+        {res.ok && (
+          <p role="status" className="text-xs text-emerald-700">
+            {res.ok}
+          </p>
+        )}
+      </div>
+    )
+  }
+
+  return (
+    <form action={accion} className="space-y-3">
+      <input type="hidden" name="pedido_id" value={pedidoId} />
+      <div className="flex flex-wrap gap-2">
+        <label className="w-full text-sm sm:w-52">
+          <span className="mb-1 block text-xs text-stone-500">¿Por dónde salió?</span>
+          <SelectProveedor
+            key={res.valores?.proveedor_envio ?? 'inicial'}
+            valor={res.valores?.proveedor_envio ?? proveedorEnvio ?? ''}
+            requerido
+          />
+        </label>
+        <label className="w-full text-sm sm:w-72">
+          <span className="mb-1 block text-xs text-stone-500">Número de seguimiento</span>
+          <input
+            name="seguimiento"
+            defaultValue={res.valores?.seguimiento ?? seguimiento ?? ''}
+            className="w-full rounded-md border border-stone-300 px-2.5 py-1.5 text-sm outline-none focus:border-stone-900"
+          />
+        </label>
+      </div>
+
+      {conMail && (
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" name="avisar" defaultChecked />
+          Mandarle al cliente un mail con estos datos
+        </label>
+      )}
+
+      {res.error && (
+        <p role="alert" className="text-sm text-red-700">
+          {res.error}
+        </p>
+      )}
+
+      <div className="flex gap-2">
+        <button
+          type="submit"
+          disabled={pendiente}
+          className="rounded-md bg-stone-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-stone-800 disabled:opacity-60"
+        >
+          {pendiente ? 'Guardando…' : 'Guardar'}
+        </button>
+        <button
+          type="button"
+          onClick={() => setAbierto(false)}
+          disabled={pendiente}
+          className="rounded-md px-3 py-1.5 text-sm text-stone-500 hover:bg-stone-100"
+        >
+          Cerrar
+        </button>
+      </div>
     </form>
   )
 }

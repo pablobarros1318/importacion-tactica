@@ -8,6 +8,7 @@ import { createClient } from '@/lib/supabase/server'
 import { requireAdmin } from '@/lib/auth'
 import { aNumero, cantidadesLegibles } from '@/lib/format'
 import { getOrigen } from '@/lib/url'
+import { esProveedor } from '@/lib/envios'
 import { correoConfigurado } from '@/lib/correo'
 import { mandarCorreoPedido } from '@/lib/correo-pedidos'
 import { leerEnvioPedido, validarEnvioPedido } from '@/lib/datos-cliente'
@@ -143,6 +144,19 @@ export async function cambiarEstado(
 
   const supabase = await createClient()
   const seguimiento = String(formData.get('seguimiento') ?? '').trim()
+  const proveedor_envio = String(formData.get('proveedor_envio') ?? '')
+  const valores = { seguimiento, proveedor_envio }
+
+  // El campo sólo viaja en los pedidos por correo. Se guarda antes de cambiar
+  // el estado para que el mail de "está en camino" ya lo encuentre.
+  if (formData.has('proveedor_envio')) {
+    if (esProveedor(proveedor_envio)) {
+      const falla = await guardarProveedor(supabase, pedido_id, proveedor_envio)
+      if (falla) return { error: falla, valores }
+    } else if (estado === 'enviado') {
+      return { error: 'Elegí por qué correo sale el pedido.', valores }
+    }
+  }
 
   const { error } = await supabase.rpc('fn_cambiar_estado_pedido', {
     p_pedido_id: pedido_id,
@@ -156,6 +170,7 @@ export async function cambiarEstado(
     // Al confirmar, lo que frena es el stock y el mensaje trae cantidades crudas.
     return {
       error: estado === 'confirmado' ? cantidadesLegibles(error.message) : error.message,
+      valores,
     }
   }
 
@@ -165,17 +180,76 @@ export async function cambiarEstado(
   revalidatePath('/panel/stock')
   revalidatePath('/panel/armado')
   revalidatePath('/panel/cuentas', 'layout')
-  const aviso = await avisarCambioDeEstado(supabase, pedido_id)
+  const aviso = await avisarPorMail(supabase, pedido_id, 'estado')
   return { ok: `El pedido pasó a ${estado}.${aviso}` }
 }
 
-/**
- * Deja encargado el mail al cliente y devuelve qué decirle a quien cambió el
- * estado. El mail sale después de responder: no frena la pantalla.
- */
-async function avisarCambioDeEstado(
+/** Devuelve el problema, o null si se guardó. */
+async function guardarProveedor(
   supabase: Awaited<ReturnType<typeof createClient>>,
   pedido_id: number,
+  proveedor: string,
+): Promise<string | null> {
+  const { error } = await supabase.rpc('fn_guardar_proveedor_envio', {
+    p_pedido_id: pedido_id,
+    p_proveedor: proveedor,
+  })
+  if (!error) return null
+  loguear('guardarProveedor', error)
+  return errorDeEnvio(error)
+}
+
+/** PGRST202: la función no existe, o sea que la base quedó atrás de la app. */
+function errorDeEnvio(error: { code: string; message: string }): string {
+  return error.code === 'PGRST202'
+    ? 'Falta correr supabase/proveedor-envio.sql en Supabase.'
+    : error.message
+}
+
+/**
+ * Corregir por dónde salió un pedido ya despachado, o cargar el número si el
+ * correo lo dio más tarde. No toca el estado ni el stock.
+ */
+export async function editarSeguimiento(
+  _prev: EstadoPed,
+  formData: FormData,
+): Promise<EstadoPed> {
+  await requireAdmin()
+  const pedido_id = Number(formData.get('pedido_id'))
+  const seguimiento = String(formData.get('seguimiento') ?? '').trim()
+  const proveedor_envio = String(formData.get('proveedor_envio') ?? '')
+  const valores = { seguimiento, proveedor_envio }
+
+  if (!esProveedor(proveedor_envio)) {
+    return { error: 'Elegí por qué correo salió el pedido.', valores }
+  }
+
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('fn_editar_seguimiento', {
+    p_pedido_id: pedido_id,
+    p_proveedor: proveedor_envio,
+    p_seguimiento: seguimiento,
+  })
+  if (error) {
+    loguear('editarSeguimiento', error)
+    return { error: errorDeEnvio(error), valores }
+  }
+
+  revalidatePath(`/panel/pedidos/${pedido_id}`)
+  const aviso = formData.has('avisar')
+    ? await avisarPorMail(supabase, pedido_id, 'seguimiento')
+    : ''
+  return { ok: `Seguimiento guardado.${aviso}`, valores }
+}
+
+/**
+ * Deja encargado el mail al cliente y devuelve qué decirle a quien hizo el
+ * cambio. El mail sale después de responder: no frena la pantalla.
+ */
+async function avisarPorMail(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  pedido_id: number,
+  tipo: 'estado' | 'seguimiento',
 ): Promise<string> {
   if (!correoConfigurado()) return ''
 
@@ -190,7 +264,7 @@ async function avisarCambioDeEstado(
     .eq('id', ped?.cliente_id ?? 0)
     .maybeSingle<{ email: string | null; nombre: string | null; nombre_contacto: string | null }>()
   if (error) {
-    loguear('avisarCambioDeEstado', error)
+    loguear('avisarPorMail', error)
     return ' No se pudo avisar por mail.'
   }
 
@@ -203,7 +277,7 @@ async function avisarCambioDeEstado(
       supabase,
       vista: 'panel',
       pedido: { id: pedido_id },
-      tipo: 'estado',
+      tipo,
       para,
       nombre: cli?.nombre || cli?.nombre_contacto || null,
       origen,

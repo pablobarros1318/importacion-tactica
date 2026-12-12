@@ -1,6 +1,7 @@
 import type { createClient } from '@/lib/supabase/server'
 import { correoConfigurado, enviarCorreo } from '@/lib/correo'
 import { WHATSAPP } from '@/lib/contacto'
+import { infoEnvio } from '@/lib/envios'
 import { linkWhatsApp, numero, pesos, pesosExactos } from '@/lib/format'
 
 /**
@@ -23,6 +24,8 @@ export type PedidoCorreo = {
   total: number
   total_cobrado: number | null
   seguimiento: string | null
+  /** Por qué correo salió. Sólo se lee si el pedido ya está en camino. */
+  proveedor_envio?: string | null
   observaciones: string | null
   motivo_cancelacion: string | null
 }
@@ -96,6 +99,12 @@ const RECIBIDO = (p: PedidoCorreo): Aviso => ({
   texto: 'Este es el detalle. Te vamos a escribir para coordinar el pago y la entrega.',
 })
 
+const SEGUIMIENTO = (p: PedidoCorreo): Aviso => ({
+  asunto: `Seguimiento de tu pedido ${p.numero}`,
+  titulo: 'Actualizamos el seguimiento de tu pedido',
+  texto: 'Estos son los datos de tu envío.',
+})
+
 /** Todo lo que no escribimos nosotros pasa por acá antes de ir al HTML. */
 function esc(s: string | null | undefined): string {
   return String(s ?? '')
@@ -141,9 +150,14 @@ export function armarCorreo({
         : 'Lo pasás a buscar',
     ],
   ]
+  const envio =
+    pedido.estado === 'enviado'
+      ? infoEnvio(pedido.proveedor_envio, pedido.seguimiento)
+      : { nombre: null, enlace: null }
   if (pedido.estado === 'enviado' && pedido.seguimiento) {
     datos.unshift(['Número de seguimiento', pedido.seguimiento])
   }
+  if (envio.nombre) datos.unshift(['Va por', envio.nombre])
   if (pedido.estado === 'cancelado' && pedido.motivo_cancelacion) {
     datos.unshift(['Motivo', pedido.motivo_cancelacion])
   }
@@ -180,6 +194,12 @@ export function armarCorreo({
                 `<p style="margin:0 0 8px;font-size:14px;line-height:1.5;"><span style="color:#6b6f76;">${esc(k)}:</span> ${esc(v)}</p>`,
             )
             .join('\n          ')}
+          ${
+            envio.enlace
+              ? `<p style="margin:16px 0 4px;"><a href="${esc(envio.enlace)}" style="display:inline-block;background:#c9a227;color:#23262c;text-decoration:none;font-size:14px;font-weight:bold;padding:12px 20px;border-radius:8px;">Seguir mi envío</a></p>
+          <p style="margin:0;font-size:12px;color:#6b6f76;">Se abre la página de ${esc(envio.nombre)}: pegá ahí tu número de seguimiento.</p>`
+              : ''
+          }
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:16px;border-top:1px solid #e6dbc9;">${filas}
             <tr>
               <td style="padding:14px 0 0;font-size:16px;font-weight:bold;">Total</td>
@@ -210,6 +230,7 @@ export function armarCorreo({
     `${hola} ${aviso.texto}`,
     '',
     ...datos.map(([k, v]) => `${k}: ${v}`),
+    ...(envio.enlace ? [`Seguí tu envío con ese número en: ${envio.enlace}`] : []),
     '',
     ...items.map(
       (i) =>
@@ -246,7 +267,7 @@ export async function mandarCorreoPedido({
   supabase: Supabase
   vista: 'cliente' | 'panel'
   pedido: { id: number } | { numero: string }
-  tipo: 'recibido' | 'estado'
+  tipo: 'recibido' | 'estado' | 'seguimiento'
   para: string
   nombre: string | null
   origen: string | null
@@ -263,8 +284,24 @@ export async function mandarCorreoPedido({
     if (error) throw error
     if (!data) throw new Error('no se encontró el pedido')
 
-    const aviso = tipo === 'recibido' ? RECIBIDO(data) : avisoDe(data)
+    const aviso =
+      tipo === 'recibido'
+        ? RECIBIDO(data)
+        : tipo === 'seguimiento'
+          ? SEGUIMIENTO(data)
+          : avisoDe(data)
     if (!aviso) return
+
+    // No está en v_pedidos. Si falla, el mail sale igual, sin el correo.
+    if (data.estado === 'enviado' && vista === 'panel') {
+      const prov = await supabase
+        .from('pedidos')
+        .select('proveedor_envio')
+        .eq('id', data.id)
+        .maybeSingle<{ proveedor_envio: string | null }>()
+      if (prov.error) console.error('[correo] proveedor —', prov.error.message)
+      data.proveedor_envio = prov.data?.proveedor_envio ?? null
+    }
 
     const items = await supabase
       .from(vista === 'cliente' ? 'v_mis_pedido_items' : 'v_pedido_items')

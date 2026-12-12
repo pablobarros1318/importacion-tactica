@@ -13,6 +13,7 @@ import {
   BotonSacarDeCuenta,
   BotonArmados,
   FormSede,
+  FormSeguimiento,
   FormCostoEnvio,
   CerrarArmadoPedido,
   ListaPagos,
@@ -24,6 +25,8 @@ import { ElegirPacks } from '@/components/pedidos/elegir-packs'
 import { packsDeJson } from '@/lib/packs'
 import { ChipsEmpaque } from '@/components/stock/chips-empaque'
 import { ordenarPor } from '@/lib/orden'
+import { correoConfigurado } from '@/lib/correo'
+import { conSeguimiento, infoEnvio } from '@/lib/envios'
 import { insumosParaVender } from '@/lib/insumos-a-vender'
 
 type Pedido = {
@@ -133,7 +136,7 @@ export default async function DetallePedido({
 
   // Cuenta corriente: si este pedido está a cuenta, y si el cliente tiene
   // cuenta (con su saldo). Va aparte de v_pedidos para no tocar esa vista.
-  const [ctaPedRes, ctaCliRes, pagosRes] = await Promise.all([
+  const [ctaPedRes, ctaCliRes, pagosRes, provRes] = await Promise.all([
     supabase
       .from('v_cuenta_pedidos')
       .select('monto, pendiente, a_cuenta_at')
@@ -149,7 +152,16 @@ export default async function DetallePedido({
       .select('id, monto, descuento, metodo, referencia, es_senia, created_at')
       .eq('pedido_id', pedidoId)
       .order('id'),
+    // Aparte de v_pedidos por lo mismo (supabase/proveedor-envio.sql).
+    supabase
+      .from('pedidos')
+      .select('proveedor_envio')
+      .eq('id', pedidoId)
+      .maybeSingle<{ proveedor_envio: string | null }>(),
   ])
+  if (provRes.error) console.error('[pedido] proveedor', provRes.error.message)
+  const proveedorEnvio = provRes.data?.proveedor_envio ?? null
+  const envio = infoEnvio(proveedorEnvio, p.seguimiento)
   if (pagosRes.error) console.error('[pedido] pagos', pagosRes.error.message)
   const pagos = (pagosRes.data ?? []) as PagoPedido[]
   // Lo que entró por el pedido y lo que falta. Un pedido queda pagado recién
@@ -164,7 +176,15 @@ export default async function DetallePedido({
   const puedeACuenta = Boolean(ctaCliente?.habilitada)
 
   const items = (itemsRes.data ?? []) as Item[]
-  const acciones = ((waRes.data ?? []) as Accion[]).sort((a, b) => a.orden - b.orden)
+  const acciones = ((waRes.data ?? []) as Accion[])
+    .sort((a, b) => a.orden - b.orden)
+    .map((a) => {
+      const texto = conSeguimiento(a, proveedorEnvio, p.seguimiento)
+      // El enlace ya viene armado con el texto viejo: se le cambia sólo eso.
+      return texto === a.texto
+        ? a
+        : { ...a, texto, link: `${a.link.split('?')[0]}?text=${encodeURIComponent(texto)}` }
+    })
 
   const gestion = (gesRes.data ?? null) as Gestion | null
   // La cuenta viene de la vista y no del largo de esta lista: la lista trae
@@ -365,6 +385,7 @@ export default async function DetallePedido({
           aArmar={aArmar}
           esEnvio={esEnvio}
           seguimiento={p.seguimiento}
+          proveedorEnvio={proveedorEnvio}
           saldo={saldo}
           pagoParcial={yaPagado}
         />
@@ -509,14 +530,38 @@ export default async function DetallePedido({
         </div>
       )}
 
-      {p.seguimiento && (
-        <p className="rounded-lg border border-stone-200 bg-white px-4 py-3 text-sm">
-          Seguimiento del envío:{' '}
-          <strong className="font-medium tabular-nums">{p.seguimiento}</strong>
-          {p.enviado_at && (
-            <span className="text-stone-500"> · salió el {fechaHora(p.enviado_at)}</span>
+      {(p.seguimiento || (esEnvio && p.estado === 'enviado')) && (
+        <div className="space-y-2 rounded-lg border border-stone-200 bg-white px-4 py-3 text-sm">
+          <p>
+            Seguimiento del envío:{' '}
+            <strong className="font-medium tabular-nums">{p.seguimiento ?? 'sin número'}</strong>
+            {envio.nombre && ` · ${envio.nombre}`}
+            {envio.enlace && (
+              <>
+                {' · '}
+                <a
+                  href={envio.enlace}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="underline underline-offset-4"
+                >
+                  página de seguimiento
+                </a>
+              </>
+            )}
+            {p.enviado_at && (
+              <span className="text-stone-500"> · salió el {fechaHora(p.enviado_at)}</span>
+            )}
+          </p>
+          {esEnvio && p.estado === 'enviado' && (
+            <FormSeguimiento
+              pedidoId={pedidoId}
+              seguimiento={p.seguimiento}
+              proveedorEnvio={proveedorEnvio}
+              conMail={correoConfigurado()}
+            />
           )}
-        </p>
+        </div>
       )}
 
       <section className="rounded-lg border border-stone-200 bg-white">
@@ -727,7 +772,9 @@ export default async function DetallePedido({
               <div key={a.clave} className="flex flex-wrap items-center gap-3 px-4 py-3">
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-medium">{a.titulo}</p>
-                  <p className="mt-0.5 text-xs text-stone-500">{a.texto}</p>
+                  <p className="mt-0.5 text-xs whitespace-pre-line text-stone-500 [overflow-wrap:anywhere]">
+                    {a.texto}
+                  </p>
                 </div>
                 <a
                   href={a.link}
