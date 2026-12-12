@@ -210,6 +210,8 @@ export function FormPedido({
           const d = datoDe(f.sku)
           const n = Number(f.cantidad) || 0
           const hayQueArmar = d && !d.insumo ? Math.max(n - Number(d.listas), 0) : 0
+          // Lo que se puede cubrir hoy: lo armado más lo que dan los insumos.
+          const alcanza = d ? Number(d.listas) + Number(d.se_pueden_armar) : 0
           const precio = precioFila(f)
           const faltaStock = d?.insumo ? n > Number(d.vendible) : false
           const bajoCosto = d?.insumo && d.costo != null && precio > 0 && precio < d.costo
@@ -305,6 +307,12 @@ export function FormPedido({
                       ) : (
                         <span className="ml-2 text-emerald-700">sale del stock</span>
                       )
+                    ) : n > alcanza ? (
+                      <span className="ml-2 text-red-700">
+                        {alcanza > 0
+                          ? `no alcanza: hay para ${numero(alcanza)}`
+                          : 'no hay stock ni insumos'}
+                      </span>
                     ) : hayQueArmar > 0 ? (
                       <span className="ml-2 text-amber-700">
                         {numero(hayQueArmar)} hay que armar

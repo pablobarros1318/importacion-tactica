@@ -109,6 +109,19 @@ export function aNumero(v: unknown): number {
 export const numero = (n: number | null | undefined) =>
   n == null ? '—' : NUMERO.format(n)
 
+/**
+ * La base escribe las cantidades con tres decimales y punto ("50.000" es
+ * cincuenta), que acá se lee como cincuenta mil. Las pasa a como se escriben
+ * en Argentina: "50", "1.120", "12,5".
+ *
+ * Sólo para mensajes donde se sabe que las cantidades vienen crudas: un "1.000"
+ * que ya estaba bien escrito quedaría en 1. La plata ("$ 50.000") no se toca.
+ */
+export const cantidadesLegibles = (mensaje: string): string =>
+  mensaje.replace(/(?<![\w.,$-]|\$\s)\d+\.\d{3}(?![\w,-]|\.\d)/g, (n) =>
+    Number(n).toLocaleString('es-AR', { maximumFractionDigits: 3 }),
+  )
+
 export const fecha = (iso: string | null | undefined) =>
   iso ? FECHA.format(new Date(iso)) : '—'
 

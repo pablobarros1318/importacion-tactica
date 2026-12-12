@@ -234,6 +234,39 @@ export default async function DetallePedido({
     ...ordenarPor((vendRes.data ?? []) as Vendible[], (v) => v.producto, (v) => v.sku),
     ...ordenarPor(insumos, (v) => v.producto, (v) => v.sku),
   ]
+  // Lo que se quedó sin stock ni insumos no viene en la lista de vendibles, y el
+  // renglón salía en blanco: no se veía qué había pedido el cliente. Se agrega
+  // con los precios de la vidriera.
+  const enLista = new Set(vendibles.map((v) => v.sku))
+  const sinLista = editable ? items.filter((i) => !enLista.has(i.sku)) : []
+  if (sinLista.length > 0) {
+    const { data } = await supabase
+      .from('v_vidriera')
+      .select('sku, escalas, precio_desde, minimo_compra, grupo_precio')
+      .in('sku', sinLista.map((i) => i.sku))
+    const deVidriera = new Map(
+      (
+        (data ?? []) as (Pick<Vendible, 'sku' | 'escalas' | 'minimo_compra' | 'grupo_precio'> & {
+          precio_desde: number | null
+        })[]
+      ).map((x) => [x.sku, x]),
+    )
+    for (const i of sinLista) {
+      const x = deVidriera.get(i.sku)
+      vendibles.push({
+        sku: i.sku,
+        producto: i.producto,
+        listas: 0,
+        se_pueden_armar: 0,
+        vendible: 0,
+        situacion: 'sin_stock',
+        precio_unidad: x?.precio_desde ?? Number(i.precio_unitario),
+        escalas: x?.escalas ?? null,
+        minimo_compra: Number(x?.minimo_compra ?? 1),
+        grupo_precio: x?.grupo_precio ?? null,
+      })
+    }
+  }
   const esInsumo = new Set(insumos.map((v) => v.sku))
 
   // Un insumo vuelve con el precio que se le escribió: si se mandara vacío al
@@ -297,6 +330,31 @@ export default async function DetallePedido({
         <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
           Pedido creado. Todavía no reserva stock: se reserva cuando lo confirmes.
         </p>
+      )}
+
+      {/* Mientras está pendiente, abajo van los renglones para editar. Acá
+          arriba, qué pidió, para leerlo antes de confirmar. */}
+      {editable && (
+        <section className="rounded-lg border border-stone-200 bg-white px-4 py-3">
+          <h2 className="font-medium">Qué pidió</h2>
+          <ul className="mt-2 divide-y divide-stone-100 text-sm">
+            {items.map((i) => (
+              <li key={i.sku} className="flex items-baseline gap-3 py-1.5">
+                <span className="w-14 shrink-0 text-right font-medium tabular-nums">
+                  {Number(i.cantidad).toLocaleString('es-AR', { maximumFractionDigits: 3 })}
+                </span>
+                <span className="min-w-0 flex-1">
+                  {i.producto}
+                  <span className="ml-2 text-xs text-stone-400">{i.sku}</span>
+                </span>
+                <span className="tabular-nums text-stone-600">{pesos(Number(i.subtotal))}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="border-t border-stone-100 pt-2 text-right text-sm font-medium tabular-nums">
+            Total {pesos(Number(p.total))}
+          </p>
+        </section>
       )}
 
       <section className="space-y-4 rounded-lg border border-stone-200 bg-white px-4 py-4">
@@ -463,7 +521,7 @@ export default async function DetallePedido({
 
       <section className="rounded-lg border border-stone-200 bg-white">
         <div className="border-b border-stone-100 px-4 py-3">
-          <h2 className="font-medium">Productos</h2>
+          <h2 className="font-medium">{editable ? 'Cambiar los productos' : 'Productos'}</h2>
           {p.stock_reservado && (
             <p className="mt-0.5 text-xs text-stone-500">
               El stock ya está reservado para este pedido: nadie más lo puede vender.

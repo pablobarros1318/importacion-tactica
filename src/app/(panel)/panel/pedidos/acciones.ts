@@ -5,7 +5,7 @@ import { redirect } from 'next/navigation'
 import { after } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { requireAdmin } from '@/lib/auth'
-import { aNumero } from '@/lib/format'
+import { aNumero, cantidadesLegibles } from '@/lib/format'
 import { getOrigen } from '@/lib/url'
 import { correoConfigurado } from '@/lib/correo'
 import { mandarCorreoPedido } from '@/lib/correo-pedidos'
@@ -152,7 +152,10 @@ export async function cambiarEstado(
 
   if (error) {
     loguear('cambiarEstado', error)
-    return { error: error.message }
+    // Al confirmar, lo que frena es el stock y el mensaje trae cantidades crudas.
+    return {
+      error: estado === 'confirmado' ? cantidadesLegibles(error.message) : error.message,
+    }
   }
 
   revalidatePath(`/panel/pedidos/${pedido_id}`)
