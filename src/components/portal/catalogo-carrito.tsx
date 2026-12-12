@@ -775,7 +775,7 @@ function Tarjeta({
               alt={ficha.nombre}
               loading="lazy"
               className={[
-                'h-full w-full object-cover transition duration-500 group-hover:scale-[1.04]',
+                'h-full w-full bg-white object-contain transition duration-500',
                 otra ? 'group-hover:opacity-0' : '',
                 ficha.hayStock ? '' : 'grayscale-[40%]',
               ].join(' ')}
@@ -786,7 +786,7 @@ function Tarjeta({
                 src={otra}
                 alt=""
                 loading="lazy"
-                className="absolute inset-0 h-full w-full object-cover opacity-0 transition duration-500 group-hover:scale-[1.04] group-hover:opacity-100"
+                className="absolute inset-0 h-full w-full bg-white object-contain opacity-0 transition duration-500 group-hover:opacity-100"
               />
             )}
           </>
@@ -855,7 +855,7 @@ function Tarjeta({
                   title={corta}
                   loading="lazy"
                   className={[
-                    'h-6 w-6 rounded-full border border-arena object-cover',
+                    'h-6 w-6 rounded-md border border-arena bg-white object-contain',
                     x.hay_stock ? '' : 'opacity-50',
                   ].join(' ')}
                 />

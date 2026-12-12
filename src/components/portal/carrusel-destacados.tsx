@@ -62,13 +62,13 @@ export function CarruselDestacados({ items }: { items: Destacado[] }) {
               tabIndex={i === actual ? 0 : -1}
               className="group relative block w-full shrink-0 bg-crema-suave"
             >
-              <div className="aspect-[4/3] overflow-hidden sm:aspect-square">
+              <div className="aspect-square overflow-hidden">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={d.foto}
                   alt={d.nombre}
                   loading={i === 0 ? 'eager' : 'lazy'}
-                  className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                  className="h-full w-full bg-white object-contain"
                 />
               </div>
 

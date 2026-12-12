@@ -98,7 +98,7 @@ export function FichaProducto({
               <img
                 src={foto}
                 alt={v.nombre_corto ?? ficha.nombre}
-                className="h-full w-full object-cover"
+                className="h-full w-full bg-white object-contain"
               />
             ) : (
               <div className="flex h-full w-full items-center justify-center">
@@ -124,7 +124,7 @@ export function FichaProducto({
                     ].join(' ')}
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={u} alt="" className="h-full w-full object-cover" />
+                    <img src={u} alt="" className="h-full w-full bg-white object-contain" />
                   </button>
                 </li>
               ))}
@@ -176,7 +176,7 @@ export function FichaProducto({
                           src={mini}
                           alt={corta}
                           loading="lazy"
-                          className="h-full w-full object-cover"
+                          className="h-full w-full bg-white object-contain"
                         />
                       ) : (
                         <span>
@@ -434,7 +434,7 @@ function Renglon({
             src={foto}
             alt=""
             loading="lazy"
-            className="h-full w-full object-cover"
+            className="h-full w-full bg-white object-contain"
           />
         ) : (
           <Monograma size={22} className="mx-auto opacity-25" />

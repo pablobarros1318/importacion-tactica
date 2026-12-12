@@ -3,6 +3,10 @@
  * base se guarda sólo la ruta. La dirección se arma acá, a partir de la misma
  * variable de entorno que usa el resto de la aplicación: si el proyecto cambia
  * de dominio, las fotos siguen funcionando sin tocar un solo registro.
+ *
+ * Formato: todos los marcos son cuadrados (1:1) con fondo blanco, y la foto va
+ * con `object-contain`: nunca se recorta. La medida ideal es 1200 × 1200; si no
+ * es cuadrada se ve entera, con márgenes blancos.
  */
 
 export const BUCKET = 'productos'

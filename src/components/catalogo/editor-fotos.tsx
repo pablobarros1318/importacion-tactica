@@ -139,7 +139,7 @@ export function EditorFotos({
                   width={112}
                   height={112}
                   loading="lazy"
-                  className="aspect-square w-full object-cover"
+                  className="aspect-square w-full object-contain"
                 />
                 {i === 0 && (
                   <span className="absolute left-1 top-1 rounded bg-stone-900/85 px-1.5 py-0.5 text-[10px] font-medium text-white">
@@ -193,7 +193,7 @@ export function EditorFotos({
           />
           {subiendo ? 'Subiendo…' : fotos.length ? 'Agregar otra foto' : 'Subir foto'}
         </label>
-        <span className="text-[11px] text-stone-400">JPG, PNG o WebP · hasta 5 MB</span>
+        <span className="text-[11px] text-stone-400">Ideal: cuadrada (1:1), 1200 × 1200 px, fondo blanco · JPG, PNG o WebP · hasta 5 MB. Si no es cuadrada se ve entera, con márgenes blancos.</span>
       </div>
       )}
 
