@@ -1,6 +1,7 @@
 import type { createClient } from '@/lib/supabase/server'
 import { correoConfigurado, enviarCorreo } from '@/lib/correo'
-import { numero, pesos, pesosExactos } from '@/lib/format'
+import { WHATSAPP } from '@/lib/contacto'
+import { linkWhatsApp, numero, pesos, pesosExactos } from '@/lib/format'
 
 /**
  * Los mails de un pedido: el detalle cuando se hace y un aviso en cada cambio
@@ -76,13 +77,13 @@ export function avisoDe(p: PedidoCorreo): Aviso | null {
       return {
         asunto: `Entregamos tu pedido ${p.numero}`,
         titulo: 'Tu pedido fue entregado',
-        texto: '¡Gracias por tu compra! Si algo no está bien, escribinos.',
+        texto: '¡Gracias por tu compra! Si algo no está bien, escribinos por WhatsApp.',
       }
     case 'cancelado':
       return {
         asunto: `Se canceló tu pedido ${p.numero}`,
         titulo: 'Tu pedido fue cancelado',
-        texto: 'Si fue un error o querés retomarlo, escribinos.',
+        texto: 'Si fue un error o querés retomarlo, escribinos por WhatsApp.',
       }
     default:
       return null
@@ -129,6 +130,7 @@ export function armarCorreo({
 }): { asunto: string; html: string; texto: string } {
   const total = Number(pedido.total_cobrado ?? pedido.total)
   const enlace = origen ? `${origen}/portal/mis-pedidos` : null
+  const whatsapp = linkWhatsApp(WHATSAPP, `Hola! Tengo una consulta por el pedido ${pedido.numero}.`)
   const hola = nombre ? `Hola, ${nombre}.` : 'Hola.'
 
   const datos: [string, string][] = [
@@ -189,6 +191,11 @@ export function armarCorreo({
               ? `<p style="margin:28px 0 0;"><a href="${esc(enlace)}" style="display:inline-block;background:#23262c;color:#fffdfa;text-decoration:none;font-size:14px;padding:12px 20px;border-radius:8px;">Ver mis pedidos</a></p>`
               : ''
           }
+          <p style="margin:28px 0 0;padding-top:16px;border-top:1px solid #e6dbc9;font-size:12px;line-height:1.5;color:#6b6f76;">Este es un mail automático, no lo respondas. Si tenés alguna duda, ${
+            whatsapp
+              ? `<a href="${esc(whatsapp)}" style="color:#23262c;">escribinos por WhatsApp</a>`
+              : 'escribinos por WhatsApp'
+          }.</p>
         </td></tr>
       </table>
     </td></tr>
@@ -211,6 +218,10 @@ export function armarCorreo({
     '',
     `Total: ${pesos(total)}`,
     ...(enlace ? ['', `Ver mis pedidos: ${enlace}`] : []),
+    '',
+    `Este es un mail automático, no lo respondas. Si tenés alguna duda, escribinos por WhatsApp${
+      whatsapp ? `: ${whatsapp}` : '.'
+    }`,
   ].join('\n')
 
   return { asunto: aviso.asunto, html, texto }

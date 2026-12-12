@@ -1,3 +1,4 @@
+import { WHATSAPP } from '@/lib/contacto'
 import { urlDeFoto } from '@/lib/imagenes'
 import { linkWhatsApp } from '@/lib/format'
 import { precioSegunGrupo } from '@/lib/grupos-precio'
@@ -13,12 +14,6 @@ import { CarruselDestacados } from '@/components/portal/carrusel-destacados'
  * se vean igual. Lo único que cambia entre una y otra es el título del banner
  * y lo que dice el pie al final.
  */
-
-/**
- * El número de la tienda para WhatsApp: 54 9 + característica + número.
- * Provisorio, hasta que esté el teléfono corporativo.
- */
-const WHATSAPP = '5492235390737'
 
 /** Una tarjeta del carrusel de la portada. */
 export type Destacado = {
