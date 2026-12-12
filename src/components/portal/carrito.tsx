@@ -1,0 +1,308 @@
+'use client'
+
+import { useActionState, useEffect, useMemo, useState } from 'react'
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
+import { hacerPedido, type EstadoPortal } from '@/app/(portal)/portal/acciones'
+import { CamposEnvioPedido, type DomicilioGuardado } from '@/components/clientes/campos-cliente'
+import { Destello, Monograma } from '@/components/marca'
+import { ContadorCantidad } from '@/components/portal/contador-cantidad'
+import { useCesta } from '@/components/portal/use-cesta'
+import { vaciarCarrito } from '@/lib/carrito'
+import { pesos } from '@/lib/format'
+import { grupoDe, proximoEscalon } from '@/lib/grupos-precio'
+import { urlDeFoto } from '@/lib/imagenes'
+import { cantidad as enUnidad, esGranel, precioPorUnidad } from '@/lib/unidades'
+import { fichas, type Categoria, type FotosCategoria, type Producto } from '@/lib/vidriera'
+
+const inicial: EstadoPortal = {}
+const campo =
+  'w-full rounded-lg border border-arena bg-white px-3 py-2 text-sm outline-none focus:border-oro'
+
+/**
+ * La página del carrito: revisar, ajustar cantidades y confirmar.
+ *
+ * Al confirmar viajan sólo los SKU y las cantidades; los precios los pone la
+ * base. El carrito se vacía recién cuando el pedido quedó hecho.
+ */
+export function Carrito({
+  productos,
+  categorias,
+  fotosCategoria = {},
+  domicilioGuardado = null,
+  publico = false,
+}: {
+  productos: Producto[]
+  categorias: Categoria[]
+  /** Las fotos de grupo, para la variante que no tiene una propia. */
+  fotosCategoria?: FotosCategoria
+  /** Lo que el cliente tiene en "Mis datos", para proponerlo en el envío. */
+  domicilioGuardado?: DomicilioGuardado | null
+  /** Sin cuenta se puede revisar, pero para confirmar hay que entrar. */
+  publico?: boolean
+}) {
+  const router = useRouter()
+  const { cesta, lineas, total, resumenCantidad, cortos } = useCesta(productos, categorias)
+  const [estado, accion, pendiente] = useActionState(hacerPedido, inicial)
+  const [entrega, setEntrega] = useState<'retiro' | 'envio'>('envio')
+  // Sin foto propia se muestra la del grupo, igual que en el catálogo.
+  const fotoDeGrupo = useMemo(
+    () =>
+      new Map(
+        fichas(productos, fotosCategoria).flatMap((f) =>
+          f.variantes.map((v) => [v.sku, f.fotosGrupo[0]] as const),
+        ),
+      ),
+    [productos, fotosCategoria],
+  )
+  const catalogo = publico ? '/' : '/portal'
+
+  useEffect(() => {
+    if (!estado.pedido) return
+    vaciarCarrito()
+    router.replace(`/portal/mis-pedidos?nuevo=${encodeURIComponent(estado.pedido)}`)
+  }, [estado.pedido, router])
+
+  if (estado.pedido) {
+    return (
+      <p role="status" className="py-16 text-center text-sm text-tinta-suave">
+        Recibimos tu pedido <strong className="text-tinta">{estado.pedido}</strong>. Un segundo…
+      </p>
+    )
+  }
+
+  if (lineas.length === 0) {
+    return (
+      <div className="rounded-2xl border border-dashed border-arena px-6 py-16 text-center">
+        <p className="titulo text-xl text-tinta">Tu carrito está vacío</p>
+        <p className="mt-1 text-sm text-tinta-suave">
+          Lo que agregues del catálogo aparece acá.
+        </p>
+        <Link
+          href={catalogo}
+          className="mt-5 inline-block rounded-full bg-tinta px-5 py-2.5 text-sm font-medium text-crema-hueso transition hover:bg-tinta/90"
+        >
+          Ver el catálogo
+        </Link>
+      </div>
+    )
+  }
+
+  // "Con 20 más te queda a…" vale para todo el grupo: se dice una sola vez, en
+  // su primer renglón, y no en cada color.
+  const avisados = new Set<string>()
+
+  return (
+    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_24rem]">
+      {/* -------------------------------------------------------- productos - */}
+      <section aria-label="Productos del carrito">
+        <ul className="divide-y divide-arena overflow-hidden rounded-2xl border border-arena bg-crema-hueso">
+          {lineas.map((l) => {
+            const foto = urlDeFoto(l.p.foto) ?? urlDeFoto(fotoDeGrupo.get(l.p.sku))
+            const nombre = l.p.nombre_corto ?? l.p.producto
+            const grupo = grupoDe(l.p)
+            const cerca =
+              l.pres || avisados.has(grupo) ? null : proximoEscalon(l.p, cesta.delGrupo(l.p))
+            if (!l.pres) avisados.add(grupo)
+
+            return (
+              <li key={l.p.sku} data-sku={l.p.sku} className="flex gap-3 p-3 sm:gap-4 sm:p-4">
+                <Link
+                  href={`${catalogo}#variante-${l.p.variante_id}`}
+                  aria-label={`Ver ${nombre}`}
+                  className="h-20 w-20 shrink-0 overflow-hidden rounded-lg border border-arena bg-crema-suave"
+                >
+                  {foto ? (
+                    /* eslint-disable-next-line @next/next/no-img-element */
+                    <img src={foto} alt="" className="h-full w-full bg-white object-contain" />
+                  ) : (
+                    <span className="flex h-full w-full items-center justify-center">
+                      <Monograma size={32} className="opacity-25" />
+                    </span>
+                  )}
+                </Link>
+
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-tinta">{nombre}</p>
+                      <p className="mt-0.5 text-xs text-tinta-suave">
+                        {l.pres
+                          ? `Paquete de ${enUnidad(Number(l.pres.contenido), l.p.unidad)} · ${pesos(l.precio)}`
+                          : `${precioPorUnidad(l.precio, l.p.unidad)}${
+                              esGranel(l.p.unidad) ? '' : ' c/u'
+                            }`}
+                        {!l.p.hay_stock && ' · se encarga'}
+                      </p>
+                    </div>
+                    <p className="shrink-0 text-sm font-semibold tabular-nums text-tinta">
+                      {pesos(l.subtotal)}
+                    </p>
+                  </div>
+
+                  <div className="mt-2 flex items-center gap-3">
+                    <div className="w-40">
+                      <ContadorCantidad p={l.p} cesta={cesta} etiqueta={nombre} />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => cesta.poner(l.p.sku, 0)}
+                      aria-label={`Quitar ${nombre}`}
+                      className="text-xs text-tinta-suave underline decoration-arena underline-offset-4 transition hover:text-red-700"
+                    >
+                      Quitar
+                    </button>
+                  </div>
+
+                  {cerca && (
+                    <p className="mt-2 text-xs text-oro-oscuro">
+                      Con {enUnidad(cerca.faltan, l.p.unidad)} más
+                      {l.p.agrupa_cantidades && l.p.hermanas_de_grupo > 1 ? ' de esta línea' : ''}{' '}
+                      te queda a {precioPorUnidad(cerca.precio, l.p.unidad)}.
+                    </p>
+                  )}
+                </div>
+              </li>
+            )
+          })}
+        </ul>
+
+        <Link
+          href={catalogo}
+          className="mt-4 inline-block text-sm text-tinta-suave underline decoration-arena underline-offset-4 transition hover:text-tinta hover:decoration-oro"
+        >
+          ← Seguir comprando
+        </Link>
+      </section>
+
+      {/* ---------------------------------------------------------- resumen - */}
+      <section
+        aria-label="Resumen del pedido"
+        className="space-y-4 rounded-2xl border border-oro-claro bg-crema-hueso p-4 sm:p-5"
+      >
+        <div>
+          <p className="text-sm text-tinta-suave">{resumenCantidad}</p>
+          <p className="flex items-baseline justify-between gap-3">
+            <span className="titulo text-xl text-tinta">Total</span>
+            <span data-total className="text-2xl font-semibold tabular-nums text-tinta">
+              {pesos(total)}
+            </span>
+          </p>
+          <p className="mt-1 text-xs text-tinta-suave">El envío se coordina aparte.</p>
+        </div>
+
+        {cortos.length > 0 && (
+          <ul
+            role="alert"
+            className="space-y-1 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800"
+          >
+            {cortos.map((c) => (
+              <li key={c}>{c}.</li>
+            ))}
+          </ul>
+        )}
+
+        {publico ? (
+          <div className="space-y-3 border-t border-arena pt-4">
+            <p className="text-sm text-tinta-suave">
+              Para confirmar el pedido necesitás una cuenta. Es un minuto, y el carrito te
+              espera acá.
+            </p>
+            <Link
+              href="/registro"
+              className="block rounded-lg bg-tinta px-4 py-3 text-center text-sm font-medium text-crema-hueso transition hover:bg-tinta/90"
+            >
+              Crear cuenta y continuar
+            </Link>
+            <Link
+              href="/login?volver=/portal/carrito"
+              className="block rounded-lg border border-tinta px-4 py-3 text-center text-sm font-medium text-tinta transition hover:bg-tinta hover:text-crema-hueso"
+            >
+              Ya tengo cuenta
+            </Link>
+          </div>
+        ) : (
+          <form action={accion} className="space-y-3 border-t border-arena pt-4">
+            <input
+              type="hidden"
+              name="carrito"
+              value={JSON.stringify(
+                lineas.map((l) =>
+                  l.pres
+                    ? { sku: l.p.sku, presentacion_id: l.pres.id, paquetes: l.paquetes }
+                    : { sku: l.p.sku, cantidad: l.cantidad },
+                ),
+              )}
+            />
+
+            <label className="block text-sm">
+              <span className="mb-1 block font-medium">¿Cómo lo recibís?</span>
+              <select
+                name="metodo_entrega"
+                value={entrega}
+                onChange={(e) => setEntrega(e.target.value as 'retiro' | 'envio')}
+                className={campo}
+              >
+                {/* El envío va primero y elegido: es lo que usa casi todo el
+                    mundo. El retiro sigue estando para quien lo pida. */}
+                <option value="envio">Envío por correo</option>
+                <option value="retiro">Lo paso a buscar</option>
+              </select>
+            </label>
+
+            {/* No se pregunta de qué sede sale: eso lo decide quien prepara el
+                pedido, mirando dónde hay stock. */}
+            {entrega === 'retiro' ? (
+              <p className="text-sm text-tinta-suave">
+                Cuando esté listo te escribimos por WhatsApp y te decimos dónde pasar a
+                buscarlo.
+              </p>
+            ) : (
+              <CamposEnvioPedido
+                valores={estado.valores?.tipo_envio ? estado.valores : undefined}
+                guardado={domicilioGuardado}
+                clase={campo}
+                compacto
+              />
+            )}
+
+            <label className="block text-sm">
+              <span className="mb-1 block font-medium">
+                ¿Algo que tengamos que saber?{' '}
+                <span className="font-normal text-tinta-suave">(opcional)</span>
+              </span>
+              <input
+                name="observaciones"
+                placeholder="Lo necesito para el viernes…"
+                defaultValue={estado.valores?.observaciones ?? ''}
+                className={campo}
+              />
+            </label>
+
+            {estado.error && (
+              <p
+                role="alert"
+                className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800"
+              >
+                {estado.error}
+              </p>
+            )}
+
+            <button
+              type="submit"
+              disabled={pendiente || cortos.length > 0}
+              className="w-full rounded-lg bg-tinta px-4 py-3 text-sm font-medium text-crema-hueso transition hover:bg-tinta/90 disabled:opacity-60"
+            >
+              {pendiente ? 'Enviando…' : 'Confirmar el pedido'}
+            </button>
+
+            <p className="flex items-start gap-1.5 text-xs text-tinta-suave">
+              <Destello size={9} className="mt-1 shrink-0 text-oro" />
+              No se paga ahora: te escribimos para coordinar el pago y la entrega.
+            </p>
+          </form>
+        )}
+      </section>
+    </div>
+  )
+}

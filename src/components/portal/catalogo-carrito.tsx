@@ -1,17 +1,10 @@
 'use client'
 
-import { useActionState, useEffect, useMemo, useState } from 'react'
-import { useRouter } from 'next/navigation'
-import { hacerPedido, type EstadoPortal } from '@/app/(portal)/portal/acciones'
-import { guardarCarrito, tomarCarrito, type RenglonCarrito } from '@/lib/carrito'
+import { useEffect, useMemo, useState } from 'react'
+import Link from 'next/link'
 import { pesos, numero } from '@/lib/format'
-import { CamposEnvioPedido, type DomicilioGuardado } from '@/components/clientes/campos-cliente'
 import { urlDeFoto } from '@/lib/imagenes'
 import {
-  cantidadesPorGrupo,
-  faltaParaElMinimo,
-  grupoDe,
-  minimoDeVariante,
   precioSegunGrupo,
   proximoEscalon,
 } from '@/lib/grupos-precio'
@@ -23,17 +16,16 @@ import {
   type Cesta,
   type Ficha,
   type FotosCategoria,
-  type Presentacion,
 } from '@/lib/vidriera'
 import {
   cantidad as enUnidad,
   cantidadLarga,
   esGranel,
-  normalizar,
   precioPorUnidad,
   type Unidad,
 } from '@/lib/unidades'
-import { Destello, Monograma } from '@/components/marca'
+import { Monograma } from '@/components/marca'
+import { useCesta } from '@/components/portal/use-cesta'
 import { FichaProducto } from '@/components/portal/ficha-producto'
 import { ContadorCantidad } from '@/components/portal/contador-cantidad'
 import { MAS_VENDIDOS, MenuRubros } from '@/components/portal/menu-rubros'
@@ -43,8 +35,6 @@ import { MAS_VENDIDOS, MenuRubros } from '@/components/portal/menu-rubros'
 // ya los importaban de este archivo.
 export type { Producto, Categoria, Escala, Presentacion } from '@/lib/vidriera'
 import type { Producto, Categoria } from '@/lib/vidriera'
-
-const inicial: EstadoPortal = {}
 
 type Orden = 'destacados' | 'precio-asc' | 'precio-desc' | 'nombre'
 
@@ -64,12 +54,10 @@ function arranques(ficha: Ficha, minimoDe: (p: Producto) => number): number[] {
 }
 
 /**
- * La vidriera y el carrito.
+ * La vidriera: elegir productos y sumarlos al carrito.
  *
- * El carrito vive en el navegador —no hay tabla de carritos ni sesión a medio
- * terminar en la base— y al confirmar viaja como una lista de SKU y cantidades.
- * Los precios que se muestran acá son informativos: el que vale es el que
- * calcula la base al crear el pedido.
+ * El carrito vive en el navegador (ver `useCesta`) y se revisa y confirma en su
+ * propia página.
  *
  * La grilla muestra un PRODUCTO por tarjeta y los colores quedan adentro. Antes
  * era un SKU por tarjeta, y con veintidós colores de la misma línea la pantalla
@@ -85,7 +73,6 @@ function arranques(ficha: Ficha, minimoDe: (p: Producto) => number): number[] {
 export function CatalogoCarrito({
   productos,
   categorias,
-  domicilioGuardado = null,
   publico = false,
   masVendidos = [],
   fotosCategoria = {},
@@ -96,21 +83,11 @@ export function CatalogoCarrito({
   masVendidos?: number[]
   /** Las fotos de grupo de cada subcategoría (`imagenes_categoria`). */
   fotosCategoria?: FotosCategoria
-  /** Lo que el cliente tiene en "Mis datos", para proponerlo en el envío. */
-  domicilioGuardado?: DomicilioGuardado | null
-  /** En la vidriera abierta no hay a quién facturarle: el pedido se confirma
-   *  después de crear la cuenta, y el carrito viaja guardado en el navegador. */
+  /** La vidriera abierta, sin cuenta: su carrito es otro (`/carrito`). */
   publico?: boolean
 }) {
-  const [carrito, setCarrito] = useState<Record<string, RenglonCarrito>>({})
-  // Lo que el usuario tiene tecleado en cada casillero de granel, sin
-  // interpretar. Sin esto, escribir "250," se reformatea a "250" y la coma
-  // desaparece justo antes de los decimales.
-  const [crudos, setCrudos] = useState<Record<string, string>>({})
-  const router = useRouter()
-  const [estado, accion, pendiente] = useActionState(hacerPedido, inicial)
-  const [entrega, setEntrega] = useState<'retiro' | 'envio'>('envio')
-  const [abierto, setAbierto] = useState(false)
+  const { cesta, lineas, total, resumenCantidad, cortos } = useCesta(productos, categorias)
+  const { minimoDe } = cesta
   // La categoría elegida. `null` es "todo" y `MAS_VENDIDOS` es la lista de
   // los más vendidos. Guardamos la hoja: el camino hasta ella se reconstruye solo.
   const [rubro, setRubro] = useState<number | null>(null)
@@ -121,185 +98,6 @@ export function CatalogoCarrito({
   /** La variante con la que se abre la ficha, si se llegó a una en particular. */
   const [abrirEn, setAbrirEn] = useState<string | null>(null)
   const [orden, setOrden] = useState<Orden>('destacados')
-
-  // Al volver de crear la cuenta, el carrito que se armó en la vidriera
-  // abierta está esperando en el navegador. Se carga una sola vez y se borra.
-  useEffect(() => {
-    if (publico) return
-    const guardado = tomarCarrito()
-    if (!guardado) return
-    const validos = Object.fromEntries(
-      Object.entries(guardado).filter(([sku]) => productos.some((p) => p.sku === sku)),
-    )
-    if (Object.keys(validos).length) setCarrito((c) => ({ ...validos, ...c }))
-  }, [publico, productos])
-
-  /**
-   * Un renglón del carrito son SIEMPRE paquetes: para lo que se cuenta de a
-   * uno, el "paquete" es la unidad y la presentación va en nulo. Así hay una
-   * sola forma de contar en vez de dos caminos paralelos.
-   */
-  const poner = (sku: string, paquetes: number, presentacionId?: number | null) =>
-    setCarrito((c) => {
-      const n = Math.max(0, Math.floor(paquetes))
-      const pres = presentacionId !== undefined ? presentacionId : (c[sku]?.presentacionId ?? null)
-      if (!n) {
-        const resto = { ...c }
-        delete resto[sku]
-        return resto
-      }
-      return { ...c, [sku]: { paquetes: n, presentacionId: pres } }
-    })
-
-  const escribir = (sku: string, texto: string | null) =>
-    setCrudos((c) => {
-      if (texto === null) {
-        const r = { ...c }
-        delete r[sku]
-        return r
-      }
-      return { ...c, [sku]: texto }
-    })
-
-  /** El paquete elegido de un producto, o el más chico si todavía no eligió. */
-  const presentacionDe = (p: Producto): Presentacion | null => {
-    const lista = p.presentaciones ?? []
-    if (lista.length === 0) return null
-    const elegido = carrito[p.sku]?.presentacionId
-    return lista.find((x) => x.id === elegido) ?? lista[0]
-  }
-
-  // El mínimo sale del escalón de precio más bajo: si el producto se vende de a
-  // 50, no tiene sentido dejar cargar 3 y que el pedido se caiga al confirmarlo.
-  const minimoDe = (p: Producto) =>
-    Math.max(esGranel(p.unidad) ? 0.001 : 1, normalizar(Number(p.minimo_compra ?? 1), p.unidad))
-
-  // Dentro de una línea se combinan, pero de cada variante van al menos 10.
-  const minimoVariante = (p: Producto) => minimoDeVariante(p, minimoDe(p))
-
-  /** Los renglones que participan del escalón: los paquetes tienen precio propio. */
-  const sueltos = useMemo(
-    () =>
-      Object.entries(carrito)
-        .filter(([sku]) => {
-          const p = productos.find((x) => x.sku === sku)
-          return p != null && (p.presentaciones ?? []).length === 0
-        })
-        .map(([sku, r]) => ({ sku, cantidad: r.paquetes })),
-    [carrito, productos],
-  )
-
-  /**
-   * Cuántas unidades hay de cada grupo en el carrito.
-   *
-   * El escalón no lo decide el renglón sino el grupo entero: 3 de un color y 5
-   * de otro son 8 del mismo decant de 5 ml. Quién va con quién lo dice la base
-   * en `grupo_precio`, que ya viene resuelto en cada renglón de la vidriera.
-   */
-  const porGrupo = useMemo(
-    () => cantidadesPorGrupo(sueltos, productos),
-    [sueltos, productos],
-  )
-
-  const delGrupo = (p: Producto) => porGrupo.get(grupoDe(p)) ?? 0
-  const precioDe = (p: Producto) => precioSegunGrupo(p, delGrupo(p))
-
-  const cesta: Cesta = {
-    carrito,
-    crudos,
-    escribir,
-    poner,
-    delGrupo,
-    precioDe,
-    presentacionDe,
-    minimoDe,
-    minimoVariante,
-  }
-
-  const lineas = useMemo(
-    () =>
-      Object.entries(carrito)
-        .map(([sku, r]) => {
-          const p = productos.find((x) => x.sku === sku)
-          if (!p) return null
-
-          const lista = p.presentaciones ?? []
-          if (lista.length > 0) {
-            const pres = lista.find((x) => x.id === r.presentacionId) ?? lista[0]
-            // El precio del paquete es fijo: no sale de multiplicar nada.
-            return {
-              p,
-              pres,
-              paquetes: r.paquetes,
-              cantidad: r.paquetes * Number(pres.contenido),
-              precio: Number(pres.precio),
-              subtotal: r.paquetes * Number(pres.precio),
-            }
-          }
-
-          // Se calcula acá adentro y no con `precioDe` para que la dependencia
-          // de `porGrupo` quede a la vista: si no, el memo se quedaría con
-          // precios viejos cuando cambia otro renglón del mismo grupo.
-          const precio = precioSegunGrupo(p, porGrupo.get(grupoDe(p)) ?? 0)
-          return {
-            p,
-            pres: null,
-            paquetes: r.paquetes,
-            cantidad: r.paquetes,
-            precio,
-            subtotal: precio * r.paquetes,
-          }
-        })
-        .filter((x): x is NonNullable<typeof x> => x !== null),
-    [carrito, productos, porGrupo],
-  )
-
-  const total = lineas.reduce((a, l) => a + l.subtotal, 0)
-
-  // Sumar cantidades sólo tiene sentido si todas están en la misma unidad:
-  // "500" mezclando gramos con frascos no significa nada. Cuando el carrito
-  // mezcla, se cuentan renglones en vez de piezas.
-  const unidadComun =
-    lineas.length > 0 &&
-    lineas.every((l) => l.p.unidad === lineas[0].p.unidad) &&
-    lineas.every((l) => !l.pres)
-      ? lineas[0].p.unidad
-      : null
-  const sumaCantidades = lineas.reduce((a, l) => a + l.cantidad, 0)
-  const resumenCantidad = unidadComun
-    ? cantidadLarga(sumaCantidades, unidadComun)
-    : `${numero(lineas.length)} ${lineas.length === 1 ? 'producto' : 'productos'}`
-
-  // Lo que no llega al mínimo. Se cuenta por GRUPO: con 3 azules y 5 negros
-  // faltan 42 para 50, no 47 de cada color. La base lo rechaza igual, pero
-  // avisar antes evita que el cliente arme todo y se entere al confirmarlo.
-  const cortos = useMemo(() => {
-    const nombre = (sku: string) => {
-      const p = productos.find((x) => x.sku === sku)
-      if (!p) return sku
-      if ((p.hermanas_de_grupo ?? 1) <= 1) return p.nombre_corto ?? p.producto
-      // El grupo es la línea entera (`cat:<id>`), no la subcategoría de la
-      // variante: el aviso nombra lo que de verdad suma junto.
-      const linea = /^cat:(\d+)$/.exec(grupoDe(p))?.[1]
-      return categorias.find((c) => c.id === Number(linea))?.nombre ?? p.categoria
-    }
-    const delGrupoCorto = faltaParaElMinimo(sueltos, productos).map((f) => ({
-      texto: `${nombre(f.nombreSku)}: faltan ${numero(f.falta)} para el mínimo de ${numero(
-        f.minimo,
-      )}`,
-    }))
-    // Y cada variante por separado: sumar 50 en la línea no alcanza si una
-    // de ellas va con menos de 10.
-    const porVariante = sueltos.flatMap(({ sku, cantidad }) => {
-      const p = productos.find((x) => x.sku === sku)
-      if (!p || cantidad <= 0) return []
-      const m = minimoDeVariante(p, Math.max(1, Number(p.minimo_compra ?? 1)))
-      return cantidad < m
-        ? [{ texto: `${p.nombre_corto ?? p.sku}: van al menos ${numero(m)} de cada una` }]
-        : []
-    })
-    return [...delGrupoCorto, ...porVariante]
-  }, [sueltos, productos, categorias])
 
   // -------------------------------------------------------------- la grilla -
   // El mejor puesto entre las variantes de una tarjeta: una tarjeta entra en
@@ -524,140 +322,28 @@ export function CatalogoCarrito({
         </div>
       </div>
 
-      {/* ---------------------------------------------------------- carrito - */}
+      {/* El resumen al pie mientras se elige. Revisar y confirmar se hace en la
+          página del carrito. */}
       {lineas.length > 0 && (
-        <section data-carrito className="sticky bottom-3 z-20 rounded-xl border border-oro-claro bg-crema-hueso px-4 py-4 shadow-[0_8px_30px_rgba(35,38,44,0.14)]">
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="min-w-0 flex-1">
-              <p className="titulo text-lg text-tinta">
-                {resumenCantidad} · <span className="tabular-nums">{pesos(total)}</span>
-              </p>
-              <p className="mt-0.5 truncate text-xs text-tinta-suave">
-                {lineas
-                  .map((l) =>
-                    l.pres
-                      ? `${l.p.nombre_corto ?? l.p.producto} × ${numero(l.paquetes)} de ${enUnidad(
-                          Number(l.pres.contenido),
-                          l.p.unidad,
-                        )}`
-                      : `${l.p.nombre_corto ?? l.p.producto} × ${enUnidad(l.cantidad, l.p.unidad)}`,
-                  )
-                  .join(' · ')}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                if (!publico) return setAbierto((x) => !x)
-                // El carrito se guarda antes de irse: del otro lado, cuando
-                // vuelva con la cuenta hecha, lo está esperando armado.
-                guardarCarrito(carrito)
-                router.push('/registro')
-              }}
-              disabled={cortos.length > 0}
-              className="rounded-lg bg-tinta px-5 py-2.5 text-sm font-medium text-crema-hueso transition hover:bg-tinta/90 disabled:opacity-50"
+        <section
+          data-carrito
+          className="sticky bottom-3 z-20 rounded-xl border border-oro-claro bg-crema-hueso px-4 py-3 shadow-[0_8px_30px_rgba(35,38,44,0.14)]"
+        >
+          <div className="flex items-center gap-3">
+            <p className="titulo min-w-0 flex-1 text-lg text-tinta">
+              {resumenCantidad} · <span className="tabular-nums">{pesos(total)}</span>
+            </p>
+            <Link
+              href={publico ? '/carrito' : '/portal/carrito'}
+              className="shrink-0 rounded-lg bg-tinta px-5 py-2.5 text-sm font-medium text-crema-hueso transition hover:bg-tinta/90"
             >
-              {publico ? 'Continuar' : abierto ? 'Seguir mirando' : 'Hacer el pedido'}
-            </button>
+              Ver carrito
+            </Link>
           </div>
-
           {cortos.length > 0 && (
-            <p role="alert" className="mt-2 text-sm text-red-700">
-              {cortos.map((c) => c.texto).join(' · ')}.
+            <p role="status" className="mt-1.5 text-xs text-red-700">
+              {cortos.join(' · ')}.
             </p>
-          )}
-
-          {publico && cortos.length === 0 && (
-            <p className="mt-2 flex items-center gap-1.5 text-xs text-tinta-suave">
-              <Destello size={9} className="text-oro" />
-              Para confirmarlo necesitás una cuenta. Es un minuto y el carrito te espera
-              del otro lado.
-            </p>
-          )}
-
-          {!publico && abierto && (
-            <form action={accion} className="mt-4 space-y-3 border-t border-arena pt-4">
-              <input
-                type="hidden"
-                name="carrito"
-                value={JSON.stringify(
-                  lineas.map((l) =>
-                    l.pres
-                      ? { sku: l.p.sku, presentacion_id: l.pres.id, paquetes: l.paquetes }
-                      : { sku: l.p.sku, cantidad: l.cantidad },
-                  ),
-                )}
-              />
-
-              <div className="grid gap-3 sm:grid-cols-2">
-                <label className="text-sm">
-                  <span className="mb-1 block font-medium">¿Cómo lo recibís?</span>
-                  <select
-                    name="metodo_entrega"
-                    value={entrega}
-                    onChange={(e) => setEntrega(e.target.value as 'retiro' | 'envio')}
-                    className="w-full rounded-lg border border-arena bg-white px-3 py-2 text-sm outline-none focus:border-oro"
-                  >
-                    {/* El envío va primero y elegido: es lo que usa casi todo
-                        el mundo. El retiro sigue estando para quien lo pida. */}
-                    <option value="envio">Envío por correo</option>
-                    <option value="retiro">Lo paso a buscar</option>
-                  </select>
-                </label>
-
-                {/* No se pregunta de qué sede sale: eso lo decide quien prepara
-                    el pedido, mirando dónde hay stock. */}
-                {entrega === 'retiro' ? (
-                  <p className="self-end text-sm text-tinta-suave">
-                    Cuando esté listo te escribimos por WhatsApp y te decimos
-                    dónde pasar a buscarlo.
-                  </p>
-                ) : null}
-              </div>
-
-              {entrega === 'envio' && (
-                <CamposEnvioPedido
-                  valores={estado.valores?.tipo_envio ? estado.valores : undefined}
-                  guardado={domicilioGuardado}
-                  clase="w-full rounded-lg border border-arena bg-white px-3 py-2 text-sm outline-none focus:border-oro"
-                />
-              )}
-
-              <label className="block text-sm">
-                <span className="mb-1 block font-medium">
-                  ¿Algo que tengamos que saber?{' '}
-                  <span className="font-normal text-tinta-suave">(opcional)</span>
-                </span>
-                <input
-                  name="observaciones"
-                  placeholder="Lo necesito para el viernes…"
-                  defaultValue={estado.valores?.observaciones ?? ''}
-                  className="w-full rounded-lg border border-arena bg-white px-3 py-2 text-sm outline-none focus:border-oro"
-                />
-              </label>
-
-              {estado.error && (
-                <p
-                  role="alert"
-                  className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800"
-                >
-                  {estado.error}
-                </p>
-              )}
-
-              <button
-                type="submit"
-                disabled={pendiente || cortos.length > 0}
-                className="w-full rounded-lg bg-tinta px-4 py-3 text-sm font-medium text-crema-hueso transition hover:bg-tinta/90 disabled:opacity-60 sm:w-auto"
-              >
-                {pendiente ? 'Enviando…' : `Confirmar el pedido · ${pesos(total)}`}
-              </button>
-
-              <p className="flex items-center gap-1.5 text-xs text-tinta-suave">
-                <Destello size={9} className="text-oro" />
-                Te va a llegar un mensaje nuestro para coordinar el pago y la entrega.
-              </p>
-            </form>
           )}
         </section>
       )}

@@ -2,9 +2,13 @@
 
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
+import { after } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { requireAdmin } from '@/lib/auth'
 import { aNumero } from '@/lib/format'
+import { getOrigen } from '@/lib/url'
+import { correoConfigurado } from '@/lib/correo'
+import { mandarCorreoPedido } from '@/lib/correo-pedidos'
 import { leerEnvioPedido, validarEnvioPedido } from '@/lib/datos-cliente'
 
 export type EstadoPed = {
@@ -156,7 +160,51 @@ export async function cambiarEstado(
   revalidatePath('/panel/stock')
   revalidatePath('/panel/armado')
   revalidatePath('/panel/cuentas', 'layout')
-  return { ok: `El pedido pasó a ${estado}.` }
+  const aviso = await avisarCambioDeEstado(supabase, pedido_id)
+  return { ok: `El pedido pasó a ${estado}.${aviso}` }
+}
+
+/**
+ * Deja encargado el mail al cliente y devuelve qué decirle a quien cambió el
+ * estado. El mail sale después de responder: no frena la pantalla.
+ */
+async function avisarCambioDeEstado(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  pedido_id: number,
+): Promise<string> {
+  if (!correoConfigurado()) return ''
+
+  const { data: ped } = await supabase
+    .from('pedidos')
+    .select('cliente_id')
+    .eq('id', pedido_id)
+    .maybeSingle<{ cliente_id: number }>()
+  const { data: cli, error } = await supabase
+    .from('v_clientes')
+    .select('email, nombre, nombre_contacto')
+    .eq('id', ped?.cliente_id ?? 0)
+    .maybeSingle<{ email: string | null; nombre: string | null; nombre_contacto: string | null }>()
+  if (error) {
+    loguear('avisarCambioDeEstado', error)
+    return ' No se pudo avisar por mail.'
+  }
+
+  const para = cli?.email?.trim()
+  if (!para) return ' El cliente no tiene mail cargado: no se le avisa.'
+
+  const origen = await getOrigen()
+  after(() =>
+    mandarCorreoPedido({
+      supabase,
+      vista: 'panel',
+      pedido: { id: pedido_id },
+      tipo: 'estado',
+      para,
+      nombre: cli?.nombre || cli?.nombre_contacto || null,
+      origen,
+    }),
+  )
+  return ` Se le avisa por mail a ${para}.`
 }
 
 /**

@@ -3,6 +3,7 @@ import { requireCliente } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
 import { salir } from '@/app/(auth)/actions'
 import { Monograma, Wordmark } from '@/components/marca'
+import { BotonCarrito } from '@/components/portal/boton-carrito'
 import { BarraEnvios, PieTienda, WhatsAppFlotante } from '@/components/portal/portada'
 
 // En el celular los rótulos van cortos: con "Mis pedidos" y "Mis datos"
@@ -48,12 +49,13 @@ export default async function PortalLayout({
               </span>
             </Link>
 
-            <nav className="ml-auto flex items-center gap-0.5 sm:gap-1">
+            <nav className="ml-auto flex min-w-0 items-center overflow-x-auto [scrollbar-width:none] sm:gap-1">
               {nav.map((n) => (
                 <Link
                   key={n.href}
                   href={n.href}
-                  className="rounded-full px-2.5 py-1.5 text-sm whitespace-nowrap text-tinta-suave transition hover:bg-crema-hueso hover:text-tinta group-data-[oscuro]/cab:text-crema/75 group-data-[oscuro]/cab:hover:bg-white/10 group-data-[oscuro]/cab:hover:text-crema-hueso sm:px-3"
+                  // En el celular al catálogo se va con el logo: así entra el carrito.
+                  className={`${n.href === '/portal' ? 'hidden sm:block ' : ''}rounded-full px-2 py-1.5 text-sm whitespace-nowrap text-tinta-suave transition hover:bg-crema-hueso hover:text-tinta group-data-[oscuro]/cab:text-crema/75 group-data-[oscuro]/cab:hover:bg-white/10 group-data-[oscuro]/cab:hover:text-crema-hueso sm:px-3`}
                 >
                   <span className="sm:hidden">{n.corto}</span>
                   <span className="hidden sm:inline">{n.largo}</span>
@@ -62,12 +64,13 @@ export default async function PortalLayout({
               <form action={salir}>
                 <button
                   type="submit"
-                  className="rounded-full px-2.5 py-1.5 text-sm whitespace-nowrap text-tinta-suave transition hover:bg-crema-hueso hover:text-tinta group-data-[oscuro]/cab:text-crema/75 group-data-[oscuro]/cab:hover:bg-white/10 group-data-[oscuro]/cab:hover:text-crema-hueso sm:px-3"
+                  className="rounded-full px-2 py-1.5 text-sm whitespace-nowrap text-tinta-suave transition hover:bg-crema-hueso hover:text-tinta group-data-[oscuro]/cab:text-crema/75 group-data-[oscuro]/cab:hover:bg-white/10 group-data-[oscuro]/cab:hover:text-crema-hueso sm:px-3"
                 >
                   Salir
                 </button>
               </form>
             </nav>
+            <BotonCarrito href="/portal/carrito" />
           </div>
         </header>
         {/* Acá asoma el menú de categorías al pasar la portada (lo pone el catálogo). */}

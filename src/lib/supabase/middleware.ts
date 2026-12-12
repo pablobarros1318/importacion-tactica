@@ -8,7 +8,7 @@ import { leerConfig, ConfigInvalida } from './config'
  * Se comparan por prefijo, así que la portada NO puede ir acá: '/' es prefijo
  * de todo y dejaría el panel abierto de par en par. Va aparte, por igualdad.
  */
-const PUBLICAS = ['/login', '/registro', '/recuperar', '/auth']
+const PUBLICAS = ['/login', '/registro', '/recuperar', '/auth', '/carrito']
 
 /** La vidriera abierta: se entra al dominio y se ve el catálogo, sin cuenta. */
 const PORTADA = '/'

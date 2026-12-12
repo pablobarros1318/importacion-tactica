@@ -108,3 +108,23 @@ body {
     transparent
   );
 }
+
+/* El numerito del carrito: un salto corto cada vez que cambia. */
+@keyframes aparece {
+  from {
+    transform: scale(0.4);
+  }
+  60% {
+    transform: scale(1.2);
+  }
+}
+
+.aparece {
+  animation: aparece 250ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aparece {
+    animation: none;
+  }
+}

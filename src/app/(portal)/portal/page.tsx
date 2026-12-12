@@ -24,24 +24,11 @@ export default async function PortalCatalogo() {
 
   // La misma vista que la portada abierta: una sola fuente de verdad, y de paso
   // la cantidad exacta de stock tampoco viaja al navegador del cliente.
-  const [catRes, rubrosRes, misDatos, miFicha, masRes, fotosCatRes] = await Promise.all([
+  const [catRes, rubrosRes, masRes, fotosCatRes] = await Promise.all([
     supabase.from('v_vidriera').select('*').order('producto'),
     supabase.from('v_categorias_publicas')
       .select('id, padre_id, slug, nombre, nivel, orden, productos')
       .order('orden'),
-    supabase
-      .from('v_mis_datos')
-      .select('direccion, ciudad, provincia, codigo_postal')
-      .maybeSingle<{
-        direccion: string | null
-        ciudad: string | null
-        provincia: string | null
-        codigo_postal: string | null
-      }>(),
-    supabase
-      .from('v_mi_ficha')
-      .select('sucursal_correo')
-      .maybeSingle<{ sucursal_correo: string | null }>(),
     // Si la vista todavía no existe, falla sola y el menú sale sin "Más vendidos".
     supabase.from('v_mas_vendidos').select('variante_id').order('puesto'),
     // Las fotos de grupo de cada subcategoría (supabase/fotos-categoria.sql).
@@ -77,9 +64,6 @@ export default async function PortalCatalogo() {
           categorias={normalizarCategorias((rubrosRes.data ?? []) as Categoria[])}
           masVendidos={masVendidos}
           fotosCategoria={fotosCategoria}
-          domicilioGuardado={
-            misDatos.data ? { ...misDatos.data, ...(miFicha.data ?? {}) } : null
-          }
         />
       )}
     </div>

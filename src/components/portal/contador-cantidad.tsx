@@ -23,6 +23,7 @@ import type { Cesta, Producto } from '@/lib/vidriera'
  *    vende de a 50, tocar "+" tiene que sumar 50 (y 10 si combina con su línea);
  *  · mientras alguien escribe, se guarda lo tecleado tal cual — si no, "250,"
  *    se reformatea a "250" y la coma desaparece justo antes de los decimales.
+ *    Y borrar el número para escribir otro no saca el producto del carrito.
  */
 export function ContadorCantidad({
   p,
@@ -69,16 +70,22 @@ export function ContadorCantidad({
         min={granel ? undefined : '0'}
         step={granel ? undefined : paso(p.unidad)}
         value={
-          granel ? (cesta.crudos[p.sku] ?? String(enCarrito).replace('.', ',')) : enCarrito
+          cesta.crudos[p.sku] ?? (granel ? String(enCarrito).replace('.', ',') : enCarrito)
         }
         onChange={(e) => {
           const v = e.target.value
-          if (!granel) return cesta.poner(p.sku, Number(v))
-          if (!/^[\d.,]*$/.test(v)) return
+          if (granel && !/^[\d.,]*$/.test(v)) return
           cesta.escribir(p.sku, v)
-          cesta.poner(p.sku, aNumero(v))
+          const n = granel ? aNumero(v) : Number(v)
+          if (n > 0) cesta.poner(p.sku, n)
         }}
-        onBlur={() => granel && cesta.escribir(p.sku, null)}
+        onBlur={() => {
+          // Vacío vuelve a lo que había; un cero escrito lo saca del carrito.
+          const v = cesta.crudos[p.sku]
+          if (v === undefined) return
+          if (v.trim() !== '' && !((granel ? aNumero(v) : Number(v)) > 0)) cesta.poner(p.sku, 0)
+          cesta.escribir(p.sku, null)
+        }}
         aria-label={`Cantidad de ${nombre}`}
         className="w-full min-w-0 border-x border-arena py-2 text-center text-sm tabular-nums outline-none focus:bg-crema-suave"
       />
