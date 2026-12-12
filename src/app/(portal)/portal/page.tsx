@@ -1,13 +1,7 @@
 import { requireCliente } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
-import {
-  CatalogoCarrito,
-  type Producto,
-  type Categoria,
-} from '@/components/portal/catalogo-carrito'
-import { ordenarPor } from '@/lib/orden'
-import { normalizarCategorias } from '@/lib/categorias'
-import { agruparFotosCategoria } from '@/lib/vidriera'
+import { CatalogoCarrito } from '@/components/portal/catalogo-carrito'
+import { leerCatalogoOVacio } from '@/lib/catalogo-publico'
 import {
   Banner,
   destacadosDePortada,
@@ -19,32 +13,11 @@ export default async function PortalCatalogo() {
   await requireCliente()
   const supabase = await createClient()
 
-  // Crea o engancha la ficha de cliente en el primer ingreso
-  await supabase.rpc('fn_asegurar_cliente')
-
-  // La misma vista que la portada abierta: una sola fuente de verdad, y de paso
-  // la cantidad exacta de stock tampoco viaja al navegador del cliente.
-  const [catRes, rubrosRes, masRes, fotosCatRes] = await Promise.all([
-    supabase.from('v_vidriera').select('*').order('producto'),
-    supabase.from('v_categorias_publicas')
-      .select('id, padre_id, slug, nombre, nivel, orden, productos')
-      .order('orden'),
-    // Si la vista todavía no existe, falla sola y el menú sale sin "Más vendidos".
-    supabase.from('v_mas_vendidos').select('variante_id').order('puesto'),
-    // Las fotos de grupo de cada subcategoría (supabase/fotos-categoria.sql).
-    supabase.from('imagenes_categoria').select('categoria_id, path').order('orden'),
+  const [{ productos, categorias, masVendidos, fotosCategoria }] = await Promise.all([
+    leerCatalogoOVacio(),
+    // Crea o engancha la ficha de cliente en el primer ingreso
+    supabase.rpc('fn_asegurar_cliente'),
   ])
-
-  if (catRes.error) console.error('[portal]', catRes.error.message)
-  const productos = ordenarPor(
-    (catRes.data ?? []) as Producto[],
-    (p) => p.categoria_orden,
-    (p) => p.producto,
-    (p) => p.sku,
-  )
-
-  const masVendidos = (masRes.data ?? []).map((x) => Number(x.variante_id))
-  const fotosCategoria = agruparFotosCategoria(fotosCatRes.data)
 
   return (
     <div className="space-y-10">
@@ -61,7 +34,7 @@ export default async function PortalCatalogo() {
       ) : (
         <CatalogoCarrito
           productos={productos}
-          categorias={normalizarCategorias((rubrosRes.data ?? []) as Categoria[])}
+          categorias={categorias}
           masVendidos={masVendidos}
           fotosCategoria={fotosCategoria}
         />

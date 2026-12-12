@@ -1,6 +1,7 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
+import { stockCambio } from '@/lib/catalogo-publico'
 import { redirect } from 'next/navigation'
 import { after } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
@@ -158,6 +159,7 @@ export async function cambiarEstado(
     }
   }
 
+  stockCambio()
   revalidatePath(`/panel/pedidos/${pedido_id}`)
   revalidatePath('/panel/pedidos')
   revalidatePath('/panel/stock')
@@ -400,6 +402,7 @@ export async function generarArmados(
     return { error: error.message }
   }
 
+  stockCambio()
   revalidatePath(`/panel/pedidos/${pedido_id}`)
   revalidatePath('/panel/armado')
   return {
@@ -418,6 +421,7 @@ export async function eliminarPedido(formData: FormData): Promise<void> {
   const supabase = await createClient()
   const { error } = await supabase.rpc('fn_eliminar_pedido', { p_pedido_id: pedido_id })
   if (error) loguear('eliminarPedido', error)
+  stockCambio()
   revalidatePath('/panel/pedidos')
   redirect('/panel/pedidos')
 }
@@ -452,6 +456,7 @@ export async function cambiarSede(
     return { error: error.message }
   }
 
+  stockCambio()
   revalidatePath(`/panel/pedidos/${pedido_id}`)
   revalidatePath('/panel/pedidos')
   return { ok: `El pedido sale de ${data}.` }
@@ -527,6 +532,7 @@ export async function cerrarArmadoDelPedido(
     return { error: error.message, valores }
   }
 
+  stockCambio()
   revalidatePath('/panel/armado')
   revalidatePath('/panel/stock')
   revalidatePath('/panel/pedidos')

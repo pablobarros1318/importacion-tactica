@@ -1,6 +1,7 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
+import { stockCambio } from '@/lib/catalogo-publico'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { requireAdmin } from '@/lib/auth'
@@ -165,6 +166,7 @@ export async function registrarRecepcion(
     return { error: error.message }
   }
 
+  stockCambio()
   revalidatePath('/panel/importaciones')
   revalidatePath(`/panel/importaciones/${imp_id}`)
   revalidatePath('/panel/stock')
@@ -195,5 +197,6 @@ export async function eliminarImportacion(
     loguear('eliminarImportacion', error)
     return { error: error.message }
   }
+  stockCambio()
   return { ok: `${data} eliminada.` }
 }

@@ -1,6 +1,7 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
+import { stockCambio } from '@/lib/catalogo-publico'
 import { createClient } from '@/lib/supabase/server'
 import { requireAdmin } from '@/lib/auth'
 import { aNumero } from '@/lib/format'
@@ -104,6 +105,7 @@ export async function registrarVentaML(
     return { error: error.message, valores }
   }
 
+  stockCambio()
   revalidatePath('/panel/mercadolibre')
   revalidatePath('/panel/reportes')
   revalidatePath('/panel')
@@ -197,6 +199,7 @@ export async function anularVentaML(formData: FormData): Promise<void> {
   })
   if (error) console.error('[ml] anular venta —', error.message)
 
+  stockCambio()
   revalidatePath('/panel/mercadolibre')
   revalidatePath('/panel/reportes')
 }

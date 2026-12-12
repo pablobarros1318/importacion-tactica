@@ -1,6 +1,7 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
+import { stockCambio } from '@/lib/catalogo-publico'
 import { createClient } from '@/lib/supabase/server'
 import { requireAdmin } from '@/lib/auth'
 import { aNumero } from '@/lib/format'
@@ -84,6 +85,7 @@ export async function transferir(
     return { error: error.message }
   }
 
+  stockCambio()
   revalidatePath('/panel/transferencias')
   revalidatePath('/panel/stock')
   revalidatePath('/panel')

@@ -1,6 +1,7 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
+import { stockCambio } from '@/lib/catalogo-publico'
 import { createClient } from '@/lib/supabase/server'
 import { requireAdmin } from '@/lib/auth'
 import { aNumero } from '@/lib/format'
@@ -93,6 +94,7 @@ export async function registrarArmado(
     return { error: error.message, valores }
   }
 
+  stockCambio()
   revalidatePath('/panel/armado')
   revalidatePath('/panel/stock')
 
@@ -205,6 +207,7 @@ export async function planificarArmado(
     return { error: error.message, valores }
   }
 
+  stockCambio()
   revalidatePath('/panel/armado')
   return { ok: `Orden ${data} anotada para armar.` }
 }
@@ -239,6 +242,7 @@ export async function cerrarArmado(
     return { error: error.message, valores }
   }
 
+  stockCambio()
   revalidatePath('/panel/armado')
   revalidatePath('/panel/stock')
   return { ok: `Orden cerrada: ${cantidad} unidades armadas.` }
@@ -257,6 +261,7 @@ export async function cancelarArmado(formData: FormData): Promise<void> {
   })
   if (error) loguear('cancelarArmado', error)
 
+  stockCambio()
   revalidatePath('/panel/armado')
 }
 
@@ -288,6 +293,7 @@ export async function desarmar(
     return { error: error.message, valores }
   }
 
+  stockCambio()
   revalidatePath('/panel/armado')
   revalidatePath('/panel/stock')
   return { ok: `${cantidad} unidades desarmadas: los insumos volvieron al stock.` }

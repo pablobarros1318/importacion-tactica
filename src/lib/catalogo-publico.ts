@@ -1,0 +1,104 @@
+import { createClient } from '@supabase/supabase-js'
+import { revalidateTag, unstable_cache, updateTag } from 'next/cache'
+import { normalizarCategorias } from '@/lib/categorias'
+import { ordenarPor } from '@/lib/orden'
+import { leerConfig } from '@/lib/supabase/config'
+import {
+  agruparFotosCategoria,
+  type Categoria,
+  type FotosCategoria,
+  type Producto,
+} from '@/lib/vidriera'
+
+/**
+ * El catálogo de la tienda, guardado en el servidor.
+ *
+ * `v_vidriera` tarda más de un segundo en la base, y se pedía entera en cada
+ * cambio de página: ir al carrito y volver eran dos esperas. Como es lo mismo
+ * para todo el mundo, con cuenta o sin ella, se lee una vez y se comparte.
+ *
+ * Se lee SIEMPRE como anónimo, nunca con la sesión de quien entra: lo que se
+ * guarda acá lo ve cualquiera.
+ *
+ * Se renueva solo cada minuto, por detrás: el que llega justo ve lo anterior y
+ * no espera. Y el panel avisa cuando cambia algo (las dos funciones de abajo).
+ * Si alguna vez queda viejo no se cobra mal: el precio del pedido y el stock
+ * los resuelve la base.
+ *
+ * Sólo para el servidor.
+ */
+
+const ETIQUETA = 'catalogo-publico'
+
+export type CatalogoPublico = {
+  productos: Producto[]
+  categorias: Categoria[]
+  masVendidos: number[]
+  fotosCategoria: FotosCategoria
+}
+
+/** Tira si la base falla: un error no se guarda, se reintenta en la próxima. */
+export const leerCatalogo = unstable_cache(
+  async (): Promise<CatalogoPublico> => {
+    const { url, anonKey } = leerConfig()
+    const supabase = createClient(url, anonKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    })
+
+    const [catRes, rubrosRes, masRes, fotosRes] = await Promise.all([
+      supabase.from('v_vidriera').select('*').order('producto'),
+      supabase
+        .from('v_categorias_publicas')
+        .select('id, padre_id, slug, nombre, nivel, orden, productos')
+        .order('orden'),
+      // Si la vista todavía no existe, falla sola y el menú sale sin "Más vendidos".
+      supabase.from('v_mas_vendidos').select('variante_id').order('puesto'),
+      // Las fotos de grupo de cada subcategoría (supabase/fotos-categoria.sql).
+      supabase.from('imagenes_categoria').select('categoria_id, path').order('orden'),
+    ])
+    const error = catRes.error ?? rubrosRes.error
+    if (error) throw new Error(`[catalogo] ${error.message}`)
+
+    return {
+      productos: ordenarPor(
+        (catRes.data ?? []) as Producto[],
+        (p) => p.categoria_orden,
+        (p) => p.producto,
+        (p) => p.sku,
+      ),
+      categorias: normalizarCategorias((rubrosRes.data ?? []) as Categoria[]),
+      masVendidos: (masRes.data ?? []).map((x) => Number(x.variante_id)),
+      fotosCategoria: agruparFotosCategoria(fotosRes.data),
+    }
+  },
+  // La base de la que salió forma parte de la clave: cambiar de proyecto de
+  // Supabase no puede servir el catálogo del anterior.
+  [ETIQUETA, process.env.NEXT_PUBLIC_SUPABASE_URL ?? ''],
+  { tags: [ETIQUETA], revalidate: 60 },
+)
+
+/** Para la portada: si la base no contesta, la tienda abre igual, sin productos. */
+export async function leerCatalogoOVacio(): Promise<CatalogoPublico> {
+  try {
+    return await leerCatalogo()
+  } catch (e) {
+    console.error((e as Error)?.message ?? e)
+    return { productos: [], categorias: [], masVendidos: [], fotosCategoria: {} }
+  }
+}
+
+/**
+ * Cambió un precio, una foto, un nombre, qué se publica: el que entre después
+ * ya tiene que verlo, aunque espere. Sólo desde una acción del servidor.
+ */
+export function catalogoCambio(): void {
+  updateTag(ETIQUETA)
+}
+
+/**
+ * Se movió stock, que pasa todo el día y en la tienda sólo cambia "hay" o "se
+ * encarga": se renueva por detrás, sin hacer esperar a nadie.
+ */
+export function stockCambio(): void {
+  revalidateTag(ETIQUETA, 'max')
+}

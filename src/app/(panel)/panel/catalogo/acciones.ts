@@ -2,6 +2,7 @@
 
 import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
+import { catalogoCambio, stockCambio } from '@/lib/catalogo-publico'
 import { createClient } from '@/lib/supabase/server'
 import { requireAdmin } from '@/lib/auth'
 import { aNumero } from '@/lib/format'
@@ -77,6 +78,7 @@ export async function crearProducto(
     return { error: mensajeDeBase(error.message), valores }
   }
 
+  catalogoCambio()
   revalidatePath('/panel/catalogo')
   redirect(`/panel/catalogo/${data.id}?nuevo=1`)
 }
@@ -109,6 +111,7 @@ export async function actualizarProducto(
     return { error: mensajeDeBase(error.message) }
   }
 
+  catalogoCambio()
   revalidatePath(`/panel/catalogo/${id}`)
   revalidatePath('/panel/catalogo')
   return { ok: 'Guardado.' }
@@ -163,6 +166,7 @@ export async function crearVariante(
     return { error: mensajeDeBase(error.message), valores }
   }
 
+  catalogoCambio()
   revalidatePath(`/panel/catalogo/${producto_id}`)
   revalidatePath('/panel/catalogo')
   return { ok: 'Variante agregada.' }
@@ -186,6 +190,7 @@ export async function destacarVariante(formData: FormData): Promise<void> {
     .eq('id', variante_id)
   if (error) loguear('destacarVariante', error)
 
+  catalogoCambio()
   revalidatePath(`/panel/catalogo/${producto_id}`)
   revalidatePath('/portal')
   revalidatePath('/')
@@ -205,6 +210,7 @@ export async function archivarVariante(formData: FormData): Promise<void> {
   })
   if (error) loguear('archivarVariante', error)
 
+  catalogoCambio()
   revalidatePath(`/panel/catalogo/${producto_id}`)
   revalidatePath('/panel/catalogo')
 }
@@ -245,6 +251,7 @@ export async function cambiarClaseVariante(
     return { error: mensajeDeBase(error.message) }
   }
 
+  catalogoCambio()
   revalidatePath(`/panel/catalogo/${producto_id}`)
   revalidatePath('/panel/catalogo')
   revalidatePath('/panel/armado')
@@ -291,6 +298,7 @@ export async function cambiarUnidadVariante(
     return { error: mensajeDeBase(error.message) }
   }
 
+  catalogoCambio()
   revalidatePath(`/panel/catalogo/${producto_id}`)
   revalidatePath('/panel/catalogo')
   revalidatePath('/panel/stock')
@@ -351,6 +359,7 @@ export async function guardarPresentaciones(
     return { error: mensajeDeBase(error.message) }
   }
 
+  catalogoCambio()
   revalidatePath(`/panel/catalogo/${producto_id}`)
   revalidatePath('/panel/precios')
   revalidatePath('/portal')
@@ -399,6 +408,7 @@ export async function guardarPacksArmado(
     return { error: mensajeDeBase(error.message), valores: { tamanios: texto } }
   }
 
+  catalogoCambio()
   revalidatePath(`/panel/catalogo/${producto_id}`)
   revalidatePath('/panel/armado')
   return {
@@ -440,6 +450,7 @@ export async function registrarImagen(
     return { error: mensajeDeBase(error.message) }
   }
 
+  catalogoCambio()
   revalidatePath(`/panel/catalogo/${producto_id}`)
   revalidatePath('/portal')
   return { ok: 'Foto agregada.' }
@@ -470,6 +481,7 @@ export async function borrarImagen(formData: FormData): Promise<void> {
     if (eStorage) loguear('borrarImagen (archivo)', eStorage)
   }
 
+  catalogoCambio()
   revalidatePath(`/panel/catalogo/${producto_id}`)
   revalidatePath('/portal')
 }
@@ -513,6 +525,7 @@ export async function registrarImagenCategoria(
     }
   }
 
+  catalogoCambio()
   revalidatePath('/panel/catalogo/categorias')
   revalidatePath('/portal')
   revalidatePath('/')
@@ -541,6 +554,7 @@ export async function borrarImagenCategoria(formData: FormData): Promise<void> {
     if (eStorage) loguear('borrarImagenCategoria (archivo)', eStorage)
   }
 
+  catalogoCambio()
   revalidatePath('/panel/catalogo/categorias')
   revalidatePath('/portal')
   revalidatePath('/')
@@ -566,6 +580,7 @@ export async function portadaImagenCategoria(formData: FormData): Promise<void> 
     .eq('id', id)
   if (error) loguear('portadaImagenCategoria', error)
 
+  catalogoCambio()
   revalidatePath('/panel/catalogo/categorias')
   revalidatePath('/portal')
   revalidatePath('/')
@@ -582,6 +597,7 @@ export async function hacerPortada(formData: FormData): Promise<void> {
   const { error } = await supabase.rpc('fn_hacer_portada', { p_id: id })
   if (error) loguear('hacerPortada', error)
 
+  catalogoCambio()
   revalidatePath(`/panel/catalogo/${producto_id}`)
   revalidatePath('/portal')
 }
@@ -631,6 +647,7 @@ export async function guardarReceta(
     return { error: error.message }
   }
 
+  catalogoCambio()
   revalidatePath(`/panel/catalogo/${producto_id}`)
   revalidatePath('/panel')
   return { ok: 'Receta guardada.' }
@@ -683,6 +700,7 @@ export async function guardarPrecios(
     return { error: error.message }
   }
 
+  catalogoCambio()
   revalidatePath(`/panel/catalogo/${producto_id}`)
   revalidatePath('/panel/precios')
   return { ok: 'Precios guardados.' }
@@ -739,6 +757,7 @@ export async function guardarCategoria(
     return { error: error.message }
   }
 
+  catalogoCambio()
   revalidatePath('/panel/catalogo')
   revalidatePath('/panel/catalogo/categorias')
   revalidatePath('/')
@@ -763,6 +782,7 @@ export async function borrarCategoria(
     return { error: error.message }
   }
 
+  catalogoCambio()
   revalidatePath('/panel/catalogo')
   revalidatePath('/panel/catalogo/categorias')
   revalidatePath('/')
@@ -804,6 +824,7 @@ export async function asignarCategoriaVariante(
     return { error: error.message }
   }
 
+  catalogoCambio()
   revalidatePath(`/panel/catalogo/${producto_id}`)
   revalidatePath('/')
   return { ok: categoria_id ? 'Subcategoría guardada.' : 'Se quitó la subcategoría.' }
@@ -846,6 +867,7 @@ export async function fijarCosto(
     return { error: error.message, valores }
   }
 
+  catalogoCambio()
   revalidatePath(`/panel/catalogo/${producto_id}`)
   revalidatePath('/panel/precios')
   revalidatePath('/panel/stock')
@@ -872,6 +894,7 @@ export async function eliminarVariante(
     return { error: error.message }
   }
 
+  catalogoCambio()
   revalidatePath('/panel', 'layout')
   return { ok: 'Variante eliminada.' }
 }
@@ -899,7 +922,9 @@ export async function eliminarProducto(
   // que responde 404 y desmonta el botón antes de que pueda navegar. Y redirigir
   // desde la acción sirve el listado desde la caché del router, con el producto
   // borrado todavía adentro. La vuelta al catálogo y el refresco los hace el
-  // botón, en ese orden.
+  // botón, en ese orden. El catálogo de la tienda sí se renueva, pero por
+  // detrás: `catalogoCambio` también volvería a renderizar esta ficha.
+  stockCambio()
   return { ok: `"${nombre}" eliminado.` }
 }
 
@@ -933,6 +958,7 @@ export async function renombrarVariante(
     return { error: error.message }
   }
 
+  catalogoCambio()
   revalidatePath(`/panel/catalogo/${producto_id}`)
   revalidatePath('/panel/catalogo')
   revalidatePath('/panel/precios')
@@ -1002,6 +1028,7 @@ export async function editarAtributosVariante(
     return { error: mensajeDeBase(error.message) }
   }
 
+  catalogoCambio()
   revalidatePath(`/panel/catalogo/${producto_id}`)
   revalidatePath('/panel/catalogo')
   revalidatePath('/')

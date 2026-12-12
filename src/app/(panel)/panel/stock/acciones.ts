@@ -1,6 +1,7 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
+import { stockCambio } from '@/lib/catalogo-publico'
 import { createClient } from '@/lib/supabase/server'
 import { requireAdmin } from '@/lib/auth'
 import { aNumero } from '@/lib/format'
@@ -59,6 +60,7 @@ export async function ajustarStock(
     return { error: error.message, valores }
   }
 
+  stockCambio()
   revalidatePath('/panel/stock')
   revalidatePath(`/panel/stock/${variante_id}`)
 
@@ -141,6 +143,7 @@ export async function agregarStock(
     return { error: error.message, valores }
   }
 
+  stockCambio()
   revalidatePath('/panel/stock')
   revalidatePath('/panel')
   const total = Number(data ?? 0)
