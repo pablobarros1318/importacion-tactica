@@ -19,7 +19,7 @@ import {
   type OrdenAbierta,
   type PagoPedido,
 } from '@/components/pedidos/acciones-pedido'
-import { eliminarPedido } from '../acciones'
+import { BotonEliminarPedido } from '@/components/pedidos/boton-eliminar-pedido'
 import { ElegirPacks } from '@/components/pedidos/elegir-packs'
 import { packsDeJson } from '@/lib/packs'
 import { ChipsEmpaque } from '@/components/stock/chips-empaque'
@@ -753,16 +753,8 @@ export default async function DetallePedido({
         </p>
       )}
 
-      {editable && !p.stock_reservado && pagos.length === 0 && (
-        <form action={eliminarPedido}>
-          <input type="hidden" name="pedido_id" value={pedidoId} />
-          <button
-            type="submit"
-            className="text-xs text-red-700 underline-offset-4 hover:underline"
-          >
-            Eliminar este pedido
-          </button>
-        </form>
+      {(editable || p.estado === 'cancelado') && !p.stock_reservado && pagos.length === 0 && (
+        <BotonEliminarPedido id={pedidoId} numero={p.numero} />
       )}
     </div>
   )

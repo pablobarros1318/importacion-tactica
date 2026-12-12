@@ -415,15 +415,23 @@ export async function generarArmados(
   }
 }
 
-export async function eliminarPedido(formData: FormData): Promise<void> {
+export async function eliminarPedido(
+  _prev: EstadoPed,
+  formData: FormData,
+): Promise<EstadoPed> {
   await requireAdmin()
   const pedido_id = Number(formData.get('pedido_id'))
   const supabase = await createClient()
-  const { error } = await supabase.rpc('fn_eliminar_pedido', { p_pedido_id: pedido_id })
-  if (error) loguear('eliminarPedido', error)
-  stockCambio()
-  revalidatePath('/panel/pedidos')
-  redirect('/panel/pedidos')
+  const { data, error } = await supabase.rpc('fn_eliminar_pedido', { p_pedido_id: pedido_id })
+
+  if (error) {
+    loguear('eliminarPedido', error)
+    return { error: error.message }
+  }
+
+  // Sin revalidar ni redirigir, igual que al borrar un producto: revalidar
+  // volvería a dibujar esta ficha, que ya no existe. Al listado va el botón.
+  return { ok: `${data} eliminado.` }
 }
 
 /**
