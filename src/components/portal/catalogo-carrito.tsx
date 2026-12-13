@@ -13,6 +13,7 @@ import {
   comoElegir,
   etiquetaCorta,
   fichas,
+  grupoDeVariante,
   type Cesta,
   type Ficha,
   type FotosCategoria,
@@ -164,6 +165,25 @@ export function CatalogoCarrito({
     [mirando, todas],
   )
 
+  // Las otras tarjetas de su línea: las que tienen alguna variante en el mismo
+  // grupo de precio que ésta. Sólo si el grupo suma (`agrupa_cantidades`): si
+  // cada una cuenta sola, ofrecer "combinarlos" sería prometer un precio que
+  // la base no va a cobrar. Las que tienen stock primero.
+  const combinables = useMemo(() => {
+    if (!ficha) return []
+    const grupos = new Set(
+      ficha.variantes.filter((v) => v.agrupa_cantidades).map(grupoDeVariante),
+    )
+    if (grupos.size === 0) return []
+    return todas
+      .filter(
+        (f) =>
+          f.clave !== ficha.clave &&
+          f.variantes.some((v) => v.agrupa_cantidades && grupos.has(grupoDeVariante(v))),
+      )
+      .sort((a, b) => Number(b.hayStock) - Number(a.hayStock))
+  }, [ficha, todas])
+
   // La primera fila de la tienda: los más vendidos, con stock, en su orden.
   const destacadas = useMemo(
     () =>
@@ -230,17 +250,47 @@ export function CatalogoCarrito({
       <div>
         <div id="grilla" className="scroll-mt-48">
           {ficha ? (
-            <FichaProducto
-              // La clave reinicia la ficha cuando se llega a otra variante.
-              key={`${ficha.clave}:${abrirEn ?? ''}`}
-              ficha={ficha}
-              cesta={cesta}
-              inicial={abrirEn}
-              volver={() => {
-                setMirando(null)
-                setAbrirEn(null)
-              }}
-            />
+            <>
+              <FichaProducto
+                // La clave reinicia la ficha cuando se llega a otra variante.
+                key={`${ficha.clave}:${abrirEn ?? ''}`}
+                ficha={ficha}
+                cesta={cesta}
+                inicial={abrirEn}
+                volver={() => {
+                  setMirando(null)
+                  setAbrirEn(null)
+                }}
+              />
+
+              {combinables.length > 0 && (
+                <section data-combinables className="mt-12 border-t border-arena pt-8">
+                  <h3 className="titulo text-xl text-tinta">También podés combinarlos con</h3>
+                  <p className="mt-1 text-sm text-tinta-suave">
+                    Son de la misma línea: las cantidades suman juntas para el mínimo y
+                    para el escalón de precio.
+                  </p>
+                  <div className="mt-5 grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 sm:gap-x-5 sm:gap-y-8 lg:grid-cols-4 xl:grid-cols-5">
+                    {combinables.map((f) => (
+                      <Tarjeta
+                        key={f.clave}
+                        ficha={f}
+                        cesta={cesta}
+                        entrar={() => {
+                          setAbrirEn(null)
+                          setMirando(f.clave)
+                          requestAnimationFrame(() =>
+                            document
+                              .getElementById('grilla')
+                              ?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+                          )
+                        }}
+                      />
+                    ))}
+                  </div>
+                </section>
+              )}
+            </>
           ) : (
             <>
               {conFilaDestacada && (

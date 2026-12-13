@@ -200,7 +200,7 @@ export function useCesta(productos: Producto[], categorias: Categoria[]) {
         `${nombre(f.nombreSku)}: faltan ${numero(f.falta)} para el mínimo de ${numero(f.minimo)}`,
     )
     // Y cada variante por separado: sumar 50 en la línea no alcanza si una
-    // de ellas va con menos de 10.
+    // de ellas va con menos de lo que pide su línea.
     const porVariante = sueltos.flatMap(({ sku, cantidad }) => {
       const p = productos.find((x) => x.sku === sku)
       if (!p || cantidad <= 0) return []

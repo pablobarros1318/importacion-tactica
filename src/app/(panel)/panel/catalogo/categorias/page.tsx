@@ -14,16 +14,25 @@ export default async function Categorias() {
   await requireAdmin()
 
   const supabase = await createClient()
-  const [{ data }, fotosRes] = await Promise.all([
+  const [{ data }, fotosRes, minimosRes] = await Promise.all([
     supabase.from('v_arbol_categorias').select('*').order('orden').order('nombre'),
     // Falla sola si todavía no se corrió supabase/fotos-categoria.sql.
     supabase
       .from('imagenes_categoria')
       .select('id, categoria_id, path, alt, orden')
       .order('orden'),
+    // Falla sola si todavía no se corrió supabase/minimo-por-linea.sql: ahí el
+    // formulario no muestra el campo y todo sigue con el 10 de siempre.
+    supabase.from('categorias').select('id, minimo_por_variante'),
   ])
 
-  const categorias = (data ?? []) as CategoriaPanel[]
+  const minimos = minimosRes.error
+    ? null
+    : new Map((minimosRes.data ?? []).map((c) => [Number(c.id), Number(c.minimo_por_variante)]))
+  const categorias = ((data ?? []) as CategoriaPanel[]).map((c) => ({
+    ...c,
+    minimo_por_variante: minimos ? (minimos.get(Number(c.id)) ?? 10) : null,
+  }))
   const fotos = (fotosRes.data ?? []) as (Foto & { categoria_id: number })[]
   const fotosDe = (id: number) => fotos.filter((x) => Number(x.categoria_id) === id)
 
@@ -49,10 +58,18 @@ export default async function Categorias() {
           </strong>
           : la categoría más alta del camino que tenga tildado «las cantidades
           se suman entre sí». Todo lo que cuelga de ella —tapas, tamaños,
-          terminaciones— suma junto, con un mínimo de 10 por variante. Si una
+          terminaciones— suma junto, con un mínimo por variante que se elige en la línea (10 si
+          no se toca). Si una
           subcategoría lo tiene destildado, sus variantes cuentan solas.
         </p>
       </div>
+
+      {minimosRes.error && (
+        <p className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-800">
+          Para elegir el mínimo por variante de cada línea falta correr{' '}
+          <code>supabase/minimo-por-linea.sql</code> en Supabase. Mientras tanto es 10.
+        </p>
+      )}
 
       <section className="rounded-lg border border-stone-200 bg-white px-4 py-4">
         <ArbolCategorias categorias={categorias} />

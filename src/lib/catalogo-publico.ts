@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js'
 import { revalidateTag, unstable_cache, updateTag } from 'next/cache'
 import { normalizarCategorias } from '@/lib/categorias'
+import { lineaDelGrupo } from '@/lib/grupos-precio'
 import { ordenarPor } from '@/lib/orden'
 import { leerConfig } from '@/lib/supabase/config'
 import {
@@ -45,7 +46,7 @@ export const leerCatalogo = unstable_cache(
       auth: { persistSession: false, autoRefreshToken: false },
     })
 
-    const [catRes, rubrosRes, masRes, fotosRes] = await Promise.all([
+    const [catRes, rubrosRes, masRes, fotosRes, minimosRes] = await Promise.all([
       supabase.from('v_vidriera').select('*').order('producto'),
       supabase
         .from('v_categorias_publicas')
@@ -55,13 +56,25 @@ export const leerCatalogo = unstable_cache(
       supabase.from('v_mas_vendidos').select('variante_id').order('puesto'),
       // Las fotos de grupo de cada subcategoría (supabase/fotos-categoria.sql).
       supabase.from('imagenes_categoria').select('categoria_id, path').order('orden'),
+      // El mínimo por variante de cada línea (supabase/minimo-por-linea.sql).
+      // Si la columna todavía no existe falla sola y queda el 10 de siempre.
+      supabase.from('categorias').select('id, minimo_por_variante'),
     ])
     const error = catRes.error ?? rubrosRes.error
     if (error) throw new Error(`[catalogo] ${error.message}`)
 
+    const minimoDeLinea = new Map(
+      (minimosRes.data ?? []).map((c) => [Number(c.id), Number(c.minimo_por_variante)]),
+    )
+    const productos = ((catRes.data ?? []) as Producto[]).map((p) => {
+      const linea = lineaDelGrupo(p)
+      const minimo = linea == null ? undefined : minimoDeLinea.get(linea)
+      return minimo && minimo > 0 ? { ...p, minimo_por_variante: minimo } : p
+    })
+
     return {
       productos: ordenarPor(
-        (catRes.data ?? []) as Producto[],
+        productos,
         (p) => p.categoria_orden,
         (p) => p.producto,
         (p) => p.sku,

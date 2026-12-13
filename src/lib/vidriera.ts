@@ -77,6 +77,12 @@ export type Producto = {
   agrupa_cantidades: boolean
   /** Cuántas variantes publicadas hay en el grupo, ésta incluida. */
   hermanas_de_grupo: number
+  /**
+   * Lo menos que va de esta variante cuando suma con su línea. No viene de la
+   * vista: lo pega `leerCatalogo` desde la línea (`categorias.minimo_por_variante`).
+   * Sin él, 10.
+   */
+  minimo_por_variante?: number
   /** Si tiene, este producto se vende SÓLO así: en paquetes de precio fijo. */
   presentaciones: Presentacion[] | null
 }

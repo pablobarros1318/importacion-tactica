@@ -49,22 +49,33 @@ export function cantidadesPorGrupo(
 }
 
 /**
- * Lo mínimo que puede ir de cada variante cuando suma con otras de su línea.
+ * Lo mínimo que puede ir de cada variante cuando suma con otras de su línea,
+ * si la línea no dice otro (`categorias.minimo_por_variante`, por defecto 10).
  * Repite `fn_minimo_por_variante` de la base: si se cambia allá, cambiarlo acá.
  */
 export const MINIMO_POR_VARIANTE = 10
 
 /**
- * El mínimo de UNA variante. Si suma con otras de la línea, son 10 (o el de la
- * línea, si fuera menor); si va sola, su mínimo es el del grupo entero.
+ * El mínimo de UNA variante. Si suma con otras de la línea, es el que tiene
+ * configurado la línea (o el mínimo del grupo, si fuera menor); si va sola, su
+ * mínimo es el del grupo entero.
  */
 export function minimoDeVariante(
-  p: { agrupa_cantidades?: boolean; hermanas_de_grupo?: number },
+  p: { agrupa_cantidades?: boolean; hermanas_de_grupo?: number; minimo_por_variante?: number },
   minimoDelGrupo: number,
 ): number {
   return p.agrupa_cantidades && (p.hermanas_de_grupo ?? 1) > 1
-    ? Math.min(MINIMO_POR_VARIANTE, minimoDelGrupo)
+    ? Math.min(p.minimo_por_variante ?? MINIMO_POR_VARIANTE, minimoDelGrupo)
     : minimoDelGrupo
+}
+
+/**
+ * La categoría que arma el grupo de una variante, sacada de su clave: la base
+ * la manda como `cat:<id>` cuando el grupo es una línea. Null si no lo es.
+ */
+export function lineaDelGrupo(p: ConPrecio): number | null {
+  const id = /^cat:(\d+)$/.exec(grupoDe(p))?.[1]
+  return id ? Number(id) : null
 }
 
 export function grupoDe(p: ConPrecio): string {

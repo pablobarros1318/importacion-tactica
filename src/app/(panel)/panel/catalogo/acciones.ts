@@ -732,6 +732,16 @@ export async function guardarCategoria(
   // casillero sin tildar no manda nada, así que sin el oculto no habría forma
   // de distinguir "lo destildó" de "este formulario no trae el campo".
   const agrupa_cantidades = formData.getAll('agrupa_cantidades').includes('1')
+  // Sólo viene si la base ya tiene la columna (ver la página de categorías).
+  const crudoMinimo = formData.get('minimo_por_variante')
+  const minimo_por_variante = crudoMinimo == null ? undefined : Number(crudoMinimo)
+  if (
+    minimo_por_variante !== undefined &&
+    (!Number.isInteger(minimo_por_variante) || minimo_por_variante < 1)
+  ) {
+    return { error: 'El mínimo por variante tiene que ser un número entero, 1 o más.' }
+  }
+  const extra = minimo_por_variante === undefined ? {} : { minimo_por_variante }
 
   if (!nombre) return { error: 'Ponele un nombre a la categoría.' }
   if (id && padre_id === id) {
@@ -742,11 +752,11 @@ export async function guardarCategoria(
   const { error } = id
     ? await supabase
         .from('categorias')
-        .update({ nombre, padre_id, orden, agrupa_cantidades })
+        .update({ nombre, padre_id, orden, agrupa_cantidades, ...extra })
         .eq('id', id)
     : await supabase
         .from('categorias')
-        .insert({ nombre, slug: aSlug(nombre), padre_id, orden, agrupa_cantidades })
+        .insert({ nombre, slug: aSlug(nombre), padre_id, orden, agrupa_cantidades, ...extra })
 
   if (error) {
     loguear('guardarCategoria', error)

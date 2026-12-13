@@ -24,6 +24,11 @@ export type CategoriaPanel = NodoCategoria & {
   agrupa_cantidades: boolean
   /** Cuántas variantes arman grupo justo en este nodo (no en toda la rama). */
   agrupadas: number
+  /**
+   * Lo menos que va de cada variante cuando la línea suma. Null si la base
+   * todavía no tiene la columna (supabase/minimo-por-linea.sql).
+   */
+  minimo_por_variante: number | null
 }
 
 /**
@@ -136,6 +141,15 @@ function Rama({
               className="rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-800"
             >
               no suman entre sí
+            </span>
+          )}
+          {/* Lo mismo con el mínimo: sólo se marca cuando no es el de siempre. */}
+          {cat.agrupa_cantidades && cat.minimo_por_variante != null && cat.minimo_por_variante !== 10 && (
+            <span
+              title="De cada variante de esta línea van al menos estas unidades."
+              className="rounded-full bg-stone-100 px-2 py-0.5 text-xs text-stone-600"
+            >
+              mín. {cat.minimo_por_variante} por variante
             </span>
           )}
           <span className="text-xs text-stone-500">
@@ -306,6 +320,28 @@ function FormCategoria({
           </span>
         </span>
       </label>
+
+      {/* Sólo si la base ya tiene la columna: sin ella, mandar el campo haría
+          fallar el guardado entero. Al crear una categoría se ofrece igual. */}
+      {(cat ? cat.minimo_por_variante != null : categorias.some((c) => c.minimo_por_variante != null)) && (
+        <label className="flex flex-wrap items-center gap-2 pl-6 text-sm">
+          <span>Mínimo por variante</span>
+          <input
+            type="number"
+            name="minimo_por_variante"
+            min={1}
+            step={1}
+            defaultValue={cat?.minimo_por_variante ?? 10}
+            className={`${campo} w-20`}
+          />
+          <span className="block w-full text-xs text-stone-500">
+            Cuando las cantidades se suman, de cada variante van al menos estas
+            unidades: con 50, se pueden juntar 50 de 10 ml y 50 de 5 ml, pero no
+            90 de una y 10 de otra. Vale lo que diga la línea (la categoría más
+            alta que suma); en las de abajo no se usa.
+          </span>
+        </label>
+      )}
 
       {res.error && (
         <p role="alert" className="text-sm text-red-700">
