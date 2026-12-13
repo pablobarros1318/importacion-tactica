@@ -40,11 +40,12 @@ export default async function DetalleProducto({
   searchParams,
 }: {
   params: Promise<{ id: string }>
-  searchParams: Promise<{ nuevo?: string }>
+  searchParams: Promise<Record<string, string | string[] | undefined>>
 }) {
   await requireAdmin()
   const { id } = await params
-  const { nuevo } = await searchParams
+  const sp = await searchParams
+  const nuevo = typeof sp.nuevo === 'string' ? sp.nuevo : undefined
   const productoId = Number(id)
   if (!productoId) notFound()
 
@@ -174,6 +175,57 @@ export default async function DetalleProducto({
     precio_unitario: number
   }[]
 
+  // ---------------------------------------------------------------- filtros -
+  // Con muchas variantes, editar las de 10 ml o las de Facetado era buscarlas
+  // en una lista larga. Un filtro por atributo (`a0`, `a1`… en la URL, en el
+  // orden en que el producto los declara) y otro por subcategoría (`sub`).
+  // Van en la URL para que sobrevivan al guardar: las acciones recargan la
+  // página y un estado del navegador se perdería.
+  const leer = (k: string) => (typeof sp[k] === 'string' ? (sp[k] as string) : '')
+  const VACIO = '__vacio'
+  const nombreCategoria = new Map(
+    ((cats.data ?? []) as Opcion[]).map((c) => [Number(c.id), c.nombre]),
+  )
+  const subDe = (v: Variante) => v.categoria_id ?? producto.categoria_id ?? null
+  const valorDe = (v: Variante, a: string) => (v.atributos ?? {})[a]?.trim() || VACIO
+
+  const filtros = [
+    ...atributos.map((a, i) => ({
+      clave: `a${i}`,
+      titulo: a,
+      opciones: [...new Set(variantes.map((v) => valorDe(v, a)))]
+        .sort((x, y) => (x === VACIO ? 1 : y === VACIO ? -1 : x.localeCompare(y, 'es', { numeric: true })))
+        .map((x) => ({ valor: x, etiqueta: x === VACIO ? 'sin cargar' : x })),
+      cumple: (v: Variante, elegido: string) => valorDe(v, a) === elegido,
+    })),
+    {
+      clave: 'sub',
+      titulo: 'subcategoría',
+      opciones: [...new Set(variantes.map((v) => String(subDe(v) ?? VACIO)))].map((x) => ({
+        valor: x,
+        etiqueta: x === VACIO ? 'sin categoría' : (nombreCategoria.get(Number(x)) ?? `#${x}`),
+      })),
+      cumple: (v: Variante, elegido: string) => String(subDe(v) ?? VACIO) === elegido,
+    },
+  ]
+    // Un filtro con una sola opción no filtra nada.
+    .filter((f) => f.opciones.length > 1)
+
+  const elegidos = Object.fromEntries(filtros.map((f) => [f.clave, leer(f.clave)]))
+  const hayFiltro = filtros.some((f) => elegidos[f.clave])
+  const visibles = variantes.filter((v) =>
+    filtros.every((f) => !elegidos[f.clave] || f.cumple(v, elegidos[f.clave])),
+  )
+  const conFiltro = (clave: string, valor: string) => {
+    const q = new URLSearchParams()
+    for (const f of filtros) {
+      const x = f.clave === clave ? valor : elegidos[f.clave]
+      if (x) q.set(f.clave, x)
+    }
+    const t = q.toString()
+    return `/panel/catalogo/${productoId}${t ? `?${t}` : ''}#variantes`
+  }
+
   const skuDe = (r: FilaReceta) =>
     Array.isArray(r.variantes) ? (r.variantes[0]?.sku ?? '') : (r.variantes?.sku ?? '')
 
@@ -243,7 +295,7 @@ export default async function DetalleProducto({
         </section>
       )}
 
-      <section className="rounded-lg border border-stone-200 bg-white">
+      <section id="variantes" className="scroll-mt-4 rounded-lg border border-stone-200 bg-white">
         <div className="border-b border-stone-100 px-4 py-3">
           <h2 className="font-medium">Variantes</h2>
           <p className="mt-0.5 text-xs text-stone-500">
@@ -251,13 +303,58 @@ export default async function DetalleProducto({
           </p>
         </div>
 
+        {filtros.length > 0 && (
+          <div className="space-y-2 border-b border-stone-100 bg-stone-50/60 px-4 py-3">
+            {filtros.map((f) => (
+              <div key={f.clave} className="flex flex-wrap items-center gap-1.5">
+                <span className="w-28 shrink-0 text-xs capitalize text-stone-500">{f.titulo}</span>
+                {[{ valor: '', etiqueta: 'Todas' }, ...f.opciones].map((o) => {
+                  const activo = elegidos[f.clave] === o.valor
+                  return (
+                    <Link
+                      key={o.valor || 'todas'}
+                      href={conFiltro(f.clave, o.valor)}
+                      scroll={false}
+                      aria-current={activo ? 'true' : undefined}
+                      className={[
+                        'rounded-full border px-2.5 py-0.5 text-xs transition',
+                        activo
+                          ? 'border-stone-900 bg-stone-900 text-white'
+                          : 'border-stone-200 bg-white text-stone-600 hover:border-stone-400',
+                      ].join(' ')}
+                    >
+                      {o.etiqueta}
+                    </Link>
+                  )
+                })}
+              </div>
+            ))}
+            {hayFiltro && (
+              <p className="flex items-center gap-3 pt-1 text-xs text-stone-500">
+                Mostrando {numero(visibles.length)} de {numero(variantes.length)}.
+                <Link
+                  href={`/panel/catalogo/${productoId}#variantes`}
+                  scroll={false}
+                  className="underline underline-offset-2 hover:text-stone-900"
+                >
+                  Quitar filtros
+                </Link>
+              </p>
+            )}
+          </div>
+        )}
+
         {variantes.length === 0 ? (
           <p className="py-8 text-center text-sm text-stone-400">
             Todavía no tiene variantes.
           </p>
+        ) : visibles.length === 0 ? (
+          <p className="py-8 text-center text-sm text-stone-400">
+            Ninguna variante tiene esa combinación.
+          </p>
         ) : (
           <div className="divide-y divide-stone-100">
-            {variantes.map((v) => {
+            {visibles.map((v) => {
               const clase = v.es_insumo ? 'insumo' : v.es_compuesto ? 'armado' : 'simple'
               const receta = recetas
                 .filter((r) => Number(r.compuesto_id) === v.id)
