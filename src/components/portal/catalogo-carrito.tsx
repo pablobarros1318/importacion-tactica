@@ -332,7 +332,7 @@ export function CatalogoCarrito({
                     : 'Todavía no hay nada publicado en este rubro.'}
                 </p>
               ) : (
-                <div className="grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 sm:gap-x-5 sm:gap-y-8 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
+                <div className="grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 sm:gap-x-5 sm:gap-y-8 lg:grid-cols-4 xl:grid-cols-5">
                   {ordenadas.map((f) => (
                     <Tarjeta
                       key={f.clave}
@@ -572,7 +572,7 @@ function Tarjeta({
         onClick={entrar}
         aria-label={`Ver ${ficha.nombre}`}
         className={[
-          'relative block aspect-square overflow-hidden rounded-2xl bg-crema-hueso text-left transition',
+          'relative block aspect-square overflow-hidden rounded-lg bg-crema-hueso text-left transition',
           puestas > 0
             ? 'ring-2 ring-oro'
             : 'ring-1 ring-arena group-hover:shadow-[0_12px_30px_rgba(35,38,44,0.12)]',

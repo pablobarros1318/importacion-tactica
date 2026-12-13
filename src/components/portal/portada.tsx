@@ -224,14 +224,14 @@ const BENEFICIOS = [
     icono: 'M7 7h.01M3 11.6V4a1 1 0 0 1 1-1h7.6a1 1 0 0 1 .7.3l8.4 8.4a1 1 0 0 1 0 1.4l-7.6 7.6a1 1 0 0 1-1.4 0l-8.4-8.4a1 1 0 0 1-.3-.7Z',
   },
   {
-    titulo: 'Te atendemos por whatsapp',
-    texto: 'Atención personalizada para llevar tu marca al siguiente nivel',
-    icono: 'M3.5 20.5l1.3-3.9A8.5 8.5 0 1 1 8 19.6l-4.5.9Z',
-  },
-  {
     titulo: 'Stock disponible',
     texto: 'Listo para potenciar tu marca desde hoy',
     icono: 'M12 7v5l3 2m6-2a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z',
+  },
+  {
+    titulo: 'Te atendemos por whatsapp',
+    texto: 'Atención personalizada para llevar tu marca al siguiente nivel',
+    icono: 'M3.5 20.5l1.3-3.9A8.5 8.5 0 1 1 8 19.6l-4.5.9Z',
   },
 ]
 
