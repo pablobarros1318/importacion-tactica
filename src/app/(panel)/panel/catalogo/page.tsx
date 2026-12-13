@@ -26,6 +26,9 @@ type FilaCatalogo = {
   precio_unidad: number | null
 }
 
+/** Los atributos que se ofrecen como filtro en la lista general, en minúscula. */
+const ATRIBUTOS_EN_LISTA = ['capacidad']
+
 const COLOR_CLASE: Record<string, string> = {
   insumo: 'bg-stone-100 text-stone-600',
   armado: 'bg-indigo-50 text-indigo-700',
@@ -113,6 +116,7 @@ export default async function Catalogo({
   const elegidosAtributo = Object.entries(sp)
     .filter(([k, v]) => k.startsWith(PREFIJO) && typeof v === 'string' && v)
     .map(([k, v]) => [k.slice(PREFIJO.length), v as string] as const)
+    .filter(([k]) => ATRIBUTOS_EN_LISTA.includes(k))
 
   const dentroDeCat = cat ? new Set(ramaDe(categorias, cat)) : null
 
@@ -140,9 +144,12 @@ export default async function Catalogo({
 
   // Las opciones de cada atributo, con lo que queda filtrado por los DEMÁS
   // atributos: elegir "10 ml" achica los colores a los que hay en 10 ml.
-  const nombresAtributo = [
-    ...new Set(antesDeAtributos.flatMap((f) => [...atributosDe(f).keys()])),
-  ].sort((a, b) => a.localeCompare(b, 'es'))
+  // En la lista general sólo la capacidad: con todos los atributos de todos
+  // los productos juntos (colores, tapas, terminaciones) se hacía confuso. El
+  // detalle por atributo está en la ficha de cada producto.
+  const nombresAtributo = ATRIBUTOS_EN_LISTA.filter((n) =>
+    antesDeAtributos.some((f) => atributosDe(f).has(n)),
+  )
   const filtrosAtributo = nombresAtributo
     .map((nombre) => {
       const base = antesDeAtributos.filter((f) => {
