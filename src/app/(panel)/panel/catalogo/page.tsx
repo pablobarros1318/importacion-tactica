@@ -49,9 +49,10 @@ export default async function Catalogo({
   const [catalogoRes, pendientesRes, variantesRes, productosRes, categoriasRes] = await Promise.all([
     supabase.from('v_catalogo_admin').select('*').order('sku_base').order('sku'),
     supabase.from('v_catalogo_pendientes').select('variante_id, falta'),
-    // Para los filtros: los atributos y la subcategoría de cada variante, y
-    // la categoría del producto para las que no afinan una propia.
-    supabase.from('variantes').select('id, atributos, categoria_id'),
+    // Para los filtros: los atributos de cada variante y la categoría del
+    // producto. La subcategoría propia de la variante no: es para ordenar la
+    // vidriera y dice lo mismo que los atributos.
+    supabase.from('variantes').select('id, atributos'),
     supabase.from('productos').select('id, categoria_id'),
     supabase.from('categorias').select('id, nombre, slug, padre_id, orden').eq('activo', true),
   ])
@@ -75,8 +76,9 @@ export default async function Catalogo({
   )
 
   // ---------------------------------------------------------------- filtros -
-  // Por categoría, en cascada como en la tienda (una fila por nivel), y por
-  // atributo. Los atributos se ofrecen según lo que queda después de los
+  // Por la categoría del PRODUCTO, en cascada (una fila por nivel), y por
+  // atributo. Las subcategorías que afinan cada variante (Facetado, 5 ml…)
+  // quedan afuera: son para la vidriera y repiten lo que dicen los atributos. Los atributos se ofrecen según lo que queda después de los
   // otros filtros: entrar a Linea Color muestra sus colores y tamaños, no la
   // lista de todos los atributos del catálogo mezclados.
   const categorias = (categoriasRes.data ?? []) as NodoCategoria[]
@@ -91,14 +93,10 @@ export default async function Catalogo({
       (variantesRes.data ?? []) as {
         id: number
         atributos: Record<string, string> | null
-        categoria_id: number | null
       }[]
     ).map((x) => [Number(x.id), x]),
   )
-  const catDe = (f: FilaCatalogo) => {
-    const propia = extra.get(Number(f.variante_id))?.categoria_id
-    return propia != null ? Number(propia) : (catDeProducto.get(Number(f.producto_id)) ?? null)
-  }
+  const catDe = (f: FilaCatalogo) => catDeProducto.get(Number(f.producto_id)) ?? null
   // Los nombres de atributo se comparan en minúscula: "Color" y "color" son
   // el mismo filtro aunque dos productos los hayan escrito distinto.
   const atributosDe = (f: FilaCatalogo) => {

@@ -178,36 +178,23 @@ export default async function DetalleProducto({
   // ---------------------------------------------------------------- filtros -
   // Con muchas variantes, editar las de 10 ml o las de Facetado era buscarlas
   // en una lista larga. Un filtro por atributo (`a0`, `a1`… en la URL, en el
-  // orden en que el producto los declara) y otro por subcategoría (`sub`).
+  // orden en que el producto los declara). Por subcategoría no: es para la
+  // vidriera y dice lo mismo que los atributos.
   // Van en la URL para que sobrevivan al guardar: las acciones recargan la
   // página y un estado del navegador se perdería.
   const leer = (k: string) => (typeof sp[k] === 'string' ? (sp[k] as string) : '')
   const VACIO = '__vacio'
-  const nombreCategoria = new Map(
-    ((cats.data ?? []) as Opcion[]).map((c) => [Number(c.id), c.nombre]),
-  )
-  const subDe = (v: Variante) => v.categoria_id ?? producto.categoria_id ?? null
   const valorDe = (v: Variante, a: string) => (v.atributos ?? {})[a]?.trim() || VACIO
 
-  const filtros = [
-    ...atributos.map((a, i) => ({
+  const filtros = atributos
+    .map((a, i) => ({
       clave: `a${i}`,
       titulo: a,
       opciones: [...new Set(variantes.map((v) => valorDe(v, a)))]
         .sort((x, y) => (x === VACIO ? 1 : y === VACIO ? -1 : x.localeCompare(y, 'es', { numeric: true })))
         .map((x) => ({ valor: x, etiqueta: x === VACIO ? 'sin cargar' : x })),
       cumple: (v: Variante, elegido: string) => valorDe(v, a) === elegido,
-    })),
-    {
-      clave: 'sub',
-      titulo: 'subcategoría',
-      opciones: [...new Set(variantes.map((v) => String(subDe(v) ?? VACIO)))].map((x) => ({
-        valor: x,
-        etiqueta: x === VACIO ? 'sin categoría' : (nombreCategoria.get(Number(x)) ?? `#${x}`),
-      })),
-      cumple: (v: Variante, elegido: string) => String(subDe(v) ?? VACIO) === elegido,
-    },
-  ]
+    }))
     // Un filtro con una sola opción no filtra nada.
     .filter((f) => f.opciones.length > 1)
 
