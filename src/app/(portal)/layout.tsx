@@ -41,9 +41,9 @@ export default async function PortalLayout({
               <span className="hidden flex-col leading-none sm:flex">
                 <Wordmark
                   size="sm"
-                  className="text-[18px]! text-tinta transition-[font-size,color] duration-300 group-data-[oscuro]/cab:text-[11px]! group-data-[oscuro]/cab:text-crema-hueso"
+                  className="text-[15px]! text-tinta transition-[font-size,color] duration-300 group-data-[oscuro]/cab:text-[11px]! group-data-[oscuro]/cab:text-crema-hueso"
                 />
-                <span className="mt-1 text-[13px] uppercase tracking-[0.14em] text-tinta-suave transition-[font-size,color] duration-300 group-data-[oscuro]/cab:text-[10px] group-data-[oscuro]/cab:text-crema/60">
+                <span className="mt-1 text-[11px] uppercase tracking-[0.14em] text-tinta-suave transition-[font-size,color] duration-300 group-data-[oscuro]/cab:text-[10px] group-data-[oscuro]/cab:text-crema/60">
                   Decants y accesorios
                 </span>
               </span>

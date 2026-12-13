@@ -124,7 +124,7 @@ export function Banner({
         style={retraso(400)}
       />
 
-      <div className="relative grid items-center gap-10 px-4 py-12 sm:px-6 sm:py-16 md:grid-cols-[1.2fr_1fr] lg:px-10 lg:py-24 xl:gap-20">
+      <div className="relative grid items-center gap-10 px-4 pt-6 pb-12 sm:px-6 sm:pt-8 sm:pb-16 md:grid-cols-[1.2fr_1fr] lg:px-10 lg:pt-12 lg:pb-24 xl:gap-20">
         <div>
           <p className="entra flex items-center gap-2 text-[11px] uppercase tracking-[0.24em] text-oro-claro">
             <Destello size={10} className="text-oro" />

@@ -1,13 +1,10 @@
 /**
  * Piezas de la identidad: el monograma, el filete dorado y el destello.
  *
- * Están como SVG dibujado y no como imagen a propósito: pesan nada, se ven
- * nítidos en cualquier pantalla y toman el color del texto donde hace falta.
- * El día que quieras el logo original en alta, se reemplaza sólo `Monograma`.
- *
- * El monograma vive en su propio archivo porque necesita identificadores
- * únicos para sus degradados; se reexporta desde acá para que todo lo de la
- * marca se importe del mismo lugar.
+ * El filete y el destello son SVG dibujado: pesan nada y toman el color del
+ * texto. El monograma es el logo en imagen (`public/logo.webp`) y vive en su
+ * propio archivo; se reexporta desde acá para que todo lo de la marca se
+ * importe del mismo lugar.
  */
 
 export { Monograma } from './monograma'
