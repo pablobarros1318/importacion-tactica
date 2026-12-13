@@ -95,6 +95,9 @@ export function destacadosDePortada(
   })
 }
 
+/** El retraso de una pieza de la entrada animada (ver `.entra` en globals.css). */
+const retraso = (ms: number) => ({ '--d': `${ms}ms` }) as React.CSSProperties
+
 export function Banner({
   destacados,
   titulo,
@@ -104,6 +107,7 @@ export function Banner({
   titulo: string
   bajada: string
 }) {
+  const palabras = titulo.split(' ')
   return (
     // De borde a borde, como el banner de las tiendas: los márgenes negativos
     // le devuelven el relleno que `main` le pone al resto de la página, y el
@@ -112,28 +116,43 @@ export function Banner({
       {/* El brillo dorado de fondo: da profundidad sin otra foto que cargar. */}
       <div
         aria-hidden
-        className="pointer-events-none absolute -left-24 -top-24 h-96 w-96 rounded-full bg-oro/20 blur-3xl"
+        className="brilla pointer-events-none absolute -left-24 -top-24 h-96 w-96 rounded-full bg-oro/20 blur-3xl"
       />
       <div
         aria-hidden
-        className="pointer-events-none absolute -bottom-32 right-10 h-72 w-72 rounded-full bg-oro-claro/10 blur-3xl"
+        className="brilla pointer-events-none absolute -bottom-32 right-10 h-72 w-72 rounded-full bg-oro-claro/10 blur-3xl"
+        style={retraso(400)}
       />
 
       <div className="relative grid items-center gap-10 px-4 py-12 sm:px-6 sm:py-16 md:grid-cols-[1.2fr_1fr] lg:px-10 lg:py-24 xl:gap-20">
         <div>
-          <p className="flex items-center gap-2 text-[11px] uppercase tracking-[0.24em] text-oro-claro">
+          <p className="entra flex items-center gap-2 text-[11px] uppercase tracking-[0.24em] text-oro-claro">
             <Destello size={10} className="text-oro" />
             Hacemos que tu marca brille
           </p>
-          <h1 className="titulo mt-4 text-4xl leading-[1.05] sm:text-5xl lg:text-6xl xl:text-7xl">
-            {titulo}
+          <h1
+            aria-label={titulo}
+            className="titulo mt-4 text-4xl leading-[1.05] sm:text-5xl lg:text-6xl xl:text-7xl"
+          >
+            {/* Palabra por palabra, como si se fuera escribiendo. */}
+            {palabras.map((p, i) => (
+              <span key={i} aria-hidden>
+                <span className="entra inline-block" style={retraso(150 + i * 90)}>
+                  {p}
+                </span>{' '}
+              </span>
+            ))}
           </h1>
-          <p className="mt-5 max-w-lg text-sm leading-relaxed text-crema/75 sm:text-base">
+          <p
+            className="entra mt-5 max-w-lg text-sm leading-relaxed text-crema/75 sm:text-base"
+            style={retraso(250 + palabras.length * 90)}
+          >
             {bajada}
           </p>
           <a
             href="#productos"
-            className="mt-8 inline-flex items-center gap-2 rounded-full bg-oro px-7 py-3.5 text-sm font-medium text-tinta transition hover:bg-oro-claro"
+            className="entra mt-8 inline-flex items-center gap-2 rounded-full bg-oro px-7 py-3.5 text-sm font-medium text-tinta transition hover:bg-oro-claro"
+            style={retraso(400 + palabras.length * 90)}
           >
             Catálogo completo
             <span aria-hidden>→</span>
@@ -141,9 +160,11 @@ export function Banner({
         </div>
 
         {destacados.length > 0 ? (
-          <CarruselDestacados items={destacados} />
+          <div className="entra-costado" style={retraso(300)}>
+            <CarruselDestacados items={destacados} />
+          </div>
         ) : (
-          <div className="hidden justify-center md:flex">
+          <div className="entra-costado hidden justify-center md:flex" style={retraso(300)}>
             <Monograma className="h-56 w-56 opacity-90" />
           </div>
         )}
@@ -152,7 +173,7 @@ export function Banner({
       {/* Los beneficios son el pie del banner, no una tira aparte: así la
           portada termina en un solo corte y el menú de líneas, que aparece
           al pasarla, no se mezcla con sus letras. */}
-      <Beneficios />
+      <Beneficios desde={600 + palabras.length * 90} />
     </section>
   )
 }
@@ -214,11 +235,15 @@ const BENEFICIOS = [
   },
 ]
 
-function Beneficios() {
+function Beneficios({ desde = 0 }: { desde?: number }) {
   return (
     <ul className="relative grid grid-cols-2 border-t border-crema/10 bg-black/20 px-2 sm:px-4 lg:grid-cols-4 lg:px-8">
-      {BENEFICIOS.map((b) => (
-        <li key={b.titulo} className="flex items-start gap-3 px-2 py-4 sm:px-3 sm:py-5">
+      {BENEFICIOS.map((b, i) => (
+        <li
+          key={b.titulo}
+          className="entra flex items-start gap-3 px-2 py-4 sm:px-3 sm:py-5"
+          style={retraso(desde + i * 100)}
+        >
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-oro/40 bg-oro/10 text-oro-claro">
             <svg
               viewBox="0 0 24 24"

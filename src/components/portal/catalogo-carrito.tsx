@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { pesos, numero } from '@/lib/format'
 import { urlDeFoto } from '@/lib/imagenes'
@@ -164,6 +164,18 @@ export function CatalogoCarrito({
     [mirando, todas],
   )
 
+  // La primera fila de la tienda: los más vendidos, con stock, en su orden.
+  const destacadas = useMemo(
+    () =>
+      todas
+        .filter((f) => f.hayStock && puestoEnRanking(f) < Infinity)
+        .sort((a, b) => puestoEnRanking(a) - puestoEnRanking(b))
+        .slice(0, 12),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- puestoEnRanking sólo lee masVendidos
+    [todas, masVendidos],
+  )
+  const conFilaDestacada = rubro === null && !texto && destacadas.length > 0
+
   // La portada enlaza a un producto con `#producto-<id>`: se abre su ficha y
   // se baja hasta ella. El ancla se borra después, así el mismo enlace vuelve
   // a funcionar si se toca otra vez (el navegador sólo avisa cuando cambia).
@@ -231,6 +243,23 @@ export function CatalogoCarrito({
             />
           ) : (
             <>
+              {conFilaDestacada && (
+                <CarruselMasVendidos
+                  verTodos={() => setRubro(MAS_VENDIDOS)}
+                  items={destacadas.map((f) => (
+                    <Tarjeta
+                      key={f.clave}
+                      ficha={f}
+                      cesta={cesta}
+                      entrar={() => {
+                        setAbrirEn(null)
+                        setMirando(f.clave)
+                      }}
+                    />
+                  ))}
+                />
+              )}
+
               {/* La barra de la grilla: qué se está mirando y cuánto hay a la
                   izquierda; buscar, disponibilidad y orden a la derecha. */}
               <div className="mb-5 flex flex-wrap items-end gap-3 border-b border-arena pb-3">
@@ -348,6 +377,102 @@ export function CatalogoCarrito({
         </section>
       )}
     </div>
+  )
+}
+
+/** Cada cuánto corre una tarjeta la fila de los más vendidos. */
+const PASO_MS = 3500
+
+/**
+ * La primera fila de la tienda: los más vendidos, de a 2 en el celular, 3 en
+ * la tablet y 4 en la compu, corriendo solos de a una tarjeta. Al llegar al
+ * final vuelve al principio.
+ *
+ * Es un contenedor con scroll horizontal y no un `translateX`: así se desliza
+ * con el dedo sin código extra y el ancho de cada tarjeta lo decide el CSS
+ * según la pantalla. Se queda quieta mientras alguien la toca o tiene el mouse
+ * encima (puede estar por apretar "Agregar"), y cuando el sistema pide menos
+ * movimiento.
+ */
+function CarruselMasVendidos({ items, verTodos }: { items: ReactNode[]; verTodos: () => void }) {
+  const pista = useRef<HTMLDivElement>(null)
+  const [quieto, setQuieto] = useState(false)
+
+  const correr = (dir: 1 | -1) => {
+    const el = pista.current
+    const primera = el?.firstElementChild as HTMLElement | null
+    if (!el || !primera) return
+    const paso = primera.offsetWidth + parseFloat(getComputedStyle(el).columnGap || '0')
+    const alFinal = el.scrollLeft + el.clientWidth >= el.scrollWidth - 4
+    const alPrincipio = el.scrollLeft <= 4
+    if (dir === 1 && alFinal) el.scrollTo({ left: 0, behavior: 'smooth' })
+    else if (dir === -1 && alPrincipio) el.scrollTo({ left: el.scrollWidth, behavior: 'smooth' })
+    else el.scrollBy({ left: dir * paso, behavior: 'smooth' })
+  }
+
+  useEffect(() => {
+    if (quieto || items.length < 2) return
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const t = window.setInterval(() => {
+      // Con la pestaña de fondo no tiene sentido moverla.
+      if (!document.hidden) correr(1)
+    }, PASO_MS)
+    return () => window.clearInterval(t)
+  }, [quieto, items.length])
+
+  return (
+    <section
+      aria-label="Más vendidos"
+      aria-roledescription="carrusel"
+      className="mb-10"
+      onMouseEnter={() => setQuieto(true)}
+      onMouseLeave={() => setQuieto(false)}
+      onFocus={() => setQuieto(true)}
+      onBlur={() => setQuieto(false)}
+      onTouchStart={() => setQuieto(true)}
+      onTouchEnd={() => setQuieto(false)}
+    >
+      <div className="mb-5 flex items-end gap-3 border-b border-arena pb-3">
+        <div className="mr-auto">
+          <h2 className="titulo text-2xl text-tinta">Más vendidos</h2>
+          <p className="text-xs text-tinta-suave">Lo que más se llevan nuestros clientes</p>
+        </div>
+        <button
+          type="button"
+          onClick={verTodos}
+          className="text-sm text-tinta-suave underline decoration-oro underline-offset-4 hover:text-tinta"
+        >
+          Ver todos
+        </button>
+        <div className="flex gap-1.5">
+          {([-1, 1] as const).map((dir) => (
+            <button
+              key={dir}
+              type="button"
+              onClick={() => correr(dir)}
+              aria-label={dir === 1 ? 'Siguientes' : 'Anteriores'}
+              className="flex h-8 w-8 items-center justify-center rounded-full border border-arena bg-crema-hueso text-tinta transition hover:border-tinta"
+            >
+              <span aria-hidden>{dir === 1 ? '›' : '‹'}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div
+        ref={pista}
+        className="flex snap-x snap-mandatory gap-x-3 overflow-x-auto pb-2 [scrollbar-width:none] sm:gap-x-5 [&::-webkit-scrollbar]:hidden"
+      >
+        {items.map((it, i) => (
+          <div
+            key={i}
+            className="w-[calc((100%-0.75rem)/2)] shrink-0 snap-start sm:w-[calc((100%-2.5rem)/3)] lg:w-[calc((100%-3.75rem)/4)]"
+          >
+            {it}
+          </div>
+        ))}
+      </div>
+    </section>
   )
 }
 

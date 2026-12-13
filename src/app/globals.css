@@ -123,8 +123,53 @@ body {
   animation: aparece 250ms ease-out;
 }
 
+/*
+ * La entrada de la portada: cada pieza sube y se enfoca, una detrás de otra.
+ * Corre una sola vez, cuando la página carga; el retraso de cada pieza va en
+ * `--d` (en el elemento, vía `style`).
+ */
+@keyframes entra {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+    filter: blur(6px);
+  }
+}
+
+@keyframes entra-costado {
+  from {
+    opacity: 0;
+    transform: translateX(40px) scale(0.96);
+  }
+}
+
+@keyframes brilla {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+
+.entra {
+  animation: entra 800ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation-delay: var(--d, 0ms);
+}
+
+.entra-costado {
+  animation: entra-costado 1000ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation-delay: var(--d, 0ms);
+}
+
+.brilla {
+  animation: brilla 1800ms ease-out both;
+  animation-delay: var(--d, 0ms);
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .aparece {
+  .aparece,
+  .entra,
+  .entra-costado,
+  .brilla {
     animation: none;
   }
 }
