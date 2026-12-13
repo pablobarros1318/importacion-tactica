@@ -13,7 +13,11 @@ export const PROVEEDORES_ENVIO = [
     // tipos de envío del correo.
     seguimiento: 'https://www.correoargentino.com.ar/formularios/e-commerce',
   },
-  { valor: 'via_cargo', nombre: 'Vía Cargo', seguimiento: null },
+  {
+    valor: 'via_cargo',
+    nombre: 'Vía Cargo',
+    seguimiento: 'https://viacargo.com.ar/seguimiento-de-envio/',
+  },
   { valor: 'otro', nombre: 'Otro', seguimiento: null },
 ] as const
 
