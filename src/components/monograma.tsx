@@ -1,7 +1,7 @@
 /**
  * El logo: el "IT" dorado dentro de la mira, con el nombre abajo.
  *
- * Es la imagen de `public/logo.webp`, recortada en círculo con el fondo
+ * Es la imagen de `public/logo-2027.webp`, con el fondo
  * transparente para que se apoye igual sobre la crema que sobre la tinta.
  *
  * El tamaño se puede dar por `size` o por clases (`className="h-24 w-24"`),
@@ -17,7 +17,7 @@ export function Monograma({
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
-      src="/logo.webp"
+      src="/logo-2027.webp"
       width={size}
       height={size}
       alt="Importación Táctica"

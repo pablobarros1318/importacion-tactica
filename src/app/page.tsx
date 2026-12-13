@@ -40,7 +40,7 @@ export default async function Portada() {
           <Banner
             destacados={destacadosDePortada(productos, masVendidos)}
             titulo="Tu marca empieza por un buen envase"
-            bajada="Frascos, decants e insumos para trabajar prolijo. Los precios bajan por cantidad: cuanto más llevás, menos te sale cada uno."
+            bajada="Insumos para decants."
           />
 
           {productos.length === 0 ? (

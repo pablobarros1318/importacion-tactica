@@ -2,7 +2,7 @@
  * Piezas de la identidad: el monograma, el filete dorado y el destello.
  *
  * El filete y el destello son SVG dibujado: pesan nada y toman el color del
- * texto. El monograma es el logo en imagen (`public/logo.webp`) y vive en su
+ * texto. El monograma es el logo en imagen (`public/logo-2027.webp`) y vive en su
  * propio archivo; se reexporta desde acá para que todo lo de la marca se
  * importe del mismo lugar.
  */
