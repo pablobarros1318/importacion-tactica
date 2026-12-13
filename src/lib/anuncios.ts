@@ -1,0 +1,75 @@
+/**
+ * El banner de la landing, entre los más vendidos y la tienda. Con una sola
+ * lámina es un banner fijo; si se agregan más, pasa a ser un carrusel que las
+ * va rotando en este orden.
+ *
+ * Hay dos clases de lámina:
+ *
+ * - `texto`: un diseño armado acá mismo, con la tipografía y los colores de la
+ *   marca. Para manifiestos, promociones o novedades sin foto. En `bajada`,
+ *   lo que va entre **dobles asteriscos** sale en dorado.
+ *
+ * - `imagen`: un diseño propio (de Canva, Photoshop…). Se copia el archivo a
+ *   `public/anuncios/` y se pone acá su ruta, por ejemplo
+ *   `/anuncios/promo-diciembre.jpg`. Conviene que sea apaisada (unos 1600×600);
+ *   para el celular se puede dar otra más cuadrada en `imagenMovil`.
+ *
+ * Para sacar una lámina, se borra (o se comenta) su bloque.
+ */
+
+export type Anuncio =
+  | {
+      tipo: 'texto'
+      /** Única entre las láminas. */
+      id: string
+      /** Fondo crema (como el posteo) u oscuro (como la portada). */
+      tema: 'claro' | 'oscuro'
+      /** El rótulo chico de arriba: "Novedad", "Promoción"… */
+      etiqueta?: string
+      /** La primera línea del título. */
+      titulo: string
+      /** La segunda línea, grande y en dorado. */
+      destacado?: string
+      bajada?: string
+      /** Las palabras espaciadas del pie, separadas por puntitos. */
+      pie?: string[]
+      /** La línea dorada debajo del pie. */
+      subpie?: string
+      boton?: { texto: string; href: string }
+      /** El dibujo de la derecha. */
+      ilustracion?: 'frascos' | 'monograma'
+      /**
+       * Una foto para la derecha en lugar del dibujo, desde `public/` (por
+       * ejemplo `/anuncios/decants.webp`). Mejor con fondo transparente: así
+       * se apoya sobre el fondo de la lámina.
+       */
+      foto?: string
+      /** Lo que muestra la foto, para quien no la ve. */
+      fotoAlt?: string
+    }
+  | {
+      tipo: 'imagen'
+      id: string
+      src: string
+      /** Otra versión para pantallas angostas (opcional). */
+      srcMovil?: string
+      /** Lo que dice la imagen, para quien no la ve. */
+      alt: string
+      /** A dónde lleva al tocarla (opcional): `#productos`, un link… */
+      href?: string
+    }
+
+export const ANUNCIOS: Anuncio[] = [
+  {
+    tipo: 'texto',
+    id: 'manifiesto',
+    tema: 'claro',
+    titulo: 'No vendemos',
+    destacado: 'perfumes.',
+    bajada: 'Vendemos la presentación que hace que un perfume se vea **increíble.**',
+    pie: ['Decants', 'Atomizadores', 'Accesorios'],
+    subpie: 'Para emprendedores',
+    foto: '/anuncios/decants.webp',
+    fotoAlt: 'Atomizadores, Decants de vidrio de distintos tamaños',
+  },
+]

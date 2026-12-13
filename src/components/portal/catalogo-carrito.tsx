@@ -30,6 +30,7 @@ import { useCesta } from '@/components/portal/use-cesta'
 import { FichaProducto } from '@/components/portal/ficha-producto'
 import { ContadorCantidad } from '@/components/portal/contador-cantidad'
 import { MAS_VENDIDOS, MenuRubros } from '@/components/portal/menu-rubros'
+import { Revelar, retrasoDe, useRevelar } from '@/components/portal/revelar'
 
 // Los tipos viven en un módulo neutro —los usa la página, que corre en el
 // servidor— y se reexportan acá para no tener que tocar las dos pantallas que
@@ -77,6 +78,7 @@ export function CatalogoCarrito({
   publico = false,
   masVendidos = [],
   fotosCategoria = {},
+  entreSecciones,
 }: {
   productos: Producto[]
   categorias: Categoria[]
@@ -86,6 +88,8 @@ export function CatalogoCarrito({
   fotosCategoria?: FotosCategoria
   /** La vidriera abierta, sin cuenta: su carrito es otro (`/carrito`). */
   publico?: boolean
+  /** Lo que va entre los más vendidos y la tienda (el carrusel de anuncios). */
+  entreSecciones?: ReactNode
 }) {
   const { cesta, lineas, total, resumenCantidad, cortos } = useCesta(productos, categorias)
   const { minimoDe } = cesta
@@ -194,7 +198,12 @@ export function CatalogoCarrito({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- puestoEnRanking sólo lee masVendidos
     [todas, masVendidos],
   )
-  const conFilaDestacada = rubro === null && !texto && destacadas.length > 0
+
+  /** Baja hasta la tienda: la fila de más vendidos y los anuncios quedan arriba. */
+  const irALaTienda = (id = 'grilla') =>
+    requestAnimationFrame(() =>
+      document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+    )
 
   // La portada enlaza a un producto con `#producto-<id>`: se abre su ficha y
   // se baja hasta ella. El ancla se borra después, así el mismo enlace vuelve
@@ -232,200 +241,212 @@ export function CatalogoCarrito({
         : (categorias.find((c) => c.id === rubro)?.nombre ?? 'Productos')
 
   return (
-    <div id="productos" className="scroll-mt-48 space-y-8">
-      <MenuRubros
-        categorias={categorias}
-        fichas={todas}
-        hayMasVendidos={masVendidos.length > 0}
-        rubro={rubro}
-        elegir={(v) => {
-          setRubro(v)
-          setMirando(null)
-        }}
-      />
+    <div className="space-y-12 sm:space-y-16">
+      {/* La fila de los más vendidos va antes que todo: es lo primero que se
+          ve al pasar la portada, como la vidriera de una tienda. */}
+      {destacadas.length > 0 && (
+        <CarruselMasVendidos
+          verTodos={() => {
+            setRubro(MAS_VENDIDOS)
+            setMirando(null)
+            irALaTienda('productos')
+          }}
+          items={destacadas.map((f, i) => (
+            <Tarjeta
+              key={f.clave}
+              ficha={f}
+              cesta={cesta}
+              orden={i}
+              entrar={() => {
+                setAbrirEn(null)
+                setMirando(f.clave)
+                irALaTienda()
+              }}
+            />
+          ))}
+        />
+      )}
 
-      {/* Sin columna lateral: las líneas están en el menú de arriba, las
-          subcategorías en las burbujas que cuelgan de él, y la grilla usa el
-          ancho entero. */}
-      <div>
-        <div id="grilla" className="scroll-mt-48">
-          {ficha ? (
-            <>
-              <FichaProducto
-                // La clave reinicia la ficha cuando se llega a otra variante.
-                key={`${ficha.clave}:${abrirEn ?? ''}`}
-                ficha={ficha}
-                cesta={cesta}
-                inicial={abrirEn}
-                volver={() => {
-                  setMirando(null)
-                  setAbrirEn(null)
-                }}
-              />
+      {entreSecciones}
 
-              {combinables.length > 0 && (
-                <section data-combinables className="mt-12 border-t border-arena pt-8">
-                  <h3 className="titulo text-xl text-tinta">También podés combinarlos con</h3>
-                  <p className="mt-1 text-sm text-tinta-suave">
-                    Son de la misma línea: las cantidades suman juntas para el mínimo y
-                    para el escalón de precio.
+      {/* Desde acá empieza la tienda: el menú de líneas aparece recién
+          cuando su borde de arriba pasa por debajo del encabezado. */}
+      <div id="productos" data-tienda className="scroll-mt-48 space-y-8">
+        <MenuRubros
+          categorias={categorias}
+          fichas={todas}
+          hayMasVendidos={masVendidos.length > 0}
+          rubro={rubro}
+          elegir={(v) => {
+            setRubro(v)
+            setMirando(null)
+          }}
+        />
+
+        {/* Sin columna lateral: las líneas están en el menú de arriba, las
+            subcategorías en las burbujas que cuelgan de él, y la grilla usa el
+            ancho entero. */}
+        <div>
+          <div id="grilla" className="scroll-mt-48">
+            {ficha ? (
+              <>
+                <FichaProducto
+                  // La clave reinicia la ficha cuando se llega a otra variante.
+                  key={`${ficha.clave}:${abrirEn ?? ''}`}
+                  ficha={ficha}
+                  cesta={cesta}
+                  inicial={abrirEn}
+                  volver={() => {
+                    setMirando(null)
+                    setAbrirEn(null)
+                  }}
+                />
+
+                {combinables.length > 0 && (
+                  <section data-combinables className="mt-12 border-t border-arena pt-8">
+                    <h3 className="titulo text-xl text-tinta">También podés combinarlos con</h3>
+                    <p className="mt-1 text-sm text-tinta-suave">
+                      Son de la misma línea: las cantidades suman juntas para el mínimo y
+                      para el escalón de precio.
+                    </p>
+                    <div className="mt-5 grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 sm:gap-x-5 sm:gap-y-8 lg:grid-cols-4 xl:grid-cols-5">
+                      {combinables.map((f, i) => (
+                        <Tarjeta
+                          key={f.clave}
+                          ficha={f}
+                          cesta={cesta}
+                          orden={i}
+                          entrar={() => {
+                            setAbrirEn(null)
+                            setMirando(f.clave)
+                            irALaTienda()
+                          }}
+                        />
+                      ))}
+                    </div>
+                  </section>
+                )}
+              </>
+            ) : (
+              <>
+                {/* La barra de la grilla: qué se está mirando y cuánto hay a la
+                    izquierda; buscar, disponibilidad y orden a la derecha. */}
+                <div className="mb-5 flex flex-wrap items-end gap-3 border-b border-arena pb-3">
+                  <div className="mr-auto">
+                    <h2 className="titulo text-2xl text-tinta">{titulo}</h2>
+                    <p className="text-xs text-tinta-suave">
+                      {numero(ordenadas.length)} {ordenadas.length === 1 ? 'producto' : 'productos'}
+                      {texto && ` con "${busqueda.trim()}"`}
+                    </p>
+                  </div>
+                  <label className="relative w-full sm:w-64">
+                    <span className="sr-only">Buscar en el catálogo</span>
+                    <svg
+                      viewBox="0 0 24 24"
+                      width={16}
+                      height={16}
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth={1.8}
+                      strokeLinecap="round"
+                      aria-hidden
+                      className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-tinta-suave/70"
+                    >
+                      <path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14Zm5-2 4.5 4.5" />
+                    </svg>
+                    <input
+                      type="search"
+                      value={busqueda}
+                      onChange={(e) => {
+                        setBusqueda(e.target.value)
+                        setMirando(null)
+                      }}
+                      placeholder="Buscar: 10 ml, dorada…"
+                      className="w-full rounded-full border border-arena bg-crema-hueso py-1.5 pl-9 pr-4 text-sm text-tinta outline-none placeholder:text-tinta-suave/60 focus:border-oro"
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setSoloStock((x) => !x)}
+                    aria-pressed={soloStock}
+                    title="Lo que no hay ahora igual se puede encargar: te avisamos cuando llega."
+                    className={[
+                      'rounded-full border px-3.5 py-1.5 text-sm whitespace-nowrap transition',
+                      soloStock
+                        ? 'border-tinta bg-tinta text-crema-hueso'
+                        : 'border-arena bg-crema-hueso text-tinta-suave hover:text-tinta',
+                    ].join(' ')}
+                  >
+                    Sólo con stock
+                  </button>
+                  <label className="flex items-center gap-2 text-sm text-tinta-suave">
+                    <span className="hidden sm:inline">Ordenar</span>
+                    <select
+                      value={orden}
+                      onChange={(e) => setOrden(e.target.value as Orden)}
+                      className="rounded-full border border-arena bg-crema-hueso px-3 py-1.5 text-sm text-tinta outline-none focus:border-oro"
+                    >
+                      <option value="destacados">Destacados</option>
+                      <option value="precio-asc">Menor precio</option>
+                      <option value="precio-desc">Mayor precio</option>
+                      <option value="nombre">A — Z</option>
+                    </select>
+                  </label>
+                </div>
+
+                {ordenadas.length === 0 ? (
+                  <p className="rounded-lg border border-dashed border-arena px-6 py-16 text-center text-sm text-tinta-suave">
+                    {texto
+                      ? `No encontramos nada con "${busqueda.trim()}".`
+                      : 'Todavía no hay nada publicado en este rubro.'}
                   </p>
-                  <div className="mt-5 grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 sm:gap-x-5 sm:gap-y-8 lg:grid-cols-4 xl:grid-cols-5">
-                    {combinables.map((f) => (
+                ) : (
+                  <div className="grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 sm:gap-x-5 sm:gap-y-8 lg:grid-cols-4 xl:grid-cols-5">
+                    {ordenadas.map((f, i) => (
                       <Tarjeta
                         key={f.clave}
                         ficha={f}
                         cesta={cesta}
+                        orden={i}
                         entrar={() => {
                           setAbrirEn(null)
                           setMirando(f.clave)
-                          requestAnimationFrame(() =>
-                            document
-                              .getElementById('grilla')
-                              ?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
-                          )
                         }}
                       />
                     ))}
                   </div>
-                </section>
-              )}
-            </>
-          ) : (
-            <>
-              {conFilaDestacada && (
-                <CarruselMasVendidos
-                  verTodos={() => setRubro(MAS_VENDIDOS)}
-                  items={destacadas.map((f) => (
-                    <Tarjeta
-                      key={f.clave}
-                      ficha={f}
-                      cesta={cesta}
-                      entrar={() => {
-                        setAbrirEn(null)
-                        setMirando(f.clave)
-                      }}
-                    />
-                  ))}
-                />
-              )}
-
-              {/* La barra de la grilla: qué se está mirando y cuánto hay a la
-                  izquierda; buscar, disponibilidad y orden a la derecha. */}
-              <div className="mb-5 flex flex-wrap items-end gap-3 border-b border-arena pb-3">
-                <div className="mr-auto">
-                  <h2 className="titulo text-2xl text-tinta">{titulo}</h2>
-                  <p className="text-xs text-tinta-suave">
-                    {numero(ordenadas.length)} {ordenadas.length === 1 ? 'producto' : 'productos'}
-                    {texto && ` con "${busqueda.trim()}"`}
-                  </p>
-                </div>
-                <label className="relative w-full sm:w-64">
-                  <span className="sr-only">Buscar en el catálogo</span>
-                  <svg
-                    viewBox="0 0 24 24"
-                    width={16}
-                    height={16}
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth={1.8}
-                    strokeLinecap="round"
-                    aria-hidden
-                    className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-tinta-suave/70"
-                  >
-                    <path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14Zm5-2 4.5 4.5" />
-                  </svg>
-                  <input
-                    type="search"
-                    value={busqueda}
-                    onChange={(e) => {
-                      setBusqueda(e.target.value)
-                      setMirando(null)
-                    }}
-                    placeholder="Buscar: 10 ml, dorada…"
-                    className="w-full rounded-full border border-arena bg-crema-hueso py-1.5 pl-9 pr-4 text-sm text-tinta outline-none placeholder:text-tinta-suave/60 focus:border-oro"
-                  />
-                </label>
-                <button
-                  type="button"
-                  onClick={() => setSoloStock((x) => !x)}
-                  aria-pressed={soloStock}
-                  title="Lo que no hay ahora igual se puede encargar: te avisamos cuando llega."
-                  className={[
-                    'rounded-full border px-3.5 py-1.5 text-sm whitespace-nowrap transition',
-                    soloStock
-                      ? 'border-tinta bg-tinta text-crema-hueso'
-                      : 'border-arena bg-crema-hueso text-tinta-suave hover:text-tinta',
-                  ].join(' ')}
-                >
-                  Sólo con stock
-                </button>
-                <label className="flex items-center gap-2 text-sm text-tinta-suave">
-                  <span className="hidden sm:inline">Ordenar</span>
-                  <select
-                    value={orden}
-                    onChange={(e) => setOrden(e.target.value as Orden)}
-                    className="rounded-full border border-arena bg-crema-hueso px-3 py-1.5 text-sm text-tinta outline-none focus:border-oro"
-                  >
-                    <option value="destacados">Destacados</option>
-                    <option value="precio-asc">Menor precio</option>
-                    <option value="precio-desc">Mayor precio</option>
-                    <option value="nombre">A — Z</option>
-                  </select>
-                </label>
-              </div>
-
-              {ordenadas.length === 0 ? (
-                <p className="rounded-lg border border-dashed border-arena px-6 py-16 text-center text-sm text-tinta-suave">
-                  {texto
-                    ? `No encontramos nada con "${busqueda.trim()}".`
-                    : 'Todavía no hay nada publicado en este rubro.'}
-                </p>
-              ) : (
-                <div className="grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 sm:gap-x-5 sm:gap-y-8 lg:grid-cols-4 xl:grid-cols-5">
-                  {ordenadas.map((f) => (
-                    <Tarjeta
-                      key={f.clave}
-                      ficha={f}
-                      cesta={cesta}
-                      entrar={() => {
-                        setAbrirEn(null)
-                        setMirando(f.clave)
-                      }}
-                    />
-                  ))}
-                </div>
-              )}
-            </>
-          )}
-        </div>
-      </div>
-
-      {/* El resumen al pie mientras se elige. Revisar y confirmar se hace en la
-          página del carrito. */}
-      {lineas.length > 0 && (
-        <section
-          data-carrito
-          className="sticky bottom-3 z-20 rounded-xl border border-oro-claro bg-crema-hueso px-4 py-3 shadow-[0_8px_30px_rgba(35,38,44,0.14)]"
-        >
-          <div className="flex items-center gap-3">
-            <p className="titulo min-w-0 flex-1 text-lg text-tinta">
-              {resumenCantidad} · <span className="tabular-nums">{pesos(total)}</span>
-            </p>
-            <Link
-              href={publico ? '/carrito' : '/portal/carrito'}
-              className="shrink-0 rounded-lg bg-tinta px-5 py-2.5 text-sm font-medium text-crema-hueso transition hover:bg-tinta/90"
-            >
-              Ver carrito
-            </Link>
+                )}
+              </>
+            )}
           </div>
-          {cortos.length > 0 && (
-            <p role="status" className="mt-1.5 text-xs text-red-700">
-              {cortos.join(' · ')}.
-            </p>
-          )}
-        </section>
-      )}
+        </div>
+
+        {/* El resumen al pie mientras se elige. Revisar y confirmar se hace en la
+            página del carrito. */}
+        {lineas.length > 0 && (
+          <section
+            data-carrito
+            className="sticky bottom-3 z-20 rounded-xl border border-oro-claro bg-crema-hueso px-4 py-3 shadow-[0_8px_30px_rgba(35,38,44,0.14)]"
+          >
+            <div className="flex items-center gap-3">
+              <p className="titulo min-w-0 flex-1 text-lg text-tinta">
+                {resumenCantidad} · <span className="tabular-nums">{pesos(total)}</span>
+              </p>
+              <Link
+                href={publico ? '/carrito' : '/portal/carrito'}
+                className="shrink-0 rounded-lg bg-tinta px-5 py-2.5 text-sm font-medium text-crema-hueso transition hover:bg-tinta/90"
+              >
+                Ver carrito
+              </Link>
+            </div>
+            {cortos.length > 0 && (
+              <p role="status" className="mt-1.5 text-xs text-red-700">
+                {cortos.join(' · ')}.
+              </p>
+            )}
+          </section>
+        )}
+      </div>
     </div>
   )
 }
@@ -474,7 +495,6 @@ function CarruselMasVendidos({ items, verTodos }: { items: ReactNode[]; verTodos
     <section
       aria-label="Más vendidos"
       aria-roledescription="carrusel"
-      className="mb-10"
       onMouseEnter={() => setQuieto(true)}
       onMouseLeave={() => setQuieto(false)}
       onFocus={() => setQuieto(true)}
@@ -482,10 +502,13 @@ function CarruselMasVendidos({ items, verTodos }: { items: ReactNode[]; verTodos
       onTouchStart={() => setQuieto(true)}
       onTouchEnd={() => setQuieto(false)}
     >
-      <div className="mb-5 flex items-end gap-3 border-b border-arena pb-3">
+      <Revelar className="mb-6 flex items-end gap-3 border-b border-arena pb-3">
         <div className="mr-auto">
-          <h2 className="titulo text-2xl text-tinta">Más vendidos</h2>
-          <p className="text-xs text-tinta-suave">Lo que más se llevan nuestros clientes</p>
+          <p className="text-[11px] font-medium uppercase tracking-[0.24em] text-oro-oscuro">
+            Los favoritos
+          </p>
+          <h2 className="titulo mt-1 text-3xl text-tinta sm:text-4xl">Más vendidos</h2>
+          <p className="mt-1 text-xs text-tinta-suave">Lo que más se llevan nuestros clientes</p>
         </div>
         <button
           type="button"
@@ -507,7 +530,7 @@ function CarruselMasVendidos({ items, verTodos }: { items: ReactNode[]; verTodos
             </button>
           ))}
         </div>
-      </div>
+      </Revelar>
 
       <div
         ref={pista}
@@ -539,11 +562,24 @@ function Tarjeta({
   ficha,
   cesta,
   entrar,
+  orden = 0,
 }: {
   ficha: Ficha
   cesta: Cesta
   entrar: () => void
+  /** Su lugar en la grilla: escalona la entrada de las que asoman juntas. */
+  orden?: number
 }) {
+  const [ref, vista] = useRevelar<HTMLElement>()
+  // La foto entra con un fundido cuando termina de bajar; mientras tanto, el
+  // reflejo que barre el recuadro dice que algo está por llegar.
+  const [cargada, setCargada] = useState(false)
+  const img = useRef<HTMLImageElement>(null)
+  useEffect(() => {
+    // Si ya estaba en la caché, `load` pudo haber pasado antes de hidratar.
+    if (img.current?.complete) setCargada(true)
+  }, [])
+
   const una = ficha.variantes.length === 1 ? ficha.variantes[0] : null
   const p = una ?? ficha.portada
   // La tapa es la foto de grupo de la subcategoría (todos los colores juntos)
@@ -615,14 +651,20 @@ function Tarjeta({
       // busca "Linea Color", no "DEC-5-PLA"— pero desde afuera sigue siendo la
       // única forma de decir "esta tarjeta y no otra".
       data-skus={ficha.variantes.map((x) => x.sku).join(' ')}
-      className="group flex flex-col"
+      ref={ref}
+      data-visible={vista || undefined}
+      // En una fila entran de a cinco como mucho: más retraso que eso ya se
+      // sentiría lento.
+      style={retrasoDe((orden % 5) * 90)}
+      className="revelar group flex flex-col"
     >
       <button
         type="button"
         onClick={entrar}
         aria-label={`Ver ${ficha.nombre}`}
         className={[
-          'relative block aspect-square overflow-hidden rounded-lg bg-crema-hueso text-left transition',
+          'relative block aspect-square overflow-hidden rounded-lg text-left transition duration-300 group-hover:-translate-y-1',
+          foto && !cargada ? 'cargando-foto' : 'bg-crema-hueso',
           puestas > 0
             ? 'ring-2 ring-oro'
             : 'ring-1 ring-arena group-hover:shadow-[0_12px_30px_rgba(35,38,44,0.12)]',
@@ -632,11 +674,15 @@ function Tarjeta({
           <>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
+              ref={img}
               src={foto}
               alt={ficha.nombre}
               loading="lazy"
+              onLoad={() => setCargada(true)}
+              onError={() => setCargada(true)}
               className={[
-                'h-full w-full bg-white object-contain transition duration-500',
+                'h-full w-full bg-white object-contain transition duration-700',
+                cargada ? 'scale-100 opacity-100' : 'scale-105 opacity-0',
                 otra ? 'group-hover:opacity-0' : '',
                 ficha.hayStock ? '' : 'grayscale-[40%]',
               ].join(' ')}

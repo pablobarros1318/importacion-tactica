@@ -4,6 +4,8 @@ import type { Metadata } from 'next'
 import { getPerfil } from '@/lib/auth'
 import { CatalogoCarrito } from '@/components/portal/catalogo-carrito'
 import { leerCatalogoOVacio } from '@/lib/catalogo-publico'
+import { ANUNCIOS } from '@/lib/anuncios'
+import { CarruselAnuncios } from '@/components/portal/carrusel-anuncios'
 import { CabeceraPublica } from '@/components/portal/cabecera-publica'
 import {
   Banner,
@@ -53,6 +55,7 @@ export default async function Portada() {
               categorias={categorias}
               masVendidos={masVendidos}
               fotosCategoria={fotosCategoria}
+              entreSecciones={<CarruselAnuncios anuncios={ANUNCIOS} />}
               publico
             />
           )}

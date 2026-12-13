@@ -2,6 +2,8 @@ import { requireCliente } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
 import { CatalogoCarrito } from '@/components/portal/catalogo-carrito'
 import { leerCatalogoOVacio } from '@/lib/catalogo-publico'
+import { ANUNCIOS } from '@/lib/anuncios'
+import { CarruselAnuncios } from '@/components/portal/carrusel-anuncios'
 import {
   Banner,
   destacadosDePortada,
@@ -37,6 +39,7 @@ export default async function PortalCatalogo() {
           categorias={categorias}
           masVendidos={masVendidos}
           fotosCategoria={fotosCategoria}
+          entreSecciones={<CarruselAnuncios anuncios={ANUNCIOS} />}
         />
       )}
     </div>

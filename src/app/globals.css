@@ -173,3 +173,119 @@ body {
     animation: none;
   }
 }
+
+/*
+ * Lo que aparece al entrar en pantalla: las tarjetas de la tienda y las
+ * secciones de la landing. `useRevelar` le pone `data-visible` la primera vez
+ * que asoma; el escalonado entre tarjetas va en `--d`.
+ */
+.revelar {
+  opacity: 0;
+  transform: translateY(28px) scale(0.97);
+  transition:
+    opacity 700ms cubic-bezier(0.2, 0.7, 0.2, 1),
+    transform 700ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  transition-delay: var(--d, 0ms);
+}
+
+.revelar[data-visible] {
+  opacity: 1;
+  transform: none;
+}
+
+/* El reflejo que barre la foto mientras carga, como las tiendas grandes. */
+@keyframes barrido {
+  from {
+    background-position: 150% 0;
+  }
+  to {
+    background-position: -50% 0;
+  }
+}
+
+.cargando-foto {
+  background-color: var(--color-crema-suave);
+  background-image: linear-gradient(
+    100deg,
+    transparent 30%,
+    rgb(255 255 255 / 0.85) 50%,
+    transparent 70%
+  );
+  background-size: 200% 100%;
+  animation: barrido 1.4s ease-in-out infinite;
+}
+
+/*
+ * El carrusel de anuncios. Las piezas con `.entra` de cada lámina vuelven a
+ * correr cada vez que la lámina pasa al frente: mientras está atrás se les
+ * saca la animación, y al volver a ponérsela arranca de cero.
+ */
+.anuncio[data-activa="false"] .entra,
+.anuncio[data-activa="false"] .sube {
+  animation: none;
+  opacity: 0;
+}
+
+/* Los frascos del manifiesto: suben uno detrás de otro y después flotan. */
+@keyframes sube {
+  from {
+    opacity: 0;
+    transform: translateY(60px);
+  }
+}
+
+@keyframes flota {
+  50% {
+    transform: translateY(-8px);
+  }
+}
+
+.sube {
+  animation:
+    sube 1100ms cubic-bezier(0.2, 0.7, 0.2, 1) both,
+    flota 6s ease-in-out 1100ms infinite;
+  animation-delay: var(--d, 0ms), calc(var(--d, 0ms) + 1100ms);
+}
+
+/* La rayita que se va llenando: cuando termina, pasa a la lámina siguiente. */
+@keyframes progreso {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.progreso {
+  transform-origin: left;
+  animation: progreso var(--t, 7000ms) linear both;
+}
+
+/* La foto de un diseño propio se acerca de a poco mientras está al frente. */
+@keyframes acerca {
+  from {
+    transform: scale(1);
+  }
+  to {
+    transform: scale(1.06);
+  }
+}
+
+.anuncio[data-activa="true"] .acerca {
+  animation: acerca 9s ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .revelar {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+  .cargando-foto,
+  .sube,
+  .acerca,
+  .progreso {
+    animation: none;
+  }
+}
