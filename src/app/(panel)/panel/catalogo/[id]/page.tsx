@@ -295,16 +295,34 @@ export default async function DetalleProducto({
         </section>
       )}
 
-      <section id="variantes" className="scroll-mt-4 rounded-lg border border-stone-200 bg-white">
-        <div className="border-b border-stone-100 px-4 py-3">
-          <h2 className="font-medium">Variantes</h2>
-          <p className="mt-0.5 text-xs text-stone-500">
-            Cada variante es un SKU con su propio stock, precio y — si es armada — su receta.
-          </p>
-        </div>
-
-        {filtros.length > 0 && (
-          <div className="space-y-2 border-b border-stone-100 bg-stone-50/60 px-4 py-3">
+      {/* Los filtros, en su propio bloque arriba de las variantes: el ancla
+          `#variantes` cae acá, así al elegir uno se siguen viendo los filtros. */}
+      {filtros.length > 0 && (
+        <section
+          id="variantes"
+          aria-label="Filtros de variantes"
+          className="scroll-mt-4 rounded-lg border border-stone-300 bg-stone-50"
+        >
+          <div className="flex flex-wrap items-center gap-3 border-b border-stone-200 px-4 py-2.5">
+            <h2 className="text-xs font-semibold uppercase tracking-[0.14em] text-stone-700">
+              Filtros de variantes
+            </h2>
+            <span className="text-xs text-stone-500">
+              {hayFiltro
+                ? `Mostrando ${numero(visibles.length)} de ${numero(variantes.length)}`
+                : `${numero(variantes.length)} variantes`}
+            </span>
+            {hayFiltro && (
+              <Link
+                href={`/panel/catalogo/${productoId}#variantes`}
+                scroll={false}
+                className="ml-auto text-xs text-stone-500 underline underline-offset-2 hover:text-stone-900"
+              >
+                Quitar filtros
+              </Link>
+            )}
+          </div>
+          <div className="space-y-2 px-4 py-3">
             {filtros.map((f) => (
               <div key={f.clave} className="flex flex-wrap items-center gap-1.5">
                 <span className="w-28 shrink-0 text-xs capitalize text-stone-500">{f.titulo}</span>
@@ -329,20 +347,17 @@ export default async function DetalleProducto({
                 })}
               </div>
             ))}
-            {hayFiltro && (
-              <p className="flex items-center gap-3 pt-1 text-xs text-stone-500">
-                Mostrando {numero(visibles.length)} de {numero(variantes.length)}.
-                <Link
-                  href={`/panel/catalogo/${productoId}#variantes`}
-                  scroll={false}
-                  className="underline underline-offset-2 hover:text-stone-900"
-                >
-                  Quitar filtros
-                </Link>
-              </p>
-            )}
           </div>
-        )}
+        </section>
+      )}
+
+      <section className="rounded-lg border border-stone-200 bg-white">
+        <div className="border-b border-stone-100 px-4 py-3">
+          <h2 className="font-medium">Variantes</h2>
+          <p className="mt-0.5 text-xs text-stone-500">
+            Cada variante es un SKU con su propio stock, precio y — si es armada — su receta.
+          </p>
+        </div>
 
         {variantes.length === 0 ? (
           <p className="py-8 text-center text-sm text-stone-400">
