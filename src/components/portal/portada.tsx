@@ -124,7 +124,7 @@ export function Banner({
         style={retraso(400)}
       />
 
-      <div className="relative grid items-center gap-10 px-4 pt-6 pb-12 sm:px-6 sm:pt-8 sm:pb-16 md:grid-cols-[1.2fr_1fr] lg:px-10 lg:pt-12 lg:pb-24 xl:gap-20">
+      <div className="relative grid items-center gap-10 px-4 py-6 sm:px-6 sm:py-8 md:grid-cols-[1.2fr_1fr] lg:px-10 lg:py-12 xl:gap-20">
         <div>
           <p className="entra flex items-center gap-2 text-[11px] uppercase tracking-[0.24em] text-oro-claro">
             <Destello size={10} className="text-oro" />
@@ -224,13 +224,13 @@ const BENEFICIOS = [
     icono: 'M7 7h.01M3 11.6V4a1 1 0 0 1 1-1h7.6a1 1 0 0 1 .7.3l8.4 8.4a1 1 0 0 1 0 1.4l-7.6 7.6a1 1 0 0 1-1.4 0l-8.4-8.4a1 1 0 0 1-.3-.7Z',
   },
   {
-    titulo: 'Te atendemos por WhatsApp',
-    texto: 'Consultas, pago y envío, todo por chat',
+    titulo: 'Te atendemos por whatsapp',
+    texto: 'Atención personalizada para llevar tu marca al siguiente nivel',
     icono: 'M3.5 20.5l1.3-3.9A8.5 8.5 0 1 1 8 19.6l-4.5.9Z',
   },
   {
-    titulo: '¿No hay? Se encarga',
-    texto: 'Lo pedís igual y te avisamos cuando llega',
+    titulo: 'Stock disponible',
+    texto: 'Listo para potenciar tu marca desde hoy',
     icono: 'M12 7v5l3 2m6-2a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z',
   },
 ]
