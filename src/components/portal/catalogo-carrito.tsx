@@ -11,7 +11,6 @@ import {
 import {
   bloques,
   comoElegir,
-  etiquetaCorta,
   fichas,
   grupoDeVariante,
   type Cesta,
@@ -29,6 +28,7 @@ import { Monograma } from '@/components/marca'
 import { useCesta } from '@/components/portal/use-cesta'
 import { FichaProducto } from '@/components/portal/ficha-producto'
 import { ContadorCantidad } from '@/components/portal/contador-cantidad'
+import { ConsultarIngreso } from '@/components/portal/consultar-ingreso'
 import { MAS_VENDIDOS, MenuRubros } from '@/components/portal/menu-rubros'
 import { Revelar, retrasoDe, useRevelar } from '@/components/portal/revelar'
 
@@ -188,15 +188,19 @@ export function CatalogoCarrito({
       .sort((a, b) => Number(b.hayStock) - Number(a.hayStock))
   }, [ficha, todas])
 
-  // La primera fila de la tienda: los más vendidos, con stock, en su orden.
+  // La primera fila de la tienda: las VARIANTES más vendidas, en su orden y
+  // cada una en su tarjeta —el 10 ml negro, no la línea entera—, haya stock
+  // o no (sin stock, la tarjeta lo avisa y ofrece consultar). Cada tarjeta es
+  // de una sola variante, con su propia foto: la de grupo mostraría todos los
+  // colores y no el que se vende.
   const destacadas = useMemo(
     () =>
-      todas
-        .filter((f) => f.hayStock && puestoEnRanking(f) < Infinity)
-        .sort((a, b) => puestoEnRanking(a) - puestoEnRanking(b))
-        .slice(0, 12),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- puestoEnRanking sólo lee masVendidos
-    [todas, masVendidos],
+      masVendidos
+        .map((id) => productos.find((p) => Number(p.variante_id) === id))
+        .filter((v): v is Producto => !!v)
+        .slice(0, 12)
+        .map((v) => ({ ...fichas([v])[0], clave: `v${v.variante_id}` })),
+    [productos, masVendidos],
   )
 
   /** Baja hasta la tienda: la fila de más vendidos y los anuncios quedan arriba. */
@@ -258,8 +262,12 @@ export function CatalogoCarrito({
               cesta={cesta}
               orden={i}
               entrar={() => {
-                setAbrirEn(null)
-                setMirando(f.clave)
+                // Abre la ficha del producto, ya parada en esta variante.
+                const sku = f.variantes[0].sku
+                const piezas = todas.filter((t) => t.variantes.some((x) => x.sku === sku))
+                if (piezas.length === 0) return
+                setAbrirEn(sku)
+                setMirando(piezas[0].clave)
                 irALaTienda()
               }}
             />
@@ -367,7 +375,7 @@ export function CatalogoCarrito({
                     type="button"
                     onClick={() => setSoloStock((x) => !x)}
                     aria-pressed={soloStock}
-                    title="Lo que no hay ahora igual se puede encargar: te avisamos cuando llega."
+                    title="Lo que no hay ahora no se puede pedir: se puede consultar por WhatsApp cuándo entra."
                     className={[
                       'rounded-full border px-3.5 py-1.5 text-sm whitespace-nowrap transition',
                       soloStock
@@ -553,8 +561,7 @@ function CarruselMasVendidos({ items, verTodos }: { items: ReactNode[]; verTodos
  * Con una sola variante resuelve ahí mismo: entrar a una ficha para elegir
  * entre una opción sería un paso de más. Con varias es una puerta, y muestra lo
  * que hace falta para decidir si abrirla: desde cuánto sale, cuánto baja por
- * cantidad y qué opciones hay —con sus fotitos, como las muestras de color de
- * cualquier tienda—.
+ * cantidad y cuántas opciones hay.
  */
 function Tarjeta({
   ficha,
@@ -637,10 +644,27 @@ function Tarjeta({
     }),
   )
 
-  // Las muestras de las opciones, como los circulitos de color de las tiendas.
-  const muestras = una ? [] : ficha.variantes.slice(0, 5)
-  const sobran = ficha.variantes.length - muestras.length
   const opciones = (ficha.atributo ?? '').trim().toLowerCase() || 'opciones'
+  // El mínimo que se lee bajo el precio. Con una variante, el suyo; con
+  // varias, el más bajo entre las que se venden sueltas (las de paquete
+  // tienen su propio tamaño y no un mínimo).
+  const minimosSueltos = ficha.variantes
+    .filter((x) => (x.presentaciones ?? []).length === 0)
+    .map((x) => cesta.minimoDe(x))
+  const minimoTarjeta = una
+    ? enPaquetes
+      ? 0
+      : minimo
+    : minimosSueltos.length > 0
+      ? Math.min(...minimosSueltos)
+      : 0
+
+  // La línea, si el producto es de una (Decants › Linea Color → "Linea
+  // Color"). Si no, la categoría principal: una caja dice "Cajas", no "Tubo".
+  const ruta = p.categoria_ruta ?? []
+  const linea =
+    (/^l[ií]nea\b/i.test(ruta[1]?.nombre ?? '') ? ruta[1]?.nombre : ruta[0]?.nombre) ??
+    p.categoria
 
   return (
     <article
@@ -703,8 +727,8 @@ function Tarjeta({
 
         <span className="absolute left-2 top-2 flex flex-col items-start gap-1">
           {!ficha.hayStock && (
-            <span className="rounded-full bg-tinta/80 px-2.5 py-0.5 text-[11px] font-medium text-crema-hueso backdrop-blur">
-              Se encarga
+            <span className="rounded-full bg-tinta/80 px-2.5 py-0.5 text-[11px] font-medium uppercase tracking-wide text-crema-hueso backdrop-blur">
+              Sin stock
             </span>
           )}
           {ahorro >= 5 && (
@@ -731,11 +755,16 @@ function Tarjeta({
       </button>
 
       <div className="flex flex-1 flex-col gap-2 px-1 pt-3">
-        <div>
-          <p className="truncate text-[10px] uppercase tracking-[0.16em] text-tinta-suave/70">
-            {p.categoria}
-          </p>
-          <h3 className="titulo mt-0.5 text-[15px] leading-snug text-tinta sm:text-base">
+        {/* Arriba, siempre la LÍNEA (Linea Color, Linea Básicos…): es como el
+            cliente busca. La subcategoría puntual ya se ve en la foto y en
+            el nombre. */}
+        <p className="truncate text-[10px] uppercase tracking-[0.16em] text-tinta-suave/70">
+          {linea}
+        </p>
+
+        {/* El nombre a la izquierda; el precio y el mínimo a la derecha. */}
+        <div className="flex items-start justify-between gap-2">
+          <h3 className="titulo min-w-0 flex-1 text-[15px] leading-snug text-tinta sm:text-base">
             <button
               type="button"
               onClick={entrar}
@@ -744,76 +773,56 @@ function Tarjeta({
               {una ? (una.nombre_corto ?? ficha.nombre) : ficha.nombre}
             </button>
           </h3>
-        </div>
 
-        {muestras.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5">
-            {muestras.map((x) => {
-              const mini = urlDeFoto(x.foto)
-              const corta = etiquetaCorta(x, ficha.nombre)
-              return mini ? (
-                /* eslint-disable-next-line @next/next/no-img-element */
-                <img
-                  key={x.sku}
-                  src={mini}
-                  alt=""
-                  title={corta}
-                  loading="lazy"
-                  className={[
-                    'h-6 w-6 rounded-md border border-arena bg-white object-contain',
-                    x.hay_stock ? '' : 'opacity-50',
-                  ].join(' ')}
-                />
-              ) : (
-                <span
-                  key={x.sku}
-                  title={corta}
-                  className="max-w-24 truncate rounded-full border border-arena px-2 py-0.5 text-[10px] text-tinta-suave"
-                >
-                  {corta}
+          <div className="shrink-0 text-right">
+            <p className="text-base font-semibold leading-snug tabular-nums text-tinta sm:text-lg">
+              {/* "desde" sólo cuando los colores no valen todos lo mismo: si
+                  valen igual, decirlo insinúa una variación que no existe. */}
+              {!una && caro > barato && (
+                <span className="mr-1 text-[11px] font-normal text-tinta-suave">desde</span>
+              )}
+              {enPaquetes && una
+                ? pesos(Number(pres?.precio ?? 0))
+                : precioPorUnidad(
+                    una && cesta.delGrupo(una) > 0 ? cesta.precioDe(una) : barato,
+                    unidad,
+                  )}
+              {!(enPaquetes && una) && (
+                <span className="ml-1 text-[11px] font-normal text-tinta-suave">
+                  {esGranel(unidad) ? `el ${unidad === 'gramo' ? 'gramo' : 'ml'}` : 'c/u'}
                 </span>
-              )
-            })}
-            {sobran > 0 && (
-              <span className="text-[11px] text-tinta-suave">+{numero(sobran)}</span>
+              )}
+            </p>
+            {enPaquetes && una && (
+              <p className="text-[11px] text-tinta-suave">
+                paquete de {enUnidad(Number(pres?.contenido ?? 0), unidad)}
+              </p>
+            )}
+            {minimoTarjeta > 1 && (
+              <p className="text-[11px] text-tinta-suave">
+                mín. {cantidadLarga(minimoTarjeta, unidad)}
+              </p>
             )}
           </div>
-        )}
+        </div>
 
         <div>
-          <p className="text-lg font-semibold tabular-nums text-tinta">
-            {/* "desde" sólo cuando los colores no valen todos lo mismo: si
-                valen igual, decirlo insinúa una variación que no existe. */}
-            {!una && caro > barato && (
-              <span className="mr-1 text-xs font-normal text-tinta-suave">desde</span>
-            )}
-            {enPaquetes && una
-              ? pesos(Number(pres?.precio ?? 0))
-              : precioPorUnidad(
-                  una && cesta.delGrupo(una) > 0 ? cesta.precioDe(una) : barato,
-                  unidad,
-                )}
-            {!(enPaquetes && una) && (
-              <span className="ml-1 text-xs font-normal text-tinta-suave">
-                {esGranel(unidad) ? `el ${unidad === 'gramo' ? 'gramo' : 'ml'}` : 'c/u'}
-              </span>
-            )}
-          </p>
-          {enPaquetes && una && (
-            <p className="text-[11px] text-tinta-suave">
-              el paquete de {enUnidad(Number(pres?.contenido ?? 0), unidad)}
-            </p>
-          )}
-          {una && !enPaquetes && minimo > 1 && (
-            <p className="text-[11px] text-tinta-suave">
-              desde {cantidadLarga(minimo, unidad)}
-            </p>
-          )}
+          {/* El precio por mayor, destacado: es de lo que vive el negocio y
+              tiene que leerse de un vistazo, no como letra chica. */}
           {mejor && !cerca && (
-            <p className="mt-0.5 text-[11px] text-oro-oscuro">
-              {precioPorUnidad(mejor.precio, unidad)} llevando{' '}
-              {esGranel(unidad) ? enUnidad(Number(mejor.desde), unidad) : numero(mejor.desde)} o más
-              {!una && bloques(ficha).length > 1 && ' (por subcategoría)'}
+            <p className="mt-1.5 flex flex-wrap items-baseline justify-center gap-x-1.5 rounded-md border border-oro-claro/70 bg-oro-palido/50 px-2 py-1 text-oro-oscuro">
+              <span className="text-[9px] font-semibold uppercase tracking-[0.14em]">Por mayor</span>
+              <span className="text-base font-bold tabular-nums">
+                {precioPorUnidad(mejor.precio, unidad)}
+              </span>
+              <span className="text-center text-[11px]">
+                llevando{' '}
+                <strong className="font-semibold tabular-nums">
+                  {esGranel(unidad) ? enUnidad(Number(mejor.desde), unidad) : numero(mejor.desde)}
+                </strong>{' '}
+                o más
+                {!una && bloques(ficha).length > 1 && ' (por subcategoría)'}
+              </span>
             </p>
           )}
         </div>
@@ -834,16 +843,16 @@ function Tarjeta({
             >
               {puestas > 0 ? 'Ver y ajustar' : comoElegir(ficha)}
             </button>
+          ) : !una.hay_stock ? (
+            // Sin stock no se pide: se pregunta cuándo entra.
+            <ConsultarIngreso nombre={una.nombre_corto ?? ficha.nombre} sku={una.sku} />
           ) : enCarrito === 0 ? (
             <button
               type="button"
               onClick={() => cesta.poner(p.sku, enPaquetes ? 1 : cesta.minimoVariante(p), pres?.id ?? null)}
               className="w-full rounded-full bg-tinta px-3 py-2 text-sm font-medium text-crema-hueso transition hover:bg-tinta/90"
             >
-              {/* Sin stock igual se puede pedir: queda como pedido pendiente y
-                  se entrega cuando llega o se arma. Pero decirle "Agregar"
-                  prometería algo que hoy no hay. */}
-              {ficha.hayStock ? 'Agregar' : 'Encargar'}
+              Agregar
               {!enPaquetes && cesta.minimoVariante(p) > 1 && (
                 <span className="ml-1 font-normal opacity-70">
                   {enUnidad(cesta.minimoVariante(p), unidad)}

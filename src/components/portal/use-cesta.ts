@@ -37,11 +37,13 @@ export function useCesta(productos: Producto[], categorias: Categoria[]) {
   // antes de los decimales.
   const [crudos, setCrudos] = useState<Record<string, string>>({})
 
-  // Lo que se guardó hace días puede ya no estar publicado. Se saca: si no, el
-  // numerito del encabezado contaría algo que el carrito no muestra.
+  // Lo que se guardó hace días puede ya no estar publicado, o haberse quedado
+  // sin stock: lo que falta no se pide. Se saca: si no, el numerito del
+  // encabezado contaría algo que el carrito no muestra, o el pedido llevaría
+  // algo que no se puede entregar.
   useEffect(() => {
     if (productos.length === 0) return
-    const hay = new Set(productos.map((p) => p.sku))
+    const hay = new Set(productos.filter((p) => p.hay_stock).map((p) => p.sku))
     if (Object.keys(carrito).every((sku) => hay.has(sku))) return
     cambiarCarrito((c) => Object.fromEntries(Object.entries(c).filter(([sku]) => hay.has(sku))))
   }, [carrito, productos])
@@ -53,7 +55,9 @@ export function useCesta(productos: Producto[], categorias: Categoria[]) {
    */
   const poner = (sku: string, paquetes: number, presentacionId?: number | null) =>
     cambiarCarrito((c) => {
-      const n = Math.max(0, Math.floor(paquetes))
+      // Sin stock no entra al carrito, venga de donde venga el pedido.
+      const sinStock = productos.find((x) => x.sku === sku)?.hay_stock === false
+      const n = sinStock ? 0 : Math.max(0, Math.floor(paquetes))
       const pres = presentacionId !== undefined ? presentacionId : (c[sku]?.presentacionId ?? null)
       if (!n) {
         const resto = { ...c }

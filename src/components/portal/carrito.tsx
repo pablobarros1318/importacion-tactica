@@ -132,7 +132,6 @@ export function Carrito({
                           : `${precioPorUnidad(l.precio, l.p.unidad)}${
                               esGranel(l.p.unidad) ? '' : ' c/u'
                             }`}
-                        {!l.p.hay_stock && ' · se encarga'}
                       </p>
                     </div>
                     <p className="shrink-0 text-sm font-semibold tabular-nums text-tinta">

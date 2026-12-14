@@ -75,6 +75,27 @@ export async function hacerPedido(
   }
 
   const supabase = await createClient()
+
+  // Lo que no tiene stock no se pide: en la tienda se consulta por WhatsApp.
+  // La tienda ya no deja ponerlo en el carrito, pero el carrito viene del
+  // navegador y puede ser de antes de quedarse sin stock.
+  const { data: stock, error: errStock } = await supabase
+    .from('v_vidriera')
+    .select('sku, nombre_corto, producto, hay_stock')
+    .in('sku', items.map((i) => i.sku))
+  if (errStock) {
+    loguear('hacerPedido:stock', errStock)
+    return { error: 'No pudimos revisar el stock. Probá de nuevo.', valores }
+  }
+  const sinStock = (stock ?? []).filter((x) => !x.hay_stock)
+  if (sinStock.length > 0) {
+    const nombres = sinStock.map((x) => x.nombre_corto ?? x.producto ?? x.sku).join(', ')
+    return {
+      error: `Se quedó sin stock: ${nombres}. Sacalo del carrito para confirmar el pedido.`,
+      valores,
+    }
+  }
+
   // El cliente ya no elige sede: el pedido nace en la central y quien lo
   // prepara decide de dónde sale el stock (lo resuelve la base).
   const { data, error } = await supabase.rpc('fn_crear_mi_pedido_con_envio', {

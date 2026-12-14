@@ -21,6 +21,7 @@ import {
 } from '@/lib/vidriera'
 import { Monograma } from '@/components/marca'
 import { ContadorCantidad } from '@/components/portal/contador-cantidad'
+import { ConsultarIngreso } from '@/components/portal/consultar-ingreso'
 
 /**
  * Un producto por dentro: todos sus colores, con su casillero cada uno.
@@ -256,7 +257,7 @@ export function FichaProducto({
               v.hay_stock ? 'bg-oro-palido text-oro-oscuro' : 'bg-crema-suave text-tinta-suave',
             ].join(' ')}
           >
-            {v.hay_stock ? 'hay stock' : 'se encarga'}
+            {v.hay_stock ? 'hay stock' : 'sin stock'}
           </p>
         </div>
       </div>
@@ -451,7 +452,7 @@ function Renglon({
         </button>
         <p className="text-[11px] uppercase tracking-wider text-tinta-suave/70">
           {p.sku}
-          {!p.hay_stock && <span className="ml-2 normal-case tracking-normal">se encarga</span>}
+          {!p.hay_stock && <span className="ml-2 normal-case tracking-normal">sin stock</span>}
         </p>
         {solo && cerca && (
           <p className="mt-0.5 text-[11px] text-oro-oscuro">
@@ -466,7 +467,7 @@ function Renglon({
       </p>
 
       <div className="w-36">
-        {enPaquetes && paquetes.length > 1 && (
+        {enPaquetes && paquetes.length > 1 && p.hay_stock && (
           <div className="mb-1 flex flex-wrap gap-1">
             {paquetes.map((x) => (
               <button
@@ -487,7 +488,14 @@ function Renglon({
           </div>
         )}
 
-        {enCarrito === 0 ? (
+        {!p.hay_stock ? (
+          // Sin stock no se pide: se pregunta cuándo entra.
+          <ConsultarIngreso
+            nombre={etiquetaCorta(p, producto)}
+            sku={p.sku}
+            className="rounded-lg px-2 py-1.5 text-xs"
+          />
+        ) : enCarrito === 0 ? (
           <button
             type="button"
             onClick={() => cesta.poner(p.sku, enPaquetes ? 1 : cesta.minimoVariante(p), pres?.id ?? null)}
