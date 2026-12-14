@@ -53,9 +53,9 @@ export default async function Portada() {
               categorias={categorias}
               masVendidos={masVendidos}
               fotosCategoria={fotosCategoria}
-          promociones={promociones}
-              entreSecciones={<CarruselAnuncios anuncios={ANUNCIOS} />}
-              novedades={<CarruselAnuncios anuncios={NOVEDADES} compacto etiqueta="Novedades" />}
+              promociones={promociones}
+              entreSecciones={<CarruselAnuncios key="anuncios" anuncios={ANUNCIOS} />}
+              novedades={<CarruselAnuncios key="novedades" anuncios={NOVEDADES} compacto etiqueta="Novedades" />}
               publico
             />
           )}

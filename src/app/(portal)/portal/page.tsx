@@ -38,8 +38,8 @@ export default async function PortalCatalogo() {
           masVendidos={masVendidos}
           fotosCategoria={fotosCategoria}
           promociones={promociones}
-          entreSecciones={<CarruselAnuncios anuncios={ANUNCIOS} />}
-              novedades={<CarruselAnuncios anuncios={NOVEDADES} compacto etiqueta="Novedades" />}
+          entreSecciones={<CarruselAnuncios key="anuncios" anuncios={ANUNCIOS} />}
+          novedades={<CarruselAnuncios key="novedades" anuncios={NOVEDADES} compacto etiqueta="Novedades" />}
         />
       )}
     </div>
