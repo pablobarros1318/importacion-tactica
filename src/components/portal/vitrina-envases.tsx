@@ -11,7 +11,7 @@ const LADOS = 2
  * La separación entre envases, en anchos de envase. Con 250, los de las puntas
  * quedan a la misma distancia del centro que con el paso fijo de 185.
  */
-const SEPARACION = 250
+const SEPARACION = 200
 /** Con menos que esto, al dar la vuelta se vería un hueco: se repite la lista. */
 const MINIMO = 8
 

@@ -113,7 +113,7 @@ export function Banner({
             className="entra mt-8 inline-flex items-center gap-2 rounded-full bg-oro px-7 py-3.5 text-sm font-medium text-tinta transition hover:bg-oro-claro"
             style={retraso(despues + 250)}
           >
-            Catálogo completo
+            VER CATÁLOGO COMPLETO
             <span aria-hidden>→</span>
           </a>
         </div>
