@@ -11,7 +11,6 @@ import {
   Banner,
   WhatsAppFlotante,
   PieTienda,
-  destacadosDePortada,
 } from '@/components/portal/portada'
 
 export const metadata: Metadata = {
@@ -40,8 +39,7 @@ export default async function Portada() {
       <main className="px-4 py-8 sm:px-6 sm:py-10 lg:px-10">
         <div className="space-y-10">
           <Banner
-            destacados={destacadosDePortada(productos, masVendidos)}
-            titulo="Tu marca empieza por un buen envase"
+            titulo="Tu marca|empieza por un|**buen envase.**"
             bajada="Insumos para decants. Diferentes modelos para tu emprendimiento."
           />
 

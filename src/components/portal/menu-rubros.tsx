@@ -11,9 +11,9 @@ export const MAS_VENDIDOS = -1
 /**
  * El menú de la tienda que asoma debajo del encabezado.
  *
- * Mientras la portada, los más vendidos y los anuncios están a la vista no
- * hace falta: invitan a entrar al catálogo. Cuando la tienda llega arriba, el
- * cliente está metido en la grilla y lo útil es poder saltar de línea sin volver a subir. Es la
+ * Mientras la portada está a la vista no hace falta: el banner ya invita a
+ * entrar al catálogo. Apenas la portada queda atrás, el cliente está metido
+ * en la tienda y lo útil es poder saltar de línea sin volver a subir. Es la
  * única forma de elegir línea y subcategoría: no hay mosaicos ni columna.
  *
  * Arranca con "Más vendidos" y sigue por líneas, como las tiendas. Las líneas
@@ -58,15 +58,9 @@ export function MenuRubros({
     // documento, mide 0 y el menú creería que la portada ya pasó.
     const medir = () => {
       const ancla = document.getElementById('menu-anclado')
-      // Entre la portada y la tienda pueden ir los más vendidos y los
-      // anuncios: si está la marca de la tienda, manda su borde de arriba.
-      const tienda = document.querySelector<HTMLElement>('[data-tienda]')
       const portada = document.querySelector<HTMLElement>('[data-portada]')
-      if (!ancla || (!tienda && !portada)) return setVisible(false)
-      const borde = tienda
-        ? tienda.getBoundingClientRect().top
-        : portada!.getBoundingClientRect().bottom
-      setVisible(borde <= ancla.getBoundingClientRect().top)
+      if (!ancla || !portada) return setVisible(false)
+      setVisible(portada.getBoundingClientRect().bottom <= ancla.getBoundingClientRect().top)
     }
     medir()
     window.addEventListener('scroll', medir, { passive: true })

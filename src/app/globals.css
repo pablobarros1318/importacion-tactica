@@ -289,3 +289,40 @@ body {
     animation: none;
   }
 }
+
+/*
+ * El fondo de la portada: un degradé de la tinta hacia un bronce oscuro, con
+ * grano de papel encima y filetes dorados en diagonal que se desvanecen hacia
+ * el texto. Todo CSS y un SVG en línea: no hay imagen que bajar.
+ */
+.fondo-portada {
+  background-color: var(--color-tinta);
+  background-image:
+    radial-gradient(ellipse at 85% 15%, rgb(201 162 39 / 0.14), transparent 55%),
+    linear-gradient(135deg, #15171b 0%, var(--color-tinta) 45%, #2e2a22 100%);
+}
+
+/* El grano: ruido fractal en SVG, mezclado suave sobre el degradé. */
+.fondo-portada::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.3;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.9 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
+}
+
+/* Los filetes en diagonal, sólo del lado de la vidriera. */
+.fondo-portada::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: repeating-linear-gradient(
+    115deg,
+    rgb(227 200 122 / 0.07) 0 1px,
+    transparent 1px 28px
+  );
+  mask-image: linear-gradient(to right, transparent 35%, black 85%);
+}

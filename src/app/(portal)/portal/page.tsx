@@ -6,7 +6,6 @@ import { ANUNCIOS } from '@/lib/anuncios'
 import { CarruselAnuncios } from '@/components/portal/carrusel-anuncios'
 import {
   Banner,
-  destacadosDePortada,
 } from '@/components/portal/portada'
 
 export const metadata = { title: 'Catálogo · Importación Táctica' }
@@ -24,8 +23,7 @@ export default async function PortalCatalogo() {
   return (
     <div className="space-y-10">
       <Banner
-        destacados={destacadosDePortada(productos, masVendidos)}
-        titulo="Todo para tu marca, en un solo pedido"
+        titulo="Todo para|tu marca,|**en un solo pedido.**"
         bajada="Envases, decants e insumos. Los precios bajan por cantidad: cuanto más llevás, menos te sale cada uno."
       />
 

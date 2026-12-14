@@ -1,10 +1,8 @@
 import { WHATSAPP } from '@/lib/contacto'
-import { urlDeFoto } from '@/lib/imagenes'
 import { linkWhatsApp } from '@/lib/format'
-import { precioSegunGrupo } from '@/lib/grupos-precio'
-import type { Producto } from '@/lib/vidriera'
 import { Destello, Monograma, Wordmark } from '@/components/marca'
-import { CarruselDestacados } from '@/components/portal/carrusel-destacados'
+import { VITRINA } from '@/lib/vitrina'
+import { VitrinaEnvases } from '@/components/portal/vitrina-envases'
 
 /**
  * Las piezas de la portada que no dependen del carrito: el banner (con los
@@ -15,165 +13,122 @@ import { CarruselDestacados } from '@/components/portal/carrusel-destacados'
  * y lo que dice el pie al final.
  */
 
-/** Una tarjeta del carrusel de la portada. */
-export type Destacado = {
-  /** Única entre las tarjetas del carrusel. */
-  clave: string
-  /** A dónde lleva: `#variante-<id>` abre la ficha justo en esa variante. */
-  ancla: string
-  nombre: string
-  foto: string
-  /** Lo que sale cada uno pidiendo el mínimo, el mismo número que la tarjeta. */
-  precio: number
-  /** "Más vendido" si salió del ranking; "Destacado" si todavía no hay. */
-  etiqueta: string
-}
-
-/** Cuántas tarjetas pasan por el carrusel de la portada. */
-const EN_CARRUSEL = 6
-
-/** El precio de arranque de una variante: el del mínimo, o el del paquete más chico. */
-function arranque(v: Producto): number {
-  return (v.presentaciones ?? []).length > 0
-    ? Number(v.presentaciones?.[0]?.precio ?? 0)
-    : precioSegunGrupo(v, Number(v.minimo_compra ?? 1))
-}
-
-/**
- * Las tarjetas del carrusel de la portada.
- *
- * Primero las VARIANTES más vendidas (`v_mas_vendidos`, que ya viene
- * completada con las marcadas a mano como destacadas en el panel), en su
- * orden, cada una con su foto puntual: el 10 ml negro, no "Linea Básicos".
- *
- * Si la lista viene vacía —la vista todavía no existe, o no hay ventas ni
- * marcadas— se cae a un producto por tarjeta, los que tienen foto y stock,
- * para que la portada nunca quede sin nada que mostrar.
- */
-export function destacadosDePortada(
-  productos: Producto[],
-  masVendidos: number[] = [],
-): Destacado[] {
-  const ranking = masVendidos
-    .map((id) => productos.find((p) => Number(p.variante_id) === id))
-    .filter((v): v is Producto => !!v && !!urlDeFoto(v.foto))
-
-  if (ranking.length > 0) {
-    return ranking.slice(0, EN_CARRUSEL).map((v) => ({
-      clave: `v${v.variante_id}`,
-      ancla: `#variante-${v.variante_id}`,
-      nombre: v.nombre_corto ?? v.producto,
-      foto: urlDeFoto(v.foto) ?? '',
-      precio: arranque(v),
-      etiqueta: 'Más vendido',
-    }))
-  }
-
-  const ids = [
-    ...new Set(
-      [...productos]
-        .filter((p) => urlDeFoto(p.foto))
-        .sort((a, b) => Number(b.hay_stock) - Number(a.hay_stock))
-        .map((p) => Number(p.producto_id)),
-    ),
-  ]
-  return ids.slice(0, EN_CARRUSEL).map((id) => {
-    const variantes = productos.filter((v) => Number(v.producto_id) === id)
-    const portada =
-      variantes.find((v) => v.hay_stock && urlDeFoto(v.foto)) ??
-      variantes.find((v) => urlDeFoto(v.foto)) ??
-      variantes[0]
-    return {
-      clave: `p${id}`,
-      ancla: `#producto-${id}`,
-      nombre: portada.producto,
-      foto: urlDeFoto(portada.foto) ?? '',
-      // "desde": el más barato de sus variantes.
-      precio: Math.min(...variantes.map(arranque)),
-      etiqueta: 'Destacado',
-    }
-  })
-}
-
 /** El retraso de una pieza de la entrada animada (ver `.entra` en globals.css). */
 const retraso = (ms: number) => ({ '--d': `${ms}ms` }) as React.CSSProperties
 
 export function Banner({
-  destacados,
   titulo,
   bajada,
 }: {
-  destacados: Destacado[]
+  /**
+   * Lo que va entre **dobles asteriscos** baja de línea, grande y en dorado.
+   * Una barra `|` marca dónde cortar el renglón en el resto del título.
+   */
   titulo: string
   bajada: string
 }) {
-  const palabras = titulo.split(' ')
+  // El título en tramos: los pares son texto común y los impares, el
+  // destacado. Cada palabra entra por separado, como si se fuera escribiendo.
+  const tramos = titulo.split(/\*\*(.+?)\*\*/g)
+  const limpio = tramos.join('').replace(/\|/g, ' ').replace(/\s+/g, ' ').trim()
+  let n = 0
+  const palabra = (p: string, destacada: boolean) => {
+    const i = n++
+    return (
+      <span key={i} aria-hidden>
+        <span
+          className={[
+            'entra inline-block',
+            destacada
+              ? 'bg-gradient-to-r from-oro via-oro-claro to-oro bg-clip-text pb-2 pr-1 italic text-transparent'
+              : '',
+          ].join(' ')}
+          style={retraso(150 + i * 90)}
+        >
+          {p}
+        </span>{' '}
+      </span>
+    )
+  }
+  const lineas = tramos.flatMap((t, k) =>
+    k % 2 === 1
+      ? [
+          // En un solo renglón: partido, el destacado pierde fuerza.
+          <span
+            key={k}
+            className="block whitespace-nowrap text-[2.6rem] leading-[1.05] sm:text-6xl lg:text-7xl"
+          >
+            {t.trim().split(/\s+/).map((p) => palabra(p, true))}
+          </span>,
+        ]
+      : // El resto, cortado donde dice `|`. En pantallas anchas cada renglón
+        // va entero; en el celular puede partirse si no entra.
+        t
+          .split('|')
+          .filter((r) => r.trim())
+          .map((r, j) => (
+            <span key={`${k}-${j}`} className="block md:whitespace-nowrap">
+              {r.trim().split(/\s+/).map((p) => palabra(p, false))}
+            </span>
+          )),
+  )
+  const despues = 250 + n * 90
+
   return (
     // De borde a borde, como el banner de las tiendas: los márgenes negativos
     // le devuelven el relleno que `main` le pone al resto de la página, y el
-    // margen de arriba lo pega al encabezado.
-    <section data-portada className="relative -mx-4 -mt-8 overflow-hidden bg-tinta text-crema-hueso sm:-mx-6 sm:-mt-10 lg:-mx-10">
-      {/* El brillo dorado de fondo: da profundidad sin otra foto que cargar. */}
-      <div
-        aria-hidden
-        className="brilla pointer-events-none absolute -left-24 -top-24 h-96 w-96 rounded-full bg-oro/20 blur-3xl"
-      />
-      <div
-        aria-hidden
-        className="brilla pointer-events-none absolute -bottom-32 right-10 h-72 w-72 rounded-full bg-oro-claro/10 blur-3xl"
-        style={retraso(400)}
-      />
-
-      <div className="relative grid items-center gap-10 px-4 py-6 sm:px-6 sm:py-8 md:grid-cols-[1.2fr_1fr] lg:px-10 lg:py-12 xl:gap-20">
+    // margen de arriba lo pega al encabezado. El marco dorado doble es el de
+    // los posteos; el fondo (degradé, grano y filetes) está en globals.css.
+    <section
+      data-portada
+      className="fondo-portada relative -mx-4 -mt-8 overflow-hidden text-crema-hueso sm:-mx-6 sm:-mt-10 lg:-mx-10"
+    >
+      {/* El marco dorado doble. */}
+      <div aria-hidden className="pointer-events-none absolute inset-3 border border-oro/30 sm:inset-5" />
+      <div aria-hidden className="pointer-events-none absolute inset-[18px] border border-oro/10 sm:inset-[26px]" />
+      <div className="relative grid items-center gap-10 px-8 pb-10 pt-12 sm:px-10 sm:pt-16 md:grid-cols-[1fr_1.2fr] md:gap-16 lg:gap-24 lg:pb-14 lg:pl-14 lg:pr-10 xl:gap-32 xl:pl-20 2xl:gap-40">
         <div>
-          <p className="entra flex items-center gap-2 text-[11px] uppercase tracking-[0.24em] text-oro-claro">
-            <Destello size={10} className="text-oro" />
+          <p className="entra flex items-center gap-3 text-sm font-semibold uppercase tracking-[0.28em] text-oro-claro sm:text-base">
+            <Destello size={16} className="shrink-0 text-oro" />
             Hacemos que tu marca brille
           </p>
-          <h1
-            aria-label={titulo}
-            className="titulo mt-4 text-4xl leading-[1.05] sm:text-5xl lg:text-6xl xl:text-7xl"
-          >
-            {/* Palabra por palabra, como si se fuera escribiendo. */}
-            {palabras.map((p, i) => (
-              <span key={i} aria-hidden>
-                <span className="entra inline-block" style={retraso(150 + i * 90)}>
-                  {p}
-                </span>{' '}
-              </span>
-            ))}
+          <h1 aria-label={limpio} className="titulo mt-5 text-4xl leading-[1.05] sm:text-5xl lg:text-6xl">
+            {lineas}
           </h1>
+
+          <div className="entra mt-5 max-w-md" style={retraso(despues)}>
+            <div className="filete">
+              <Destello size={12} />
+            </div>
+          </div>
+
           <p
-            className="entra mt-5 max-w-lg text-sm leading-relaxed text-crema/75 sm:text-base"
-            style={retraso(250 + palabras.length * 90)}
+            className="entra mt-5 max-w-lg text-base leading-relaxed text-crema/75 sm:text-lg"
+            style={retraso(despues + 120)}
           >
             {bajada}
           </p>
           <a
             href="#productos"
             className="entra mt-8 inline-flex items-center gap-2 rounded-full bg-oro px-7 py-3.5 text-sm font-medium text-tinta transition hover:bg-oro-claro"
-            style={retraso(400 + palabras.length * 90)}
+            style={retraso(despues + 250)}
           >
             Catálogo completo
             <span aria-hidden>→</span>
           </a>
         </div>
 
-        {destacados.length > 0 ? (
-          <div className="entra-costado" style={retraso(300)}>
-            <CarruselDestacados items={destacados} />
-          </div>
-        ) : (
-          <div className="entra-costado hidden justify-center md:flex" style={retraso(300)}>
-            <Monograma className="h-56 w-56 opacity-90" />
-          </div>
-        )}
+        {/* La vitrina: envases desfilando despacio. Es ambientación, no un
+            menú: la invitación a entrar es el botón de la izquierda. */}
+        <div className="entra-costado" style={retraso(300)}>
+          <VitrinaEnvases envases={VITRINA} />
+        </div>
       </div>
 
       {/* Los beneficios son el pie del banner, no una tira aparte: así la
           portada termina en un solo corte y el menú de líneas, que aparece
           al pasarla, no se mezcla con sus letras. */}
-      <Beneficios desde={600 + palabras.length * 90} />
+      <Beneficios desde={despues + 400} />
     </section>
   )
 }
@@ -237,7 +192,7 @@ const BENEFICIOS = [
 
 function Beneficios({ desde = 0 }: { desde?: number }) {
   return (
-    <ul className="relative grid grid-cols-2 border-t border-crema/10 bg-black/20 px-2 sm:px-4 lg:grid-cols-4 lg:px-8">
+    <ul className="relative mx-3 mb-3 grid grid-cols-2 border-t border-oro/20 bg-black/20 px-2 sm:mx-5 sm:mb-5 sm:px-4 lg:grid-cols-4 lg:px-8">
       {BENEFICIOS.map((b, i) => (
         <li
           key={b.titulo}

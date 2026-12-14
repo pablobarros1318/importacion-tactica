@@ -269,9 +269,7 @@ export function CatalogoCarrito({
 
       {entreSecciones}
 
-      {/* Desde acá empieza la tienda: el menú de líneas aparece recién
-          cuando su borde de arriba pasa por debajo del encabezado. */}
-      <div id="productos" data-tienda className="scroll-mt-48 space-y-8">
+      <div id="productos" className="scroll-mt-48 space-y-8">
         <MenuRubros
           categorias={categorias}
           fichas={todas}
