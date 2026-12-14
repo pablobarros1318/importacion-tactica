@@ -351,3 +351,86 @@ body {
     animation: none;
   }
 }
+
+/*
+ * El borde dorado de las tarjetas al pasar el mouse: un filete fino con un
+ * reflejo que lo recorre, y un halo apenas cálido alrededor. Va en un
+ * pseudo-elemento enmascarado para que sea sólo el contorno y no tape la foto.
+ * Sirve tanto si la tarjeta es el `.group` como si está adentro de uno.
+ */
+.borde-oro::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: inherit;
+  padding: 2px;
+  background: linear-gradient(
+    115deg,
+    var(--color-oro-oscuro) 0%,
+    var(--color-oro) 30%,
+    #fff3c9 50%,
+    var(--color-oro) 70%,
+    var(--color-oro-oscuro) 100%
+  );
+  background-size: 250% 100%;
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.3s ease;
+}
+
+:is(.group:hover .borde-oro, .group.borde-oro:hover)::after {
+  opacity: 1;
+  animation: brillo-borde 2.6s linear infinite;
+}
+
+:is(.group:hover .borde-oro, .group.borde-oro:hover) {
+  /* La luz: un halo dorado que se difumina hacia afuera, uno más apretado
+     pegado al borde. */
+  box-shadow:
+    0 12px 30px rgba(35, 38, 44, 0.14),
+    0 0 6px rgba(227, 200, 122, 0.7),
+    0 0 18px rgba(201, 162, 39, 0.45),
+    0 0 40px rgba(201, 162, 39, 0.25);
+}
+
+/* El resplandor hacia adentro va en su propia capa: una sombra interior del
+   botón quedaría debajo de la foto. */
+.borde-oro::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: inherit;
+  box-shadow: inset 0 0 20px rgba(227, 200, 122, 0.4);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.3s ease;
+}
+
+:is(.group:hover .borde-oro, .group.borde-oro:hover)::before {
+  opacity: 1;
+}
+
+@keyframes brillo-borde {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -150% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(.group:hover .borde-oro, .group.borde-oro:hover)::after {
+    animation: none;
+  }
+}

@@ -68,7 +68,7 @@ export function TarjetaPromo({
         disabled={!vista.hayStock}
         aria-label={`Elegir ${promo.nombre}`}
         className={[
-          'relative block aspect-square overflow-hidden rounded-lg bg-white text-left transition duration-300 group-hover:-translate-y-1',
+          'borde-oro relative block aspect-square overflow-hidden rounded-lg bg-white text-left transition duration-300 group-hover:-translate-y-1',
           enCarrito
             ? 'ring-2 ring-oro'
             : 'ring-1 ring-arena group-hover:shadow-[0_12px_30px_rgba(35,38,44,0.12)]',

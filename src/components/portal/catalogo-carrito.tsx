@@ -725,7 +725,7 @@ function TarjetaLinea({
       <button
         type="button"
         onClick={elegir}
-        className="group flex w-full flex-col overflow-hidden rounded-lg bg-crema-hueso text-left ring-1 ring-arena transition duration-300 hover:-translate-y-1 hover:shadow-[0_12px_30px_rgba(35,38,44,0.12)] hover:ring-oro"
+        className="borde-oro group relative flex w-full flex-col overflow-hidden rounded-lg bg-crema-hueso text-left ring-1 ring-arena transition duration-300 hover:-translate-y-1 hover:shadow-[0_12px_30px_rgba(35,38,44,0.12)] hover:ring-oro"
       >
         <span className="relative block aspect-square overflow-hidden bg-white">
           {linea.foto ? (
@@ -896,7 +896,7 @@ function Tarjeta({
         onClick={entrar}
         aria-label={`Ver ${ficha.nombre}`}
         className={[
-          'relative block aspect-square overflow-hidden rounded-lg text-left transition duration-300 group-hover:-translate-y-1',
+          'borde-oro relative block aspect-square overflow-hidden rounded-lg text-left transition duration-300 group-hover:-translate-y-1',
           foto && !cargada ? 'cargando-foto' : 'bg-crema-hueso',
           puestas > 0
             ? 'ring-2 ring-oro'

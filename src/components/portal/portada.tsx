@@ -1,5 +1,5 @@
-import { WHATSAPP } from '@/lib/contacto'
-import { linkWhatsApp } from '@/lib/format'
+import Link from 'next/link'
+import { INSTAGRAM, MEDIOS_DE_PAGO } from '@/lib/contacto'
 import { Destello, Monograma, Wordmark } from '@/components/marca'
 import { VITRINA } from '@/lib/vitrina'
 import { VitrinaEnvases } from '@/components/portal/vitrina-envases'
@@ -279,108 +279,171 @@ function PasosPedido({ desde = 0 }: { desde?: number }) {
   )
 }
 
-/**
- * El botón de WhatsApp que acompaña todo el recorrido, abajo a la derecha.
- *
- * Cuando el carrito está abierto, su barra ocupa el pie de la pantalla y
- * taparía el botón de pedir: ahí el botón sube. Se resuelve con `:has()` en
- * CSS para no tener que pasarle el estado del carrito desde otra rama.
- */
-export function WhatsAppFlotante() {
-  const link = linkWhatsApp(WHATSAPP, 'Hola! Tengo una consulta.')
-  if (!link) return null
+export { WhatsAppFlotante } from '@/components/portal/whatsapp-flotante'
 
+/** El título de una columna del pie, con su ícono dorado adelante. */
+function TituloPie({ icono, children }: { icono: React.ReactNode; children: React.ReactNode }) {
   return (
-    <a
-      href={link}
-      target="_blank"
-      rel="noopener noreferrer"
-      aria-label="Escribinos por WhatsApp"
-      title="Escribinos por WhatsApp"
-      className="fixed bottom-5 right-5 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-[#25d366] text-white shadow-[0_8px_24px_rgba(0,0,0,0.25)] transition hover:scale-105 [body:has([data-carrito])_&]:bottom-28"
-    >
+    <h2 className="flex items-center justify-center gap-2 text-[11px] font-medium uppercase tracking-[0.18em] text-oro-claro">
       <svg
         viewBox="0 0 24 24"
-        width={28}
-        height={28}
+        width={18}
+        height={18}
         fill="none"
         stroke="currentColor"
-        strokeWidth={1.7}
+        strokeWidth={1.6}
         strokeLinecap="round"
         strokeLinejoin="round"
         aria-hidden
       >
-        <path d="M3.5 20.5l1.3-3.9A8.5 8.5 0 1 1 8 19.6l-4.5.9Z" />
-        <path d="M9 8.5c0 3.6 2.9 6.5 6.5 6.5l1-1.6-2-1-1 .8a4.2 4.2 0 0 1-2.2-2.2l.8-1-1-2L9 8.5Z" />
+        {icono}
       </svg>
-    </a>
+      {children}
+    </h2>
   )
 }
 
-const PASOS = [
-  'Armá el carrito con lo que necesitás',
-  'Confirmás el pedido desde la web',
-  'Te escribimos para coordinar pago y entrega',
-]
+const ICONOS_PIE = {
+  // Un camioncito.
+  envios: (
+    <>
+      <path d="M2.5 6.5h11v9.5h-11z" />
+      <path d="M13.5 9.5h4l3 3.2v3.3h-7" />
+      <circle cx="6.5" cy="17.5" r="1.8" fill="var(--color-tinta)" />
+      <circle cx="17" cy="17.5" r="1.8" fill="var(--color-tinta)" />
+    </>
+  ),
+  // Una billetera.
+  pago: (
+    <>
+      <path d="M4 7.5h15a1.5 1.5 0 0 1 1.5 1.5v9a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18V6A1.5 1.5 0 0 1 5 4.5h11.5v3" />
+      <path d="M20.5 11.5h-4a1.5 1.5 0 0 0 0 3h4" />
+    </>
+  ),
+  // Un signo de pregunta en un círculo.
+  ayuda: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.6" />
+      <circle cx="12" cy="17" r="0.6" fill="currentColor" />
+    </>
+  ),
+}
+
+const LINK_PIE = 'underline decoration-oro underline-offset-4 transition hover:text-crema-hueso'
+
+/** El ícono de cada medio de pago del pie. Uno nuevo sin dibujo va sin ícono. */
+function IconoPago({ medio }: { medio: string }) {
+  const trazo = {
+    viewBox: '0 0 24 24',
+    width: 18,
+    height: 18,
+    fill: 'none',
+    stroke: 'currentColor',
+    strokeWidth: 1.6,
+    strokeLinecap: 'round' as const,
+    strokeLinejoin: 'round' as const,
+    className: 'shrink-0 text-oro-claro',
+    'aria-hidden': true,
+  }
+  const m = medio.toLowerCase()
+  if (m.startsWith('efectivo'))
+    return (
+      // Un billete.
+      <svg {...trazo}>
+        <rect x="2.5" y="6" width="19" height="12" rx="2" />
+        <circle cx="12" cy="12" r="2.6" />
+        <path d="M6 9.5v5M18 9.5v5" />
+      </svg>
+    )
+  if (m.startsWith('transferencia'))
+    return (
+      // Dos flechas que se cruzan: plata que va y viene.
+      <svg {...trazo}>
+        <path d="M4 8h14l-3.5-3.5" />
+        <path d="M20 16H6l3.5 3.5" />
+      </svg>
+    )
+  return null
+}
 
 export function PieTienda({ children }: { children?: React.ReactNode }) {
-  const whatsapp = linkWhatsApp(WHATSAPP)
-
   return (
-    <footer className="mt-16 bg-tinta text-crema/80">
-      <div className="grid gap-10 px-4 py-12 sm:grid-cols-2 sm:px-6 lg:px-10 lg:grid-cols-[1.4fr_1fr_1fr]">
-        <div>
-          <div className="flex items-center gap-3">
-            <Monograma size={44} />
-            <Wordmark size="sm" className="text-crema-hueso" />
-          </div>
-          <p className="mt-4 max-w-xs text-sm leading-relaxed">
-            Frascos atomizadores, decants e insumos para que tu marca salga a la
-            calle prolija.
+    <footer data-pie className="mt-12 bg-tinta text-crema/80">
+      <div className="grid gap-5 px-4 py-4 sm:grid-cols-2 sm:px-6 lg:grid-cols-[1.4fr_1fr_1fr_1fr] lg:items-center lg:px-10">
+        <div className="flex flex-col items-center text-center">
+          <Monograma className="h-28 w-28" />
+          <Wordmark size="lg" className="mt-2 text-crema-hueso" />
+          <p className="mt-1.5 text-[11px] uppercase tracking-[0.18em] text-crema/50">
+            Insumos para decants
           </p>
         </div>
 
-        <div>
-          <h2 className="text-[11px] font-medium uppercase tracking-[0.18em] text-oro-claro">
-            Cómo comprar
-          </h2>
-          <ol className="mt-3 space-y-2 text-sm">
-            {PASOS.map((p, i) => (
-              <li key={p} className="flex gap-2">
-                <span className="text-oro tabular-nums">{i + 1}.</span>
-                {p}
-              </li>
-            ))}
-          </ol>
-        </div>
-
-        <div>
-          <h2 className="text-[11px] font-medium uppercase tracking-[0.18em] text-oro-claro">
-            Envíos
-          </h2>
+        <div className="flex flex-col items-center text-center">
+          <TituloPie icono={ICONOS_PIE.envios}>Envíos</TituloPie>
           <ul className="mt-3 space-y-2 text-sm">
             <li>Enviamos a todo el país</li>
             <li>Coordinamos el despacho por WhatsApp</li>
-            {whatsapp && (
-              <li>
-                <a
-                  href={whatsapp}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="underline decoration-oro underline-offset-4 hover:text-crema-hueso"
-                >
-                  Escribinos por WhatsApp
-                </a>
+          </ul>
+        </div>
+
+        <div className="flex flex-col items-center text-center">
+          <TituloPie icono={ICONOS_PIE.pago}>Medios de pago</TituloPie>
+          <ul className="mt-3 flex flex-wrap justify-center gap-2 text-sm">
+            {MEDIOS_DE_PAGO.map((m) => (
+              <li
+                key={m}
+                className="flex items-center gap-2 rounded-full px-3 py-1.5 ring-1 ring-crema/15"
+              >
+                <IconoPago medio={m} />
+                {m.replace(/ bancaria$/i, '')}
               </li>
-            )}
+            ))}
+          </ul>
+        </div>
+
+        <div className="flex flex-col items-center text-center">
+          <TituloPie icono={ICONOS_PIE.ayuda}>Ayuda</TituloPie>
+          <ul className="mt-3 space-y-2 text-sm">
+            <li>
+              <Link href="/preguntas-frecuentes" className={LINK_PIE}>
+                Preguntas frecuentes
+              </Link>
+            </li>
           </ul>
         </div>
       </div>
 
       <div className="border-t border-crema/10">
-        <div className="flex flex-col items-center gap-2 px-4 py-5 text-center text-xs text-crema/60 sm:flex-row sm:justify-between sm:px-6 sm:text-left lg:px-10">
+        <div className="flex flex-col items-center gap-2 px-4 py-2 text-center text-xs text-crema/60 sm:flex-row sm:justify-between sm:px-6 sm:text-left lg:px-10">
           <span>© {new Date().getFullYear()} Importación Táctica</span>
-          {children}
+          <div className="flex flex-col items-center gap-3 sm:flex-row sm:gap-5">
+            {children}
+            <a
+              href={INSTAGRAM}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Seguinos en Instagram"
+              title="Seguinos en Instagram"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-oro-claro ring-1 ring-crema/15 transition hover:bg-oro hover:text-tinta hover:ring-oro"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                width={18}
+                height={18}
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={1.8}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden
+              >
+                <rect x="3" y="3" width="18" height="18" rx="5" />
+                <circle cx="12" cy="12" r="4" />
+                <circle cx="17.5" cy="6.5" r="0.6" fill="currentColor" />
+              </svg>
+            </a>
+          </div>
         </div>
       </div>
     </footer>
