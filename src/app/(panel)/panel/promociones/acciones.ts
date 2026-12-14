@@ -79,7 +79,9 @@ export async function guardarPromocion(
     descripcion: String(formData.get('descripcion') ?? '').trim() || null,
     etiqueta: String(formData.get('etiqueta') ?? '').trim() || null,
     precio,
-    activa: formData.get('activa') === '1',
+    // El tilde viaja junto con un "0" oculto (para que destildado también
+    // llegue): vale si entre los dos hay un "1".
+    activa: formData.getAll('activa').includes('1'),
     desde: fechaDesde(desde),
     hasta: fechaHasta(hasta),
     orden: Math.floor(Number(formData.get('orden') ?? 0)) || 0,

@@ -38,10 +38,10 @@ const dia = (iso: string | null) =>
 export default async function Promociones({
   searchParams,
 }: {
-  searchParams: Promise<{ editar?: string; nueva?: string }>
+  searchParams: Promise<{ editar?: string; nueva?: string; creada?: string }>
 }) {
   await requireAdmin()
-  const { editar, nueva } = await searchParams
+  const { editar, nueva, creada } = await searchParams
   const supabase = await createClient()
 
   const [promos, catRes] = await Promise.all([
@@ -92,7 +92,7 @@ export default async function Promociones({
             lista de los productos: cuando la apagás, todo vuelve a lo de siempre.
           </p>
         </div>
-        {!conForm && (
+        {nueva !== '1' && (
           <Link
             href="/panel/promociones?nueva=1"
             className="rounded-md bg-stone-900 px-4 py-2 text-sm font-medium text-white hover:bg-stone-800"
@@ -101,6 +101,15 @@ export default async function Promociones({
           </Link>
         )}
       </div>
+
+      {creada && !conForm && (
+        <p
+          role="status"
+          className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800"
+        >
+          Listo, se creó «{promos.find((p) => p.id === Number(creada))?.nombre ?? 'la promoción'}».
+        </p>
+      )}
 
       {conForm && (
         <section className="rounded-lg border border-stone-200 bg-white px-4 py-4">

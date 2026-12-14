@@ -50,9 +50,10 @@ export function FormPromocion({
   // Para vaciar el buscador después de elegir: se rehace con otra clave.
   const [vuelta, setVuelta] = useState(0)
 
-  // Recién creada: pasa a editarla, así guardar de nuevo no crea otra.
+  // Recién creada: se cierra el formulario y vuelve a la lista, con el aviso.
+  // Si quedara abierto, parecería uno nuevo y guardar pisaría la que se creó.
   useEffect(() => {
-    if (!promo && estado.id && estado.ok) router.replace(`/panel/promociones?editar=${estado.id}`)
+    if (!promo && estado.id && estado.ok) router.replace(`/panel/promociones?creada=${estado.id}`)
   }, [estado, promo, router])
 
   const nombreDe = (id: number) => {
