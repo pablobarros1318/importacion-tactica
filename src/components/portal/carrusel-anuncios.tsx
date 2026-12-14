@@ -21,7 +21,17 @@ const DURACION_MS = 7000
  * Las láminas están apiladas en la misma celda de una grilla: el carrusel toma
  * la altura de la más alta y el cambio es un fundido, no un corrimiento.
  */
-export function CarruselAnuncios({ anuncios }: { anuncios: Anuncio[] }) {
+export function CarruselAnuncios({
+  anuncios,
+  compacto = false,
+  etiqueta = 'Novedades y promociones',
+}: {
+  anuncios: Anuncio[]
+  /** La versión baja, de la mitad de alto: la de las novedades. */
+  compacto?: boolean
+  /** Cómo se anuncia el carrusel a quien no lo ve (con más de una lámina). */
+  etiqueta?: string
+}) {
   const [actual, setActual] = useState(0)
   const [quieto, setQuieto] = useState(false)
   const toque = useRef<number | null>(null)
@@ -39,7 +49,7 @@ export function CarruselAnuncios({ anuncios }: { anuncios: Anuncio[] }) {
     <section
       ref={ref}
       aria-roledescription={n > 1 ? 'carrusel' : undefined}
-      aria-label={n > 1 ? 'Novedades y promociones' : undefined}
+      aria-label={n > 1 ? etiqueta : undefined}
       className="relative -mx-4 overflow-hidden sm:-mx-6 lg:-mx-10"
       onMouseEnter={() => setQuieto(true)}
       onMouseLeave={() => setQuieto(false)}
@@ -66,7 +76,13 @@ export function CarruselAnuncios({ anuncios }: { anuncios: Anuncio[] }) {
               i === actual ? 'visible opacity-100' : 'invisible opacity-0',
             ].join(' ')}
           >
-            {a.tipo === 'texto' ? <LaminaTexto a={a} /> : <LaminaImagen a={a} activa={i === actual} />}
+            {a.tipo === 'imagen' ? (
+              <LaminaImagen a={a} activa={i === actual} compacto={compacto} />
+            ) : compacto ? (
+              <LaminaCompacta a={a} />
+            ) : (
+              <LaminaTexto a={a} />
+            )}
           </div>
         ))}
       </div>
@@ -91,7 +107,12 @@ export function CarruselAnuncios({ anuncios }: { anuncios: Anuncio[] }) {
             </button>
           ))}
 
-          <div className="absolute inset-x-0 bottom-5 z-10 flex justify-center gap-2 sm:bottom-8">
+          <div
+            className={[
+              'absolute inset-x-0 z-10 flex justify-center gap-2',
+              compacto ? 'bottom-3 sm:bottom-5' : 'bottom-5 sm:bottom-8',
+            ].join(' ')}
+          >
             {anuncios.map((a, i) => (
               <button
                 key={a.id}
@@ -293,6 +314,110 @@ function LaminaTexto({ a }: { a: Extract<Anuncio, { tipo: 'texto' }> }) {
 }
 
 /**
+ * La lámina de texto en versión baja, para las novedades: de la mitad de alto
+ * que la portada. El texto a la izquierda en una sola tanda —el título y su
+ * destacado en el mismo renglón si entran— y a la derecha la foto o el botón.
+ * El pie y los dibujos grandes no entran: es un aviso, no un manifiesto.
+ */
+function LaminaCompacta({ a }: { a: Extract<Anuncio, { tipo: 'texto' }> }) {
+  const claro = a.tema === 'claro'
+
+  return (
+    <div
+      className={[
+        'relative flex h-full overflow-hidden px-6 pb-12 pt-10 sm:px-12 sm:py-14 lg:px-20 lg:py-16',
+        claro
+          ? 'bg-[radial-gradient(ellipse_at_70%_40%,var(--color-crema-hueso),var(--color-crema)_55%,var(--color-oro-palido))] text-tinta'
+          : 'fondo-portada text-crema-hueso',
+      ].join(' ')}
+    >
+      <div
+        aria-hidden
+        className={[
+          'pointer-events-none absolute inset-3 border sm:inset-4',
+          claro ? 'border-oro-claro/80' : 'border-oro/30',
+        ].join(' ')}
+      />
+
+      <div className="relative mx-auto flex w-full max-w-6xl flex-col items-start gap-6 md:flex-row md:items-center md:justify-between md:gap-10">
+        <div className="min-w-0">
+          {a.etiqueta && (
+            <p
+              className={[
+                'entra mb-2 flex items-center gap-2 text-[11px] font-medium uppercase tracking-[0.24em]',
+                claro ? 'text-oro-oscuro' : 'text-oro-claro',
+              ].join(' ')}
+            >
+              <Destello size={10} className="text-oro" />
+              {a.etiqueta}
+            </p>
+          )}
+          <h2 className="titulo text-3xl leading-tight sm:text-4xl lg:text-5xl">
+            <span className="entra inline-block" style={retrasoDe(100)}>
+              {a.titulo}
+            </span>
+            {a.destacado && (
+              <>
+                {' '}
+                <span
+                  className="entra inline-block bg-gradient-to-r from-oro-oscuro via-oro to-oro-oscuro bg-clip-text pr-1 italic text-transparent"
+                  style={retrasoDe(250)}
+                >
+                  {a.destacado}
+                </span>
+              </>
+            )}
+          </h2>
+          {a.bajada && (
+            <p
+              className={[
+                'entra mt-4 max-w-xl text-base leading-relaxed sm:text-lg',
+                claro ? 'text-tinta/80' : 'text-crema/75',
+              ].join(' ')}
+              style={retrasoDe(400)}
+            >
+              <ConResaltado
+                texto={a.bajada}
+                clase={claro ? 'font-semibold text-oro-oscuro' : 'font-medium text-oro-claro'}
+              />
+            </p>
+          )}
+        </div>
+
+        {(a.foto || a.boton) && (
+          <div className="flex shrink-0 items-center gap-6">
+            {a.foto && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={a.foto}
+                alt={a.fotoAlt ?? ''}
+                className="sube hidden h-36 w-auto object-contain drop-shadow-[0_14px_18px_rgba(35,38,44,0.15)] md:block lg:h-52"
+                style={retrasoDe(250)}
+              />
+            )}
+            {a.boton && (
+              <a
+                href={a.boton.href}
+                className={[
+                  'entra inline-flex items-center gap-2 rounded-full px-6 py-3 text-sm font-medium whitespace-nowrap transition',
+                  claro
+                    ? 'bg-tinta text-crema-hueso hover:bg-tinta/90'
+                    : 'bg-oro text-tinta hover:bg-oro-claro',
+                ].join(' ')}
+                style={retrasoDe(550)}
+              >
+                {a.boton.texto}
+                <span aria-hidden>→</span>
+              </a>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/**
  * La foto de la derecha de una lámina de texto: sube como los frascos
  * dibujados, queda flotando y se apoya sobre una sombra en la "mesa".
  */
@@ -383,7 +508,15 @@ function Frasco({ claro, cuerpo }: { claro: boolean; cuerpo: number }) {
   )
 }
 
-function LaminaImagen({ a, activa }: { a: Extract<Anuncio, { tipo: 'imagen' }>; activa: boolean }) {
+function LaminaImagen({
+  a,
+  activa,
+  compacto,
+}: {
+  a: Extract<Anuncio, { tipo: 'imagen' }>
+  activa: boolean
+  compacto: boolean
+}) {
   const foto = (
     <picture>
       {a.srcMovil && <source media="(max-width: 640px)" srcSet={a.srcMovil} />}
@@ -396,7 +529,9 @@ function LaminaImagen({ a, activa }: { a: Extract<Anuncio, { tipo: 'imagen' }>; 
     </picture>
   )
   return (
-    <div className="h-full overflow-hidden bg-tinta">
+    // En la versión baja la altura la pone la lámina y la foto se recorta
+    // para llenarla: por eso conviene que venga bien apaisada.
+    <div className={['overflow-hidden bg-tinta', compacto ? 'h-52 sm:h-64 lg:h-80' : 'h-full'].join(' ')}>
       {a.href ? (
         <a href={a.href} tabIndex={activa ? 0 : -1} className="block h-full">
           {foto}

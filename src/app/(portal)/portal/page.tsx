@@ -2,7 +2,7 @@ import { requireCliente } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
 import { CatalogoCarrito } from '@/components/portal/catalogo-carrito'
 import { leerCatalogoOVacio } from '@/lib/catalogo-publico'
-import { ANUNCIOS } from '@/lib/anuncios'
+import { ANUNCIOS, NOVEDADES } from '@/lib/anuncios'
 import { CarruselAnuncios } from '@/components/portal/carrusel-anuncios'
 import {
   Banner,
@@ -21,7 +21,7 @@ export default async function PortalCatalogo() {
   ])
 
   return (
-    <div className="space-y-10">
+    <div className="space-y-7 sm:space-y-9">
       <Banner
         titulo="Todo para|tu marca,|**en un solo pedido.**"
         bajada="Envases, decants e insumos. Los precios bajan por cantidad: cuanto más llevás, menos te sale cada uno."
@@ -38,6 +38,7 @@ export default async function PortalCatalogo() {
           masVendidos={masVendidos}
           fotosCategoria={fotosCategoria}
           entreSecciones={<CarruselAnuncios anuncios={ANUNCIOS} />}
+              novedades={<CarruselAnuncios anuncios={NOVEDADES} compacto etiqueta="Novedades" />}
         />
       )}
     </div>

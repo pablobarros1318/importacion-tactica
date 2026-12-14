@@ -29,8 +29,27 @@ import { useCesta } from '@/components/portal/use-cesta'
 import { FichaProducto } from '@/components/portal/ficha-producto'
 import { ContadorCantidad } from '@/components/portal/contador-cantidad'
 import { ConsultarIngreso } from '@/components/portal/consultar-ingreso'
-import { MAS_VENDIDOS, MenuRubros } from '@/components/portal/menu-rubros'
+import {
+  MAS_VENDIDOS,
+  MenuRubros,
+  RUBRO_OFERTAS,
+  lineasDe,
+} from '@/components/portal/menu-rubros'
 import { Revelar, retrasoDe, useRevelar } from '@/components/portal/revelar'
+import { OFERTAS, type Oferta } from '@/lib/ofertas'
+
+/** Cada oferta por su SKU. La lista es fija: se arma una vez. */
+const OFERTA_DE = new Map(OFERTAS.map((o) => [o.sku, o]))
+
+/** La oferta de una tarjeta: la de su primera variante que esté en la lista. */
+const ofertaDe = (f: Ficha): Oferta | undefined =>
+  f.variantes.map((v) => OFERTA_DE.get(v.sku)).find((o) => o)
+
+/** El lugar de una tarjeta en la lista de ofertas, para ordenar esa grilla. */
+const puestoEnOfertas = (f: Ficha) => {
+  const o = ofertaDe(f)
+  return o ? OFERTAS.indexOf(o) : Infinity
+}
 
 // Los tipos viven en un módulo neutro —los usa la página, que corre en el
 // servidor— y se reexportan acá para no tener que tocar las dos pantallas que
@@ -79,6 +98,7 @@ export function CatalogoCarrito({
   masVendidos = [],
   fotosCategoria = {},
   entreSecciones,
+  novedades,
 }: {
   productos: Producto[]
   categorias: Categoria[]
@@ -88,13 +108,15 @@ export function CatalogoCarrito({
   fotosCategoria?: FotosCategoria
   /** La vidriera abierta, sin cuenta: su carrito es otro (`/carrito`). */
   publico?: boolean
-  /** Lo que va entre los más vendidos y la tienda (el carrusel de anuncios). */
+  /** Lo que va entre los más vendidos y las líneas (el carrusel de anuncios). */
   entreSecciones?: ReactNode
+  /** Lo que va justo antes del catálogo completo (el banner de novedades). */
+  novedades?: ReactNode
 }) {
   const { cesta, lineas, total, resumenCantidad, cortos } = useCesta(productos, categorias)
   const { minimoDe } = cesta
-  // La categoría elegida. `null` es "todo" y `MAS_VENDIDOS` es la lista de
-  // los más vendidos. Guardamos la hoja: el camino hasta ella se reconstruye solo.
+  // La categoría elegida. `null` es "todo", `MAS_VENDIDOS` es la lista de
+  // los más vendidos y `RUBRO_OFERTAS` la de las ofertas. Guardamos la hoja: el camino hasta ella se reconstruye solo.
   const [rubro, setRubro] = useState<number | null>(null)
   const [busqueda, setBusqueda] = useState('')
   const [soloStock, setSoloStock] = useState(false)
@@ -134,15 +156,21 @@ export function CatalogoCarrito({
         .filter((f) =>
           rubro === MAS_VENDIDOS
             ? puestoEnRanking(f) < Infinity
-            : rubro === null || f.rama.includes(rubro),
+            : rubro === RUBRO_OFERTAS
+              ? puestoEnOfertas(f) < Infinity
+              : rubro === null || f.rama.includes(rubro),
         )
         // Lo que no hay va al final: sigue estando —para que se vea que existe—
         // pero no le come el lugar a lo que sí se puede pedir hoy. En los más
-        // vendidos, dentro de eso, manda el puesto.
+        // vendidos y en las ofertas, dentro de eso, manda el puesto.
         .sort(
           (a, b) =>
             Number(b.hayStock) - Number(a.hayStock) ||
-            (rubro === MAS_VENDIDOS ? puestoEnRanking(a) - puestoEnRanking(b) : 0),
+            (rubro === MAS_VENDIDOS
+              ? puestoEnRanking(a) - puestoEnRanking(b)
+              : rubro === RUBRO_OFERTAS
+                ? puestoEnOfertas(a) - puestoEnOfertas(b)
+                : 0),
         )
     )
     // eslint-disable-next-line react-hooks/exhaustive-deps -- puestoEnRanking sólo lee masVendidos
@@ -203,6 +231,37 @@ export function CatalogoCarrito({
     [productos, masVendidos],
   )
 
+  // La fila de ofertas: una tarjeta por SKU de la lista, en su orden, como
+  // los más vendidos. Lo que no está publicado no aparece.
+  const enOferta = useMemo(
+    () =>
+      OFERTAS.map((o) => productos.find((p) => p.sku === o.sku))
+        .filter((v): v is Producto => !!v)
+        .map((v) => ({ ...fichas([v])[0], clave: `o${v.variante_id}` })),
+    [productos],
+  )
+
+  // Las líneas para la sección de la landing: cada una con su foto y cuántas
+  // tarjetas tiene. La foto es la de grupo de la línea si la hay; si no, la
+  // de su primer producto que tenga una. Las que no tienen nada publicado no
+  // aparecen: llevarían a una grilla vacía.
+  const lineasTienda = useMemo(
+    () =>
+      lineasDe(categorias)
+        .map((l) => {
+          const suyas = todas.filter((f) => f.rama.includes(l.id))
+          const conFoto = [...suyas].sort((a, b) => Number(b.hayStock) - Number(a.hayStock))
+          const foto =
+            fotosCategoria[l.id]?.[0] ??
+            conFoto.find((f) => f.fotosGrupo.length > 0)?.fotosGrupo[0] ??
+            conFoto.find((f) => f.portada.foto)?.portada.foto ??
+            null
+          return { id: l.id, nombre: l.nombre, cuantas: suyas.length, foto: urlDeFoto(foto) }
+        })
+        .filter((l) => l.cuantas > 0),
+    [categorias, todas, fotosCategoria],
+  )
+
   /** Baja hasta la tienda: la fila de más vendidos y los anuncios quedan arriba. */
   const irALaTienda = (id = 'grilla') =>
     requestAnimationFrame(() =>
@@ -242,14 +301,19 @@ export function CatalogoCarrito({
       ? 'Todos los productos'
       : rubro === MAS_VENDIDOS
         ? 'Más vendidos'
-        : (categorias.find((c) => c.id === rubro)?.nombre ?? 'Productos')
+        : rubro === RUBRO_OFERTAS
+          ? 'Ofertas y combos'
+          : (categorias.find((c) => c.id === rubro)?.nombre ?? 'Productos')
 
   return (
-    <div className="space-y-12 sm:space-y-16">
+    <div className="space-y-7 sm:space-y-9">
       {/* La fila de los más vendidos va antes que todo: es lo primero que se
           ve al pasar la portada, como la vidriera de una tienda. */}
       {destacadas.length > 0 && (
-        <CarruselMasVendidos
+        <CarruselFila
+          antetitulo="Los favoritos"
+          titulo="Más vendidos"
+          bajada="Lo que más se llevan nuestros clientes"
           verTodos={() => {
             setRubro(MAS_VENDIDOS)
             setMirando(null)
@@ -261,6 +325,7 @@ export function CatalogoCarrito({
               ficha={f}
               cesta={cesta}
               orden={i}
+              oferta={ofertaDe(f)}
               entrar={() => {
                 // Abre la ficha del producto, ya parada en esta variante.
                 const sku = f.variantes[0].sku
@@ -277,11 +342,57 @@ export function CatalogoCarrito({
 
       {entreSecciones}
 
+      {/* Las líneas: la puerta al catálogo para quien sabe qué busca. */}
+      {lineasTienda.length > 1 && (
+        <SeccionLineas
+          lineas={lineasTienda}
+          elegir={(id) => {
+            setRubro(id)
+            setMirando(null)
+            irALaTienda()
+          }}
+        />
+      )}
+
+      {enOferta.length > 0 && (
+        <CarruselFila
+          id="ofertas"
+          antetitulo="Promociones"
+          titulo="Ofertas y combos"
+          bajada="Precios especiales y combos armados"
+          verTodos={() => {
+            setRubro(RUBRO_OFERTAS)
+            setMirando(null)
+            irALaTienda('productos')
+          }}
+          items={enOferta.map((f, i) => (
+            <Tarjeta
+              key={f.clave}
+              ficha={f}
+              cesta={cesta}
+              orden={i}
+              oferta={ofertaDe(f)}
+              entrar={() => {
+                const sku = f.variantes[0].sku
+                const piezas = todas.filter((t) => t.variantes.some((x) => x.sku === sku))
+                if (piezas.length === 0) return
+                setAbrirEn(sku)
+                setMirando(piezas[0].clave)
+                irALaTienda()
+              }}
+            />
+          ))}
+        />
+      )}
+
+      {novedades}
+
       <div id="productos" className="scroll-mt-48 space-y-8">
         <MenuRubros
           categorias={categorias}
           fichas={todas}
           hayMasVendidos={masVendidos.length > 0}
+          hayOfertas={enOferta.length > 0}
           rubro={rubro}
           elegir={(v) => {
             setRubro(v)
@@ -322,6 +433,7 @@ export function CatalogoCarrito({
                           ficha={f}
                           cesta={cesta}
                           orden={i}
+                          oferta={ofertaDe(f)}
                           entrar={() => {
                             setAbrirEn(null)
                             setMirando(f.clave)
@@ -414,6 +526,7 @@ export function CatalogoCarrito({
                         ficha={f}
                         cesta={cesta}
                         orden={i}
+                        oferta={ofertaDe(f)}
                         entrar={() => {
                           setAbrirEn(null)
                           setMirando(f.clave)
@@ -457,13 +570,13 @@ export function CatalogoCarrito({
   )
 }
 
-/** Cada cuánto corre una tarjeta la fila de los más vendidos. */
+/** Cada cuánto corre una tarjeta las filas de los más vendidos y las ofertas. */
 const PASO_MS = 3500
 
 /**
- * La primera fila de la tienda: los más vendidos, de a 2 en el celular, 3 en
- * la tablet y 4 en la compu, corriendo solos de a una tarjeta. Al llegar al
- * final vuelve al principio.
+ * Una fila de tarjetas que corre sola: los más vendidos (la primera de la
+ * tienda) y las ofertas. De a 2 en el celular, 3 en la tablet y 4 en la compu,
+ * corriendo de a una tarjeta. Al llegar al final vuelve al principio.
  *
  * Es un contenedor con scroll horizontal y no un `translateX`: así se desliza
  * con el dedo sin código extra y el ancho de cada tarjeta lo decide el CSS
@@ -471,7 +584,21 @@ const PASO_MS = 3500
  * encima (puede estar por apretar "Agregar"), y cuando el sistema pide menos
  * movimiento.
  */
-function CarruselMasVendidos({ items, verTodos }: { items: ReactNode[]; verTodos: () => void }) {
+function CarruselFila({
+  id,
+  antetitulo,
+  titulo,
+  bajada,
+  items,
+  verTodos,
+}: {
+  id?: string
+  antetitulo: string
+  titulo: string
+  bajada: string
+  items: ReactNode[]
+  verTodos: () => void
+}) {
   const pista = useRef<HTMLDivElement>(null)
   const [quieto, setQuieto] = useState(false)
 
@@ -499,8 +626,10 @@ function CarruselMasVendidos({ items, verTodos }: { items: ReactNode[]; verTodos
 
   return (
     <section
-      aria-label="Más vendidos"
+      id={id}
+      aria-label={titulo}
       aria-roledescription="carrusel"
+      className={id ? 'scroll-mt-48' : undefined}
       onMouseEnter={() => setQuieto(true)}
       onMouseLeave={() => setQuieto(false)}
       onFocus={() => setQuieto(true)}
@@ -508,13 +637,13 @@ function CarruselMasVendidos({ items, verTodos }: { items: ReactNode[]; verTodos
       onTouchStart={() => setQuieto(true)}
       onTouchEnd={() => setQuieto(false)}
     >
-      <Revelar className="mb-6 flex items-end gap-3 border-b border-arena pb-3">
+      <Revelar className="mb-4 flex items-end gap-3 border-b border-arena pb-2.5">
         <div className="mr-auto">
           <p className="text-[11px] font-medium uppercase tracking-[0.24em] text-oro-oscuro">
-            Los favoritos
+            {antetitulo}
           </p>
-          <h2 className="titulo mt-1 text-3xl text-tinta sm:text-4xl">Más vendidos</h2>
-          <p className="mt-1 text-xs text-tinta-suave">Lo que más se llevan nuestros clientes</p>
+          <h2 className="titulo mt-1 text-3xl text-tinta sm:text-4xl">{titulo}</h2>
+          <p className="mt-1 text-xs text-tinta-suave">{bajada}</p>
         </div>
         <button
           type="button"
@@ -555,6 +684,94 @@ function CarruselMasVendidos({ items, verTodos }: { items: ReactNode[]; verTodos
   )
 }
 
+type Linea = { id: number; nombre: string; cuantas: number; foto: string | null }
+
+/**
+ * "Nuestras líneas": una tarjeta por línea, con su foto. Tocarla baja al
+ * catálogo con esa línea ya elegida, igual que el menú de arriba. Es lo que
+ * separa los anuncios del catálogo completo y la forma más corta de llegar a
+ * lo que uno ya sabe que busca.
+ */
+function SeccionLineas({ lineas, elegir }: { lineas: Linea[]; elegir: (id: number) => void }) {
+  return (
+    <section aria-labelledby="lineas-titulo">
+      <Revelar className="mb-4 border-b border-arena pb-2.5">
+        <p className="text-[11px] font-medium uppercase tracking-[0.24em] text-oro-oscuro">
+          Elegí por línea
+        </p>
+        <h2 id="lineas-titulo" className="titulo mt-1 text-3xl text-tinta sm:text-4xl">
+          Nuestras líneas
+        </h2>
+        <p className="mt-1 text-xs text-tinta-suave">Cada una con sus colores, tamaños y precios por cantidad</p>
+      </Revelar>
+
+      <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4">
+        {lineas.map((l, i) => (
+          <TarjetaLinea key={l.id} linea={l} orden={i} elegir={() => elegir(l.id)} />
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+function TarjetaLinea({
+  linea,
+  orden,
+  elegir,
+}: {
+  linea: Linea
+  orden: number
+  elegir: () => void
+}) {
+  const [ref, vista] = useRevelar<HTMLLIElement>()
+  return (
+    <li
+      ref={ref}
+      data-visible={vista || undefined}
+      style={retrasoDe((orden % 4) * 90)}
+      className="revelar"
+    >
+      <button
+        type="button"
+        onClick={elegir}
+        className="group flex w-full flex-col overflow-hidden rounded-lg bg-crema-hueso text-left ring-1 ring-arena transition duration-300 hover:-translate-y-1 hover:shadow-[0_12px_30px_rgba(35,38,44,0.12)] hover:ring-oro"
+      >
+        <span className="relative block aspect-square overflow-hidden bg-white">
+          {linea.foto ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={linea.foto}
+              alt=""
+              loading="lazy"
+              className="h-full w-full object-contain transition duration-700 group-hover:scale-105"
+            />
+          ) : (
+            <span className="flex h-full w-full items-center justify-center bg-crema-suave">
+              <Monograma size={56} className="opacity-25" />
+            </span>
+          )}
+        </span>
+        <span className="flex items-end gap-2 border-t border-arena px-3 py-3 sm:px-4">
+          <span className="min-w-0 flex-1">
+            <span className="titulo block truncate text-base leading-snug text-tinta sm:text-lg">
+              {linea.nombre}
+            </span>
+            <span className="block text-[11px] text-tinta-suave">
+              {numero(linea.cuantas)} {linea.cuantas === 1 ? 'producto' : 'productos'}
+            </span>
+          </span>
+          <span
+            aria-hidden
+            className="mb-0.5 text-oro-oscuro transition group-hover:translate-x-1"
+          >
+            →
+          </span>
+        </span>
+      </button>
+    </li>
+  )
+}
+
 /**
  * La tarjeta de un producto.
  *
@@ -568,12 +785,15 @@ function Tarjeta({
   cesta,
   entrar,
   orden = 0,
+  oferta,
 }: {
   ficha: Ficha
   cesta: Cesta
   entrar: () => void
   /** Su lugar en la grilla: escalona la entrada de las que asoman juntas. */
   orden?: number
+  /** Si está en `src/lib/ofertas.ts`: lleva su cartel y, si hay, el precio tachado. */
+  oferta?: Oferta
 }) {
   const [ref, vista] = useRevelar<HTMLElement>()
   // La foto entra con un fundido cuando termina de bajar; mientras tanto, el
@@ -620,6 +840,13 @@ function Tarjeta({
   const caro = Math.max(...precios)
 
   const unidad: Unidad = p.unidad
+  // El precio por unidad que muestra la tarjeta (el de lo que ya hay en el
+  // carrito, si hay; si no, el de arranque).
+  const precioVisible = una && cesta.delGrupo(una) > 0 ? cesta.precioDe(una) : barato
+  // El precio de antes, tachado: sólo con una variante sola —con varias no se
+  // sabe de cuál habla— y sólo si de verdad era más caro que el de hoy.
+  const antes =
+    una && !enPaquetes && oferta?.antes && oferta.antes > precioVisible ? oferta.antes : null
   const cerca = una && !enPaquetes ? proximoEscalon(una, cesta.delGrupo(una)) : null
 
   // El mejor escalón que ofrece el producto. Es lo único que dice por qué
@@ -726,6 +953,11 @@ function Tarjeta({
         )}
 
         <span className="absolute left-2 top-2 flex flex-col items-start gap-1">
+          {oferta && (
+            <span className="rounded-full bg-red-700 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-crema-hueso">
+              {oferta.etiqueta || 'Oferta'}
+            </span>
+          )}
           {!ficha.hayStock && (
             <span className="rounded-full bg-tinta/80 px-2.5 py-0.5 text-[11px] font-medium uppercase tracking-wide text-crema-hueso backdrop-blur">
               Sin stock
@@ -775,7 +1007,18 @@ function Tarjeta({
           </h3>
 
           <div className="shrink-0 text-right">
-            <p className="text-base font-semibold leading-snug tabular-nums text-tinta sm:text-lg">
+            {antes && (
+              <p className="text-[11px] tabular-nums text-tinta-suave line-through">
+                <span className="sr-only">Antes </span>
+                {precioPorUnidad(antes, unidad)}
+              </p>
+            )}
+            <p
+              className={[
+                'text-base font-semibold leading-snug tabular-nums sm:text-lg',
+                antes ? 'text-red-700' : 'text-tinta',
+              ].join(' ')}
+            >
               {/* "desde" sólo cuando los colores no valen todos lo mismo: si
                   valen igual, decirlo insinúa una variación que no existe. */}
               {!una && caro > barato && (
@@ -783,10 +1026,7 @@ function Tarjeta({
               )}
               {enPaquetes && una
                 ? pesos(Number(pres?.precio ?? 0))
-                : precioPorUnidad(
-                    una && cesta.delGrupo(una) > 0 ? cesta.precioDe(una) : barato,
-                    unidad,
-                  )}
+                : precioPorUnidad(precioVisible, unidad)}
               {!(enPaquetes && una) && (
                 <span className="ml-1 text-[11px] font-normal text-tinta-suave">
                   {esGranel(unidad) ? `el ${unidad === 'gramo' ? 'gramo' : 'ml'}` : 'c/u'}

@@ -73,3 +73,26 @@ export const ANUNCIOS: Anuncio[] = [
     fotoAlt: 'Atomizadores, Decants de vidrio de distintos tamaños',
   },
 ]
+
+/**
+ * Las novedades: el banner bajo, de la mitad de alto que la portada, que va
+ * entre las ofertas y el catálogo completo. Mismas láminas que arriba, pero
+ * en versión compacta: de una lámina de texto se usan la etiqueta, el título,
+ * el destacado, la bajada, el botón y la foto (el pie no entra). Una lámina de
+ * imagen conviene que sea bien apaisada: unos 1600×400, y 800×500 para el
+ * celular en `srcMovil`.
+ *
+ * Con la lista vacía, el banner no aparece.
+ */
+export const NOVEDADES: Anuncio[] = [
+  {
+    tipo: 'texto',
+    id: 'por-mayor',
+    tema: 'oscuro',
+    etiqueta: 'Precios por cantidad',
+    titulo: 'Cuanto más llevás,',
+    destacado: 'menos pagás.',
+    bajada: 'Los precios bajan por escalones, y en muchas líneas **los colores suman juntos.**',
+    boton: { texto: 'Ver catálogo', href: '#productos' },
+  },
+]

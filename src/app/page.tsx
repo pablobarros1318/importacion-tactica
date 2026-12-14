@@ -4,7 +4,7 @@ import type { Metadata } from 'next'
 import { getPerfil } from '@/lib/auth'
 import { CatalogoCarrito } from '@/components/portal/catalogo-carrito'
 import { leerCatalogoOVacio } from '@/lib/catalogo-publico'
-import { ANUNCIOS } from '@/lib/anuncios'
+import { ANUNCIOS, NOVEDADES } from '@/lib/anuncios'
 import { CarruselAnuncios } from '@/components/portal/carrusel-anuncios'
 import { CabeceraPublica } from '@/components/portal/cabecera-publica'
 import {
@@ -37,7 +37,7 @@ export default async function Portada() {
       <CabeceraPublica />
 
       <main className="px-4 py-8 sm:px-6 sm:py-10 lg:px-10">
-        <div className="space-y-10">
+        <div className="space-y-7 sm:space-y-9">
           <Banner
             titulo="Tu marca|empieza por un|**buen envase.**"
             bajada="Insumos para decants. Diferentes modelos para tu emprendimiento."
@@ -54,6 +54,7 @@ export default async function Portada() {
               masVendidos={masVendidos}
               fotosCategoria={fotosCategoria}
               entreSecciones={<CarruselAnuncios anuncios={ANUNCIOS} />}
+              novedades={<CarruselAnuncios anuncios={NOVEDADES} compacto etiqueta="Novedades" />}
               publico
             />
           )}
