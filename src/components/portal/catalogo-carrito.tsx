@@ -32,7 +32,8 @@ import { ConsultarIngreso } from '@/components/portal/consultar-ingreso'
 import { MAS_VENDIDOS, MenuRubros, RUBRO_PROMOS, lineasDe } from '@/components/portal/menu-rubros'
 import { Revelar, retrasoDe, useRevelar } from '@/components/portal/revelar'
 import { verPromocion, type Promocion } from '@/lib/promociones'
-import { GrillaPromociones, SeccionPromociones } from '@/components/portal/promociones'
+import { ElegirPromo, GrillaPromociones, TarjetaPromo } from '@/components/portal/promociones'
+import type { PromoVista } from '@/lib/promociones'
 
 
 // Los tipos viven en un módulo neutro —los usa la página, que corre en el
@@ -105,6 +106,8 @@ export function CatalogoCarrito({
     categorias,
     promociones,
   )
+  /** La promo que se está armando desde la fila de arriba. */
+  const [eligiendo, setEligiendo] = useState<PromoVista | null>(null)
   // Las promociones que se pueden armar con lo que hay publicado.
   const promos = useMemo(
     () => promociones.map((p) => verPromocion(p, productos)).filter((v) => v.armable),
@@ -287,40 +290,64 @@ export function CatalogoCarrito({
 
   return (
     <div className="space-y-7 sm:space-y-9">
-      {/* La fila de los más vendidos va antes que todo: es lo primero que se
-          ve al pasar la portada, como la vidriera de una tienda. */}
-      {destacadas.length > 0 && (
-        <CarruselFila
-          id="destacados"
-          antetitulo="Los favoritos"
-          titulo="Más vendidos"
-          bajada="Lo que más se llevan nuestros clientes"
-          verTodos={() => {
-            setRubro(MAS_VENDIDOS)
-            setMirando(null)
-            irALaTienda('productos')
-          }}
-          items={destacadas.map((f, i) => (
-            <Tarjeta
-              key={f.clave}
-              ficha={f}
-              cesta={cesta}
-              orden={i}
-              entrar={() => {
-                // Abre la ficha del producto, ya parada en esta variante.
-                const sku = f.variantes[0].sku
-                const piezas = todas.filter((t) => t.variantes.some((x) => x.sku === sku))
-                if (piezas.length === 0) return
-                setAbrirEn(sku)
-                setMirando(piezas[0].clave)
-                irALaTienda()
-              }}
-            />
-          ))}
-        />
+      {/* La primera fila, lo primero que se ve al pasar la portada. Si hay
+          promociones, son ellas, con el banner de novedades pegado abajo (lo
+          que las anuncia). Si no hay, los más vendidos, como siempre. */}
+      {promos.length > 0 ? (
+        <>
+          <CarruselFila
+            id="promociones"
+            antetitulo="Ofertas y combos"
+            titulo="Promociones"
+            bajada="Precio especial por paquete, mientras duren"
+            verTodos={() => {
+              setRubro(RUBRO_PROMOS)
+              setMirando(null)
+              irALaTienda('productos')
+            }}
+            items={promos.map((v, i) => (
+              <TarjetaPromo key={v.promo.id} vista={v} orden={i} elegir={() => setEligiendo(v)} />
+            ))}
+          />
+          {eligiendo && <ElegirPromo vista={eligiendo} cerrar={() => setEligiendo(null)} />}
+          {novedades}
+        </>
+      ) : (
+        destacadas.length > 0 && (
+          <CarruselFila
+            id="destacados"
+            antetitulo="Los favoritos"
+            titulo="Más vendidos"
+            bajada="Lo que más se llevan nuestros clientes"
+            verTodos={() => {
+              setRubro(MAS_VENDIDOS)
+              setMirando(null)
+              irALaTienda('productos')
+            }}
+            items={destacadas.map((f, i) => (
+              <Tarjeta
+                key={f.clave}
+                ficha={f}
+                cesta={cesta}
+                orden={i}
+                entrar={() => {
+                  // Abre la ficha del producto, ya parada en esta variante.
+                  const sku = f.variantes[0].sku
+                  const piezas = todas.filter((t) => t.variantes.some((x) => x.sku === sku))
+                  if (piezas.length === 0) return
+                  setAbrirEn(sku)
+                  setMirando(piezas[0].clave)
+                  irALaTienda()
+                }}
+              />
+            ))}
+          />
+        )
       )}
 
-      {entreSecciones}
+      {/* Con promociones arriba, el manifiesto pasa abajo de las líneas: así
+          no quedan dos banners seguidos (novedades + manifiesto). */}
+      {promos.length === 0 && entreSecciones}
 
       {/* Las líneas: la puerta al catálogo para quien sabe qué busca. */}
       {lineasTienda.length > 1 && (
@@ -334,10 +361,7 @@ export function CatalogoCarrito({
         />
       )}
 
-      {/* Las promociones: ofertas y combos con precio fijo. */}
-      {promos.length > 0 && <SeccionPromociones vistas={promos} />}
-
-      {novedades}
+      {promos.length > 0 ? entreSecciones : novedades}
 
       <div id="productos" className="scroll-mt-48 space-y-8">
         <MenuRubros

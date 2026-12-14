@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { Monograma } from '@/components/marca'
-import { Revelar, retrasoDe, useRevelar } from '@/components/portal/revelar'
+import { retrasoDe, useRevelar } from '@/components/portal/revelar'
 import { ponerPromo, usePromosGuardadas } from '@/components/portal/use-cesta'
 import { pesos, numero } from '@/lib/format'
 import { urlDeFoto } from '@/lib/imagenes'
@@ -17,130 +17,134 @@ import {
 } from '@/lib/promociones'
 
 /**
- * La sección de promociones de la tienda: ofertas, liquidaciones y combos con
- * precio fijo. Va en la landing, entre las líneas y las novedades, y entera en
- * la grilla cuando se elige "Promociones" en el menú.
+ * Las tarjetas de promoción en grilla, con las mismas columnas que la de
+ * productos: es lo que se ve al elegir "Promociones" en el menú.
  */
-export function SeccionPromociones({
-  vistas,
-  id = 'promociones',
-}: {
-  vistas: PromoVista[]
-  id?: string
-}) {
-  return (
-    <section id={id} aria-labelledby={`${id}-titulo`} className="scroll-mt-48">
-      <Revelar className="mb-4 border-b border-arena pb-2.5">
-        <p className="text-[11px] font-medium uppercase tracking-[0.24em] text-oro-oscuro">
-          Ofertas y combos
-        </p>
-        <h2 id={`${id}-titulo`} className="titulo mt-1 text-3xl text-tinta sm:text-4xl">
-          Promociones
-        </h2>
-        <p className="mt-1 text-xs text-tinta-suave">Precio especial por paquete, mientras duren</p>
-      </Revelar>
-      <GrillaPromociones vistas={vistas} />
-    </section>
-  )
-}
-
-/** Las tarjetas de promoción, en grilla. Con una sola, no ocupa toda la fila. */
 export function GrillaPromociones({ vistas }: { vistas: PromoVista[] }) {
   const [abierta, setAbierta] = useState<PromoVista | null>(null)
   return (
     <>
-      <ul className="grid gap-3 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3">
+      <div className="grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 sm:gap-x-5 sm:gap-y-8 lg:grid-cols-4 xl:grid-cols-5">
         {vistas.map((v, i) => (
           <TarjetaPromo key={v.promo.id} vista={v} orden={i} elegir={() => setAbierta(v)} />
         ))}
-      </ul>
+      </div>
       {abierta && <ElegirPromo vista={abierta} cerrar={() => setAbierta(null)} />}
     </>
   )
 }
 
-function TarjetaPromo({
+/**
+ * La tarjeta de una promoción. Sigue el molde de la de productos —foto
+ * cuadrada, rótulo chico, nombre y precio, botón al pie— para que una fila de
+ * promos no desentone con el resto de la tienda. Lo que la distingue es el
+ * cartel rojo y el precio en rojo.
+ */
+export function TarjetaPromo({
   vista,
-  orden,
+  orden = 0,
   elegir,
 }: {
   vista: PromoVista
-  orden: number
+  orden?: number
   elegir: () => void
 }) {
-  const [ref, visto] = useRevelar<HTMLLIElement>()
+  const [ref, visto] = useRevelar<HTMLElement>()
   const enCarrito = usePromosGuardadas()[String(vista.promo.id)]
   const foto = urlDeFoto(fotoDePromo(vista))
   const { promo } = vista
 
   return (
-    <li
+    <article
       ref={ref}
       data-visible={visto || undefined}
       data-promo={promo.id}
-      style={retrasoDe((orden % 3) * 90)}
-      className="revelar"
+      style={retrasoDe((orden % 5) * 90)}
+      className="revelar group flex flex-col"
     >
-      <article
+      <button
+        type="button"
+        onClick={elegir}
+        disabled={!vista.hayStock}
+        aria-label={`Elegir ${promo.nombre}`}
         className={[
-          'flex h-full overflow-hidden rounded-xl bg-crema-hueso transition',
-          enCarrito ? 'ring-2 ring-oro' : 'ring-1 ring-arena',
+          'relative block aspect-square overflow-hidden rounded-lg bg-white text-left transition duration-300 group-hover:-translate-y-1',
+          enCarrito
+            ? 'ring-2 ring-oro'
+            : 'ring-1 ring-arena group-hover:shadow-[0_12px_30px_rgba(35,38,44,0.12)]',
         ].join(' ')}
       >
-        <button
-          type="button"
-          onClick={elegir}
-          disabled={!vista.hayStock}
-          aria-label={`Elegir ${promo.nombre}`}
-          className="relative w-32 shrink-0 overflow-hidden bg-white sm:w-40"
-        >
-          {foto ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={foto}
-              alt=""
-              loading="lazy"
-              className={[
-                'h-full w-full object-contain p-2',
-                vista.hayStock ? '' : 'grayscale-[40%]',
-              ].join(' ')}
-            />
-          ) : (
-            <span className="flex h-full w-full items-center justify-center bg-crema-suave">
-              <Monograma size={44} className="opacity-25" />
-            </span>
-          )}
-          <span className="absolute left-2 top-2 rounded-full bg-red-700 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-crema-hueso">
+        {foto ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={foto}
+            alt=""
+            loading="lazy"
+            className={[
+              'h-full w-full object-contain transition duration-700 group-hover:scale-105',
+              vista.hayStock ? '' : 'grayscale-[40%]',
+            ].join(' ')}
+          />
+        ) : (
+          <span className="flex h-full w-full items-center justify-center bg-crema-suave">
+            <Monograma size={56} className="opacity-25" />
+          </span>
+        )}
+
+        <span className="absolute left-2 top-2 flex flex-col items-start gap-1">
+          <span className="rounded-full bg-red-700 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-crema-hueso">
             {promo.etiqueta || 'Promo'}
           </span>
-        </button>
-
-        <div className="flex min-w-0 flex-1 flex-col gap-1.5 p-3 sm:p-4">
-          <h3 className="titulo text-lg leading-snug text-tinta">{promo.nombre}</h3>
-          <p className="text-xs leading-snug text-tinta-suave">{resumenPromo(vista)}</p>
-          {promo.descripcion && (
-            <p className="text-xs leading-snug text-tinta-suave/80">{promo.descripcion}</p>
-          )}
-
-          <p className="mt-auto flex flex-wrap items-baseline gap-x-2 pt-1">
-            <span className="text-xl font-semibold tabular-nums text-red-700">
-              {pesos(promo.precio)}
+          {!vista.hayStock && (
+            <span className="rounded-full bg-tinta/80 px-2.5 py-0.5 text-[11px] font-medium uppercase tracking-wide text-crema-hueso backdrop-blur">
+              Sin stock
             </span>
+          )}
+        </span>
+
+        {enCarrito && (
+          <span className="absolute right-2 top-2 rounded-full bg-tinta px-2.5 py-0.5 text-[11px] font-medium text-crema-hueso tabular-nums">
+            ×{numero(enCarrito.veces)}
+          </span>
+        )}
+      </button>
+
+      <div className="flex flex-1 flex-col gap-2 px-1 pt-3">
+        <p className="truncate text-[10px] uppercase tracking-[0.16em] text-tinta-suave/70">
+          {promo.hasta
+            ? `Promo · hasta el ${new Date(promo.hasta).toLocaleDateString('es-AR', { day: 'numeric', month: 'short' })}`
+            : 'Promoción'}
+        </p>
+
+        <div className="flex items-start justify-between gap-2">
+          <h3 className="titulo min-w-0 flex-1 text-[15px] leading-snug text-tinta sm:text-base">
+            <button
+              type="button"
+              onClick={elegir}
+              disabled={!vista.hayStock}
+              className="text-left hover:underline hover:decoration-oro hover:underline-offset-4"
+            >
+              {promo.nombre}
+            </button>
+          </h3>
+          <div className="shrink-0 text-right">
             {vista.lista && (
-              <span className="text-xs tabular-nums text-tinta-suave line-through">
+              <p className="text-[11px] tabular-nums text-tinta-suave line-through">
                 <span className="sr-only">Precio de lista </span>
                 {pesos(vista.lista)}
-              </span>
+              </p>
             )}
-          </p>
-          {promo.hasta && (
-            <p className="text-[11px] text-tinta-suave">
-              Hasta el {new Date(promo.hasta).toLocaleDateString('es-AR', { day: 'numeric', month: 'long' })}
+            <p className="text-base font-semibold leading-snug tabular-nums text-red-700 sm:text-lg">
+              {pesos(promo.precio)}
             </p>
-          )}
+          </div>
+        </div>
 
+        <p className="text-[11px] leading-snug text-tinta-suave">{resumenPromo(vista)}</p>
+
+        <div className="mt-auto pt-1">
           {!vista.hayStock ? (
-            <p className="rounded-full bg-tinta/80 px-3 py-2 text-center text-xs font-medium uppercase tracking-wide text-crema-hueso">
+            <p className="w-full rounded-full border border-arena px-3 py-2 text-center text-sm text-tinta-suave">
               Sin stock
             </p>
           ) : (
@@ -154,12 +158,12 @@ function TarjetaPromo({
                   : 'bg-tinta text-crema-hueso hover:bg-tinta/90',
               ].join(' ')}
             >
-              {enCarrito ? `En el carrito ×${numero(enCarrito.veces)} · Cambiar` : 'Elegir y agregar'}
+              {enCarrito ? 'Cambiar' : 'Elegir y agregar'}
             </button>
           )}
         </div>
-      </article>
-    </li>
+      </div>
+    </article>
   )
 }
 
