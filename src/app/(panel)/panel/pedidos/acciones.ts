@@ -46,6 +46,31 @@ function leerItems(formData: FormData) {
     .filter((x) => x.sku && x.cantidad > 0)
 }
 
+/**
+ * Las promociones del pedido, como las arma el formulario (`promos`, JSON).
+ * Sólo qué promo, cuántas veces y qué se eligió: el precio lo pone la base.
+ */
+function leerPromos(formData: FormData) {
+  try {
+    const crudo = JSON.parse(String(formData.get('promos') ?? '[]'))
+    return (Array.isArray(crudo) ? crudo : [])
+      .map((x: Record<string, unknown>) => ({
+        promocion_id: Number(x?.promocion_id),
+        veces: Math.floor(Number(x?.veces ?? 0)),
+        eleccion: (Array.isArray(x?.eleccion) ? x.eleccion : []).map(
+          (e: Record<string, unknown>) => ({
+            componente_id: Number(e?.componente_id),
+            sku: String(e?.sku ?? ''),
+            cantidad: Number(e?.cantidad ?? 0),
+          }),
+        ),
+      }))
+      .filter((x) => x.promocion_id > 0)
+  } catch {
+    return []
+  }
+}
+
 /** Un precio escrito que no se entiende no puede llegar a la base como NaN. */
 function precioInvalido(items: ReturnType<typeof leerItems>) {
   const malo = items.find(
@@ -65,13 +90,15 @@ export async function crearPedido(
   const metodo_entrega = String(formData.get('metodo_entrega') ?? 'retiro')
   const envio = leerEnvioPedido(formData)
   const items = leerItems(formData)
+  const promos = leerPromos(formData)
   const valores = {
     observaciones: String(formData.get('observaciones') ?? ''),
     ...envio,
   }
 
   if (!cliente_id) return { error: 'Elegí el cliente.', valores }
-  if (items.length === 0) return { error: 'Cargá al menos un producto.', valores }
+  if (items.length === 0 && promos.length === 0)
+    return { error: 'Cargá al menos un producto o una promoción.', valores }
   const errPrecio = precioInvalido(items)
   if (errPrecio) return { error: errPrecio, valores }
   if (metodo_entrega === 'envio') {
@@ -83,7 +110,7 @@ export async function crearPedido(
   const { data, error } = await supabase.rpc('fn_crear_pedido_con_envio', {
     p_cliente_id: cliente_id,
     p_sede_id: sede_id,
-    p_items: items,
+    p_items: [...items, ...promos],
     p_canal: String(formData.get('canal') ?? 'web'),
     p_metodo_entrega: metodo_entrega,
     p_envio: metodo_entrega === 'envio' ? envio : null,
@@ -113,14 +140,16 @@ export async function guardarItems(
   await requireAdmin()
   const pedido_id = Number(formData.get('pedido_id'))
   const items = leerItems(formData)
-  if (items.length === 0) return { error: 'Cargá al menos un producto.' }
+  const promos = leerPromos(formData)
+  if (items.length === 0 && promos.length === 0)
+    return { error: 'Cargá al menos un producto o una promoción.' }
   const errPrecio = precioInvalido(items)
   if (errPrecio) return { error: errPrecio }
 
   const supabase = await createClient()
   const { data, error } = await supabase.rpc('fn_guardar_items_pedido', {
     p_pedido_id: pedido_id,
-    p_items: items,
+    p_items: [...items, ...promos],
   })
 
   if (error) {

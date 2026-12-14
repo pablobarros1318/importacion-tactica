@@ -7,13 +7,15 @@ import { hacerPedido, type EstadoPortal } from '@/app/(portal)/portal/acciones'
 import { CamposEnvioPedido, type DomicilioGuardado } from '@/components/clientes/campos-cliente'
 import { Destello, Monograma } from '@/components/marca'
 import { ContadorCantidad } from '@/components/portal/contador-cantidad'
-import { useCesta } from '@/components/portal/use-cesta'
+import { ponerPromo, useCesta, type LineaPromo } from '@/components/portal/use-cesta'
+import { ElegirPromo } from '@/components/portal/promociones'
 import { vaciarCarrito } from '@/lib/carrito'
 import { pesos } from '@/lib/format'
 import { grupoDe, proximoEscalon } from '@/lib/grupos-precio'
 import { urlDeFoto } from '@/lib/imagenes'
 import { cantidad as enUnidad, esGranel, precioPorUnidad } from '@/lib/unidades'
 import { fichas, type Categoria, type FotosCategoria, type Producto } from '@/lib/vidriera'
+import { fotoDePromo, paraLaBase, type Promocion, type PromoVista } from '@/lib/promociones'
 
 const inicial: EstadoPortal = {}
 const campo =
@@ -31,6 +33,7 @@ export function Carrito({
   fotosCategoria = {},
   domicilioGuardado = null,
   publico = false,
+  promociones = [],
 }: {
   productos: Producto[]
   categorias: Categoria[]
@@ -40,9 +43,16 @@ export function Carrito({
   domicilioGuardado?: DomicilioGuardado | null
   /** Sin cuenta se puede revisar, pero para confirmar hay que entrar. */
   publico?: boolean
+  /** Las promociones vigentes: las del carrito se muestran y se revisan. */
+  promociones?: Promocion[]
 }) {
   const router = useRouter()
-  const { cesta, lineas, total, resumenCantidad, cortos } = useCesta(productos, categorias)
+  const { cesta, lineas, lineasPromo, renglones, total, resumenCantidad, cortos } = useCesta(
+    productos,
+    categorias,
+    promociones,
+  )
+  const [cambiando, setCambiando] = useState<PromoVista | null>(null)
   const [estado, accion, pendiente] = useActionState(hacerPedido, inicial)
   const [entrega, setEntrega] = useState<'retiro' | 'envio'>('envio')
   // Sin foto propia se muestra la del grupo, igual que en el catálogo.
@@ -71,7 +81,7 @@ export function Carrito({
     )
   }
 
-  if (lineas.length === 0) {
+  if (renglones === 0) {
     return (
       <div className="rounded-2xl border border-dashed border-arena px-6 py-16 text-center">
         <p className="titulo text-xl text-tinta">Tu carrito está vacío</p>
@@ -95,80 +105,94 @@ export function Carrito({
   return (
     <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_24rem]">
       {/* -------------------------------------------------------- productos - */}
-      <section aria-label="Productos del carrito">
-        <ul className="divide-y divide-arena overflow-hidden rounded-2xl border border-arena bg-crema-hueso">
-          {lineas.map((l) => {
-            const foto = urlDeFoto(l.p.foto) ?? urlDeFoto(fotoDeGrupo.get(l.p.sku))
-            const nombre = l.p.nombre_corto ?? l.p.producto
-            const grupo = grupoDe(l.p)
-            const cerca =
-              l.pres || avisados.has(grupo) ? null : proximoEscalon(l.p, cesta.delGrupo(l.p))
-            if (!l.pres) avisados.add(grupo)
+      <section aria-label="Productos del carrito" className="space-y-4">
+        {lineasPromo.length > 0 && (
+          <ul
+            aria-label="Promociones"
+            className="divide-y divide-arena overflow-hidden rounded-2xl border border-oro-claro bg-crema-hueso"
+          >
+            {lineasPromo.map((l) => (
+              <RenglonPromo key={l.vista.promo.id} l={l} cambiar={() => setCambiando(l.vista)} />
+            ))}
+          </ul>
+        )}
+        {cambiando && <ElegirPromo vista={cambiando} cerrar={() => setCambiando(null)} />}
 
-            return (
-              <li key={l.p.sku} data-sku={l.p.sku} className="flex gap-3 p-3 sm:gap-4 sm:p-4">
-                <Link
-                  href={`${catalogo}#variante-${l.p.variante_id}`}
-                  aria-label={`Ver ${nombre}`}
-                  className="h-20 w-20 shrink-0 overflow-hidden rounded-lg border border-arena bg-crema-suave"
-                >
-                  {foto ? (
-                    /* eslint-disable-next-line @next/next/no-img-element */
-                    <img src={foto} alt="" className="h-full w-full bg-white object-contain" />
-                  ) : (
-                    <span className="flex h-full w-full items-center justify-center">
-                      <Monograma size={32} className="opacity-25" />
-                    </span>
-                  )}
-                </Link>
+        {lineas.length > 0 && (
+          <ul className="divide-y divide-arena overflow-hidden rounded-2xl border border-arena bg-crema-hueso">
+            {lineas.map((l) => {
+              const foto = urlDeFoto(l.p.foto) ?? urlDeFoto(fotoDeGrupo.get(l.p.sku))
+              const nombre = l.p.nombre_corto ?? l.p.producto
+              const grupo = grupoDe(l.p)
+              const cerca =
+                l.pres || avisados.has(grupo) ? null : proximoEscalon(l.p, cesta.delGrupo(l.p))
+              if (!l.pres) avisados.add(grupo)
 
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium text-tinta">{nombre}</p>
-                      <p className="mt-0.5 text-xs text-tinta-suave">
-                        {l.pres
-                          ? `Paquete de ${enUnidad(Number(l.pres.contenido), l.p.unidad)} · ${pesos(l.precio)}`
-                          : `${precioPorUnidad(l.precio, l.p.unidad)}${
-                              esGranel(l.p.unidad) ? '' : ' c/u'
-                            }`}
+              return (
+                <li key={l.p.sku} data-sku={l.p.sku} className="flex gap-3 p-3 sm:gap-4 sm:p-4">
+                  <Link
+                    href={`${catalogo}#variante-${l.p.variante_id}`}
+                    aria-label={`Ver ${nombre}`}
+                    className="h-20 w-20 shrink-0 overflow-hidden rounded-lg border border-arena bg-crema-suave"
+                  >
+                    {foto ? (
+                      /* eslint-disable-next-line @next/next/no-img-element */
+                      <img src={foto} alt="" className="h-full w-full bg-white object-contain" />
+                    ) : (
+                      <span className="flex h-full w-full items-center justify-center">
+                        <Monograma size={32} className="opacity-25" />
+                      </span>
+                    )}
+                  </Link>
+
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium text-tinta">{nombre}</p>
+                        <p className="mt-0.5 text-xs text-tinta-suave">
+                          {l.pres
+                            ? `Paquete de ${enUnidad(Number(l.pres.contenido), l.p.unidad)} · ${pesos(l.precio)}`
+                            : `${precioPorUnidad(l.precio, l.p.unidad)}${
+                                esGranel(l.p.unidad) ? '' : ' c/u'
+                              }`}
+                        </p>
+                      </div>
+                      <p className="shrink-0 text-sm font-semibold tabular-nums text-tinta">
+                        {pesos(l.subtotal)}
                       </p>
                     </div>
-                    <p className="shrink-0 text-sm font-semibold tabular-nums text-tinta">
-                      {pesos(l.subtotal)}
-                    </p>
-                  </div>
 
-                  <div className="mt-2 flex items-center gap-3">
-                    <div className="w-40">
-                      <ContadorCantidad p={l.p} cesta={cesta} etiqueta={nombre} />
+                    <div className="mt-2 flex items-center gap-3">
+                      <div className="w-40">
+                        <ContadorCantidad p={l.p} cesta={cesta} etiqueta={nombre} />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => cesta.poner(l.p.sku, 0)}
+                        aria-label={`Quitar ${nombre}`}
+                        className="text-xs text-tinta-suave underline decoration-arena underline-offset-4 transition hover:text-red-700"
+                      >
+                        Quitar
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => cesta.poner(l.p.sku, 0)}
-                      aria-label={`Quitar ${nombre}`}
-                      className="text-xs text-tinta-suave underline decoration-arena underline-offset-4 transition hover:text-red-700"
-                    >
-                      Quitar
-                    </button>
-                  </div>
 
-                  {cerca && (
-                    <p className="mt-2 text-xs text-oro-oscuro">
-                      Con {enUnidad(cerca.faltan, l.p.unidad)} más
-                      {l.p.agrupa_cantidades && l.p.hermanas_de_grupo > 1 ? ' de esta línea' : ''}{' '}
-                      te queda a {precioPorUnidad(cerca.precio, l.p.unidad)}.
-                    </p>
-                  )}
-                </div>
-              </li>
-            )
-          })}
-        </ul>
+                    {cerca && (
+                      <p className="mt-2 text-xs text-oro-oscuro">
+                        Con {enUnidad(cerca.faltan, l.p.unidad)} más
+                        {l.p.agrupa_cantidades && l.p.hermanas_de_grupo > 1 ? ' de esta línea' : ''}{' '}
+                        te queda a {precioPorUnidad(cerca.precio, l.p.unidad)}.
+                      </p>
+                    )}
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+        )}
 
         <Link
           href={catalogo}
-          className="mt-4 inline-block text-sm text-tinta-suave underline decoration-arena underline-offset-4 transition hover:text-tinta hover:decoration-oro"
+          className="inline-block text-sm text-tinta-suave underline decoration-arena underline-offset-4 transition hover:text-tinta hover:decoration-oro"
         >
           ← Seguir comprando
         </Link>
@@ -225,13 +249,15 @@ export function Carrito({
             <input
               type="hidden"
               name="carrito"
-              value={JSON.stringify(
-                lineas.map((l) =>
+              value={JSON.stringify([
+                ...lineas.map((l) =>
                   l.pres
                     ? { sku: l.p.sku, presentacion_id: l.pres.id, paquetes: l.paquetes }
                     : { sku: l.p.sku, cantidad: l.cantidad },
                 ),
-              )}
+                // De la promo viaja qué se eligió, no el precio.
+                ...lineasPromo.map((l) => paraLaBase(l.vista.promo.id, l.eleccion)),
+              ])}
             />
 
             <label className="block text-sm">
@@ -303,5 +329,69 @@ export function Carrito({
         )}
       </section>
     </div>
+  )
+}
+
+/** Un renglón de promoción: qué trae, cuántas veces, y cambiar o quitar. */
+function RenglonPromo({ l, cambiar }: { l: LineaPromo; cambiar: () => void }) {
+  const { promo } = l.vista
+  const foto = urlDeFoto(fotoDePromo(l.vista))
+  const nombreDe = new Map(
+    l.vista.componentes.flatMap((c) => c.opciones.map((o) => [o.sku, o.nombre_corto ?? o.producto])),
+  )
+  const detalle = Object.values(l.eleccion.eleccion)
+    .flatMap((skus) => Object.entries(skus))
+    .filter(([, n]) => n > 0)
+    .map(([sku, n]) => `${n.toLocaleString('es-AR')} × ${nombreDe.get(sku) ?? sku}`)
+
+  return (
+    <li data-promo={promo.id} className="flex gap-3 p-3 sm:gap-4 sm:p-4">
+      <span className="relative h-20 w-20 shrink-0 overflow-hidden rounded-lg border border-arena bg-white">
+        {foto ? (
+          /* eslint-disable-next-line @next/next/no-img-element */
+          <img src={foto} alt="" className="h-full w-full object-contain" />
+        ) : (
+          <span className="flex h-full w-full items-center justify-center">
+            <Monograma size={32} className="opacity-25" />
+          </span>
+        )}
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-red-700">
+              {promo.etiqueta || 'Promo'}
+            </p>
+            <p className="text-sm font-medium text-tinta">
+              {promo.nombre}
+              {l.eleccion.veces > 1 && (
+                <span className="font-normal text-tinta-suave"> × {l.eleccion.veces}</span>
+              )}
+            </p>
+            <p className="mt-0.5 text-xs text-tinta-suave">{detalle.join(' · ')}</p>
+          </div>
+          <p className="shrink-0 text-sm font-semibold tabular-nums text-tinta">
+            {pesos(l.subtotal)}
+          </p>
+        </div>
+        <div className="mt-2 flex items-center gap-4">
+          <button
+            type="button"
+            onClick={cambiar}
+            className="text-xs text-tinta underline decoration-oro underline-offset-4 hover:text-tinta-suave"
+          >
+            Cambiar
+          </button>
+          <button
+            type="button"
+            onClick={() => ponerPromo(promo.id, null)}
+            aria-label={`Quitar ${promo.nombre}`}
+            className="text-xs text-tinta-suave underline decoration-arena underline-offset-4 transition hover:text-red-700"
+          >
+            Quitar
+          </button>
+        </div>
+      </div>
+    </li>
   )
 }

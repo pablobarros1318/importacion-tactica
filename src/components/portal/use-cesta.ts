@@ -3,10 +3,21 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import {
   cambiarCarrito,
+  cambiarPromos,
   carritoDelServidor,
   leerCarrito,
+  leerPromos,
+  promosDelServidor,
   suscribirCarrito,
+  suscribirPromos,
 } from '@/lib/carrito'
+import {
+  eleccionValida,
+  verPromocion,
+  type EleccionPromo,
+  type Promocion,
+  type PromoVista,
+} from '@/lib/promociones'
 import { numero } from '@/lib/format'
 import {
   cantidadesPorGrupo,
@@ -23,6 +34,28 @@ export function useCarritoGuardado() {
   return useSyncExternalStore(suscribirCarrito, leerCarrito, carritoDelServidor)
 }
 
+/** Las promociones del carrito, al día. Vacías hasta que hidrata. */
+export function usePromosGuardadas() {
+  return useSyncExternalStore(suscribirPromos, leerPromos, promosDelServidor)
+}
+
+/** Un renglón de promoción del carrito, con su precio. */
+export type LineaPromo = {
+  vista: PromoVista
+  eleccion: EleccionPromo
+  subtotal: number
+}
+
+/** Poner, cambiar o sacar (null) una promoción del carrito. */
+export function ponerPromo(id: number, e: EleccionPromo | null) {
+  cambiarPromos((c) => {
+    const resto = { ...c }
+    if (!e || e.veces < 1) delete resto[String(id)]
+    else resto[String(id)] = e
+    return resto
+  })
+}
+
 /**
  * El carrito con precios: lo usan el catálogo y la página del carrito, así los
  * dos muestran el mismo número con la misma cuenta.
@@ -30,8 +63,17 @@ export function useCarritoGuardado() {
  * Los precios que salen de acá son informativos: el que vale es el que calcula
  * la base al crear el pedido.
  */
-export function useCesta(productos: Producto[], categorias: Categoria[]) {
+export function useCesta(
+  productos: Producto[],
+  categorias: Categoria[],
+  /**
+   * Las promociones vigentes. Sin pasarlas, las del carrito no se revisan (y
+   * tampoco se cuentan): sólo las pantallas que las conocen las muestran.
+   */
+  promociones?: Promocion[],
+) {
   const carrito = useCarritoGuardado()
+  const promosGuardadas = usePromosGuardadas()
   // Lo que el usuario tiene tecleado en cada casillero, sin interpretar. Sin
   // esto, escribir "250," se reformatea a "250" y la coma desaparece justo
   // antes de los decimales.
@@ -47,6 +89,37 @@ export function useCesta(productos: Producto[], categorias: Categoria[]) {
     if (Object.keys(carrito).every((sku) => hay.has(sku))) return
     cambiarCarrito((c) => Object.fromEntries(Object.entries(c).filter(([sku]) => hay.has(sku))))
   }, [carrito, productos])
+
+  // Las promociones, cruzadas con la vidriera.
+  const vistas = useMemo(
+    () => new Map((promociones ?? []).map((p) => [String(p.id), verPromocion(p, productos)])),
+    [promociones, productos],
+  )
+
+  // Una promo que se apagó, o cuya elección ya no cierra (algo se quedó sin
+  // stock, cambió lo que trae), sale del carrito: la base la rechazaría.
+  useEffect(() => {
+    if (!promociones || productos.length === 0) return
+    const malas = Object.entries(promosGuardadas)
+      .filter(([id, e]) => {
+        const v = vistas.get(id)
+        return !v || !eleccionValida(v, e)
+      })
+      .map(([id]) => id)
+    if (malas.length === 0) return
+    cambiarPromos((c) => Object.fromEntries(Object.entries(c).filter(([id]) => !malas.includes(id))))
+  }, [promosGuardadas, vistas, promociones, productos])
+
+  const lineasPromo: LineaPromo[] = useMemo(
+    () =>
+      Object.entries(promosGuardadas)
+        .map(([id, e]) => {
+          const vista = vistas.get(id)
+          return vista ? { vista, eleccion: e, subtotal: vista.promo.precio * e.veces } : null
+        })
+        .filter((x): x is LineaPromo => x !== null),
+    [promosGuardadas, vistas],
+  )
 
   /**
    * Un renglón del carrito son SIEMPRE paquetes: para lo que se cuenta de a
@@ -170,13 +243,16 @@ export function useCesta(productos: Producto[], categorias: Categoria[]) {
     [carrito, productos, porGrupo],
   )
 
-  const total = lineas.reduce((a, l) => a + l.subtotal, 0)
+  const total =
+    lineas.reduce((a, l) => a + l.subtotal, 0) + lineasPromo.reduce((a, l) => a + l.subtotal, 0)
+  const renglones = lineas.length + lineasPromo.length
 
   // Sumar cantidades sólo tiene sentido si todas están en la misma unidad:
   // "500" mezclando gramos con frascos no significa nada. Cuando el carrito
   // mezcla, se cuentan renglones en vez de piezas.
   const unidadComun =
     lineas.length > 0 &&
+    lineasPromo.length === 0 &&
     lineas.every((l) => l.p.unidad === lineas[0].p.unidad) &&
     lineas.every((l) => !l.pres)
       ? lineas[0].p.unidad
@@ -184,7 +260,7 @@ export function useCesta(productos: Producto[], categorias: Categoria[]) {
   const sumaCantidades = lineas.reduce((a, l) => a + l.cantidad, 0)
   const resumenCantidad = unidadComun
     ? cantidadLarga(sumaCantidades, unidadComun)
-    : `${numero(lineas.length)} ${lineas.length === 1 ? 'producto' : 'productos'}`
+    : `${numero(renglones)} ${renglones === 1 ? 'producto' : 'productos'}`
 
   // Lo que no llega al mínimo. Se cuenta por GRUPO: con 3 azules y 5 negros
   // faltan 42 para 50, no 47 de cada color. La base lo rechaza igual, pero
@@ -216,5 +292,5 @@ export function useCesta(productos: Producto[], categorias: Categoria[]) {
     return [...delGrupoCorto, ...porVariante]
   }, [sueltos, productos, categorias])
 
-  return { cesta, lineas, total, resumenCantidad, cortos }
+  return { cesta, lineas, lineasPromo, renglones, total, resumenCantidad, cortos }
 }

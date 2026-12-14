@@ -3,6 +3,7 @@ import { revalidateTag, unstable_cache, updateTag } from 'next/cache'
 import { normalizarCategorias } from '@/lib/categorias'
 import { lineaDelGrupo } from '@/lib/grupos-precio'
 import { ordenarPor } from '@/lib/orden'
+import { normalizarPromociones, type Promocion } from '@/lib/promociones'
 import { leerConfig } from '@/lib/supabase/config'
 import {
   agruparFotosCategoria,
@@ -36,6 +37,8 @@ export type CatalogoPublico = {
   categorias: Categoria[]
   masVendidos: number[]
   fotosCategoria: FotosCategoria
+  /** Las promociones vigentes (`v_promociones_publicas`). */
+  promociones: Promocion[]
 }
 
 /** Tira si la base falla: un error no se guarda, se reintenta en la próxima. */
@@ -46,7 +49,7 @@ export const leerCatalogo = unstable_cache(
       auth: { persistSession: false, autoRefreshToken: false },
     })
 
-    const [catRes, rubrosRes, masRes, fotosRes, minimosRes] = await Promise.all([
+    const [catRes, rubrosRes, masRes, fotosRes, minimosRes, promosRes] = await Promise.all([
       supabase.from('v_vidriera').select('*').order('producto'),
       supabase
         .from('v_categorias_publicas')
@@ -59,6 +62,9 @@ export const leerCatalogo = unstable_cache(
       // El mínimo por variante de cada línea (supabase/minimo-por-linea.sql).
       // Si la columna todavía no existe falla sola y queda el 10 de siempre.
       supabase.from('categorias').select('id, minimo_por_variante'),
+      // Las promociones vigentes (supabase/promociones.sql). Si la vista
+      // todavía no existe, falla sola y la tienda sale sin promociones.
+      supabase.from('v_promociones_publicas').select('*'),
     ])
     const error = catRes.error ?? rubrosRes.error
     if (error) throw new Error(`[catalogo] ${error.message}`)
@@ -82,11 +88,13 @@ export const leerCatalogo = unstable_cache(
       categorias: normalizarCategorias((rubrosRes.data ?? []) as Categoria[]),
       masVendidos: (masRes.data ?? []).map((x) => Number(x.variante_id)),
       fotosCategoria: agruparFotosCategoria(fotosRes.data),
+      promociones: promosRes.error ? [] : normalizarPromociones(promosRes.data),
     }
   },
   // La base de la que salió forma parte de la clave: cambiar de proyecto de
   // Supabase no puede servir el catálogo del anterior.
-  [ETIQUETA, process.env.NEXT_PUBLIC_SUPABASE_URL ?? ''],
+  // 'promos': la forma cambió al sumar las promociones; lo guardado antes no sirve.
+  [ETIQUETA, 'promos', process.env.NEXT_PUBLIC_SUPABASE_URL ?? ''],
   { tags: [ETIQUETA], revalidate: 60 },
 )
 
@@ -96,7 +104,7 @@ export async function leerCatalogoOVacio(): Promise<CatalogoPublico> {
     return await leerCatalogo()
   } catch (e) {
     console.error((e as Error)?.message ?? e)
-    return { productos: [], categorias: [], masVendidos: [], fotosCategoria: {} }
+    return { productos: [], categorias: [], masVendidos: [], fotosCategoria: {}, promociones: [] }
   }
 }
 

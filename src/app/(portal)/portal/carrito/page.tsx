@@ -32,7 +32,7 @@ export default async function PortalCarrito() {
   }
 
   // Si el catálogo falla, que falle: vacío diría "tu carrito está vacío".
-  const [{ productos, categorias, fotosCategoria }, domicilioGuardado] = await Promise.all([
+  const [{ productos, categorias, fotosCategoria, promociones }, domicilioGuardado] = await Promise.all([
     leerCatalogo(),
     misDatos(),
   ])
@@ -44,6 +44,7 @@ export default async function PortalCarrito() {
         productos={productos}
         categorias={categorias}
         fotosCategoria={fotosCategoria}
+        promociones={promociones}
         domicilioGuardado={domicilioGuardado}
       />
     </div>

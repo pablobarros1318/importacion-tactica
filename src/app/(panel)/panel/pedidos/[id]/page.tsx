@@ -4,7 +4,13 @@ import { requireAdmin, getSedes } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
 import { getSedeActiva } from '@/lib/sede'
 import { numero, pesos, fecha, fechaHora } from '@/lib/format'
-import { FormPedido, type Vendible, type Renglon } from '@/components/pedidos/form-pedido'
+import {
+  FormPedido,
+  type Vendible,
+  type Renglon,
+  type RenglonPromo,
+} from '@/components/pedidos/form-pedido'
+import { leerPromocionesPanel } from '@/lib/promociones-panel'
 import {
   AccionesPedido,
   FormPago,
@@ -71,7 +77,18 @@ type Item = {
   precio_unitario: number
   subtotal: number
   situacion: string
+  /** Si salió de una promoción (supabase/promociones-pedidos.sql). */
+  promocion_id?: number | null
+  promocion_nombre?: string | null
+  promocion_veces?: number | null
+  promocion_componente_id?: number | null
 }
+
+/** "Liquidación 8 ml × 2": de qué promo salió un renglón, para leerlo. */
+const deLaPromo = (i: Item) =>
+  i.promocion_id
+    ? `${i.promocion_nombre ?? 'Promoción'}${Number(i.promocion_veces ?? 1) > 1 ? ` × ${i.promocion_veces}` : ''}`
+    : null
 
 type Accion = { clave: string; titulo: string; texto: string; link: string; orden: number }
 
@@ -243,12 +260,13 @@ export default async function DetallePedido({
   )
   const sePuedenElegirPacks = p.estado !== 'cancelado' && p.entregado_at == null
 
-  const [vendRes, insumos] = editable
+  const [vendRes, insumos, promociones] = editable
     ? await Promise.all([
         supabase.from('v_para_vender').select('*').eq('sede_id', p.sede_id).order('producto'),
         insumosParaVender(supabase, Number(p.sede_id)),
+        leerPromocionesPanel(supabase),
       ])
-    : [{ data: [] }, [] as Vendible[]]
+    : [{ data: [] }, [] as Vendible[], null]
 
   const vendibles: Vendible[] = [
     ...ordenarPor((vendRes.data ?? []) as Vendible[], (v) => v.producto, (v) => v.sku),
@@ -258,7 +276,7 @@ export default async function DetallePedido({
   // renglón salía en blanco: no se veía qué había pedido el cliente. Se agrega
   // con los precios de la vidriera.
   const enLista = new Set(vendibles.map((v) => v.sku))
-  const sinLista = editable ? items.filter((i) => !enLista.has(i.sku)) : []
+  const sinLista = editable ? items.filter((i) => !i.promocion_id && !enLista.has(i.sku)) : []
   if (sinLista.length > 0) {
     const { data } = await supabase
       .from('v_vidriera')
@@ -291,11 +309,26 @@ export default async function DetallePedido({
 
   // Un insumo vuelve con el precio que se le escribió: si se mandara vacío al
   // guardar, la base buscaría una lista que no tiene.
-  const renglones: Renglon[] = items.map((i) => ({
-    sku: i.sku,
-    cantidad: String(Number(i.cantidad)),
-    ...(esInsumo.has(i.sku) ? { precio: String(Number(i.precio_unitario)) } : {}),
-  }))
+  const renglones: Renglon[] = items
+    .filter((i) => !i.promocion_id)
+    .map((i) => ({
+      sku: i.sku,
+      cantidad: String(Number(i.cantidad)),
+      ...(esInsumo.has(i.sku) ? { precio: String(Number(i.precio_unitario)) } : {}),
+    }))
+
+  // Las promos vuelven como se cargaron: cuál, cuántas veces y qué se eligió.
+  const promosIniciales: RenglonPromo[] = []
+  for (const i of items) {
+    if (!i.promocion_id) continue
+    let r = promosIniciales.find((x) => x.promocion_id === String(i.promocion_id))
+    if (!r) {
+      r = { promocion_id: String(i.promocion_id), veces: String(i.promocion_veces ?? 1), eleccion: {} }
+      promosIniciales.push(r)
+    }
+    const comp = String(i.promocion_componente_id ?? 0)
+    r.eleccion[comp] = { ...(r.eleccion[comp] ?? {}), [i.sku]: String(Number(i.cantidad)) }
+  }
 
   return (
     <div className="max-w-4xl space-y-6">
@@ -358,14 +391,19 @@ export default async function DetallePedido({
         <section className="rounded-lg border border-stone-200 bg-white px-4 py-3">
           <h2 className="font-medium">Qué pidió</h2>
           <ul className="mt-2 divide-y divide-stone-100 text-sm">
-            {items.map((i) => (
-              <li key={i.sku} className="flex items-baseline gap-3 py-1.5">
+            {items.map((i, k) => (
+              <li key={k} className="flex items-baseline gap-3 py-1.5">
                 <span className="w-14 shrink-0 text-right font-medium tabular-nums">
                   {Number(i.cantidad).toLocaleString('es-AR', { maximumFractionDigits: 3 })}
                 </span>
                 <span className="min-w-0 flex-1">
                   {i.producto}
                   <span className="ml-2 text-xs text-stone-400">{i.sku}</span>
+                  {deLaPromo(i) && (
+                    <span className="ml-2 rounded bg-red-50 px-1.5 py-0.5 text-[11px] text-red-700">
+                      promo {deLaPromo(i)}
+                    </span>
+                  )}
                 </span>
                 <span className="tabular-nums text-stone-600">{pesos(Number(i.subtotal))}</span>
               </li>
@@ -582,6 +620,8 @@ export default async function DetallePedido({
               sedeId={Number(p.sede_id)}
               sedeNombre={p.sede}
               items={renglones}
+              promociones={promociones ?? []}
+              promosIniciales={promosIniciales}
             />
           ) : (
             <table className="w-full text-sm">
@@ -595,11 +635,16 @@ export default async function DetallePedido({
                 </tr>
               </thead>
               <tbody className="divide-y divide-stone-100">
-                {items.map((i) => (
-                  <tr key={i.sku}>
+                {items.map((i, k) => (
+                  <tr key={k}>
                     <td className="py-2">
                       {i.producto}
                       <span className="ml-2 text-xs text-stone-400">{i.sku}</span>
+                      {deLaPromo(i) && (
+                        <span className="ml-2 rounded bg-red-50 px-1.5 py-0.5 text-[11px] text-red-700">
+                          promo {deLaPromo(i)}
+                        </span>
+                      )}
                       {(() => {
                         const pk = packsDe.get(i.sku)
                         if (!pk) return null

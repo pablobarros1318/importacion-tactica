@@ -34,6 +34,25 @@ type Item = {
   cantidad: number
   precio_unitario: number
   subtotal: number
+  /** Si el renglón salió de una promoción (supabase/promociones-pedidos.sql). */
+  promocion_id?: number | null
+  promocion_nombre?: string | null
+  promocion_veces?: number | null
+}
+
+/**
+ * Los renglones de una promo se muestran juntos, como lo que se pidió: un
+ * paquete con su precio, y adentro qué trajo. Su precio por unidad es un
+ * reparto interno y no dice nada.
+ */
+function agrupar(items: Item[]) {
+  const sueltos = items.filter((i) => !i.promocion_id)
+  const promos = new Map<number, Item[]>()
+  for (const i of items) {
+    if (!i.promocion_id) continue
+    promos.set(i.promocion_id, [...(promos.get(i.promocion_id) ?? []), i])
+  }
+  return { sueltos, promos: [...promos.values()] }
 }
 
 const COLOR: Record<string, string> = {
@@ -134,7 +153,24 @@ export default async function MisPedidos({
 
                 <div className="px-4 py-3">
                   <ul className="space-y-1 text-sm">
-                    {suyos.map((i) => (
+                    {agrupar(suyos).promos.map((g) => (
+                      <li key={`promo-${g[0].promocion_id}`} className="flex flex-wrap gap-2">
+                        <span className="min-w-0 flex-1">
+                          <span className="mr-1.5 rounded bg-red-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-red-700">
+                            Promo
+                          </span>
+                          {g[0].promocion_nombre}
+                          {Number(g[0].promocion_veces ?? 1) > 1 && ` × ${numero(Number(g[0].promocion_veces))}`}
+                          <span className="block text-xs text-stone-400">
+                            {g.map((i) => `${numero(Number(i.cantidad))} × ${i.producto}`).join(' · ')}
+                          </span>
+                        </span>
+                        <span className="tabular-nums text-stone-600">
+                          {pesos(g.reduce((a, i) => a + Number(i.subtotal), 0))}
+                        </span>
+                      </li>
+                    ))}
+                    {agrupar(suyos).sueltos.map((i) => (
                       <li key={i.sku} className="flex flex-wrap gap-2">
                         <span className="min-w-0 flex-1">
                           {i.producto}

@@ -20,6 +20,7 @@ export const SECCIONES: readonly Seccion[] = [
   { href: '/panel', label: 'Inicio', fase: 0 },
   { href: '/panel/catalogo', label: 'Catálogo', fase: 0 },
   { href: '/panel/precios', label: 'Precios', fase: 0 },
+  { href: '/panel/promociones', label: 'Promociones', fase: 0 },
   { href: '/panel/stock', label: 'Stock', fase: 0 },
   { href: '/panel/armado', label: 'Armado', fase: 0 },
   { href: '/panel/importaciones', label: 'Importaciones', fase: 0 },

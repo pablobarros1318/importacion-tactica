@@ -29,27 +29,11 @@ import { useCesta } from '@/components/portal/use-cesta'
 import { FichaProducto } from '@/components/portal/ficha-producto'
 import { ContadorCantidad } from '@/components/portal/contador-cantidad'
 import { ConsultarIngreso } from '@/components/portal/consultar-ingreso'
-import {
-  MAS_VENDIDOS,
-  MenuRubros,
-  RUBRO_OFERTAS,
-  lineasDe,
-} from '@/components/portal/menu-rubros'
+import { MAS_VENDIDOS, MenuRubros, RUBRO_PROMOS, lineasDe } from '@/components/portal/menu-rubros'
 import { Revelar, retrasoDe, useRevelar } from '@/components/portal/revelar'
-import { OFERTAS, type Oferta } from '@/lib/ofertas'
+import { verPromocion, type Promocion } from '@/lib/promociones'
+import { GrillaPromociones, SeccionPromociones } from '@/components/portal/promociones'
 
-/** Cada oferta por su SKU. La lista es fija: se arma una vez. */
-const OFERTA_DE = new Map(OFERTAS.map((o) => [o.sku, o]))
-
-/** La oferta de una tarjeta: la de su primera variante que esté en la lista. */
-const ofertaDe = (f: Ficha): Oferta | undefined =>
-  f.variantes.map((v) => OFERTA_DE.get(v.sku)).find((o) => o)
-
-/** El lugar de una tarjeta en la lista de ofertas, para ordenar esa grilla. */
-const puestoEnOfertas = (f: Ficha) => {
-  const o = ofertaDe(f)
-  return o ? OFERTAS.indexOf(o) : Infinity
-}
 
 // Los tipos viven en un módulo neutro —los usa la página, que corre en el
 // servidor— y se reexportan acá para no tener que tocar las dos pantallas que
@@ -99,6 +83,7 @@ export function CatalogoCarrito({
   fotosCategoria = {},
   entreSecciones,
   novedades,
+  promociones = [],
 }: {
   productos: Producto[]
   categorias: Categoria[]
@@ -112,11 +97,22 @@ export function CatalogoCarrito({
   entreSecciones?: ReactNode
   /** Lo que va justo antes del catálogo completo (el banner de novedades). */
   novedades?: ReactNode
+  /** Las promociones vigentes (`v_promociones_publicas`). */
+  promociones?: Promocion[]
 }) {
-  const { cesta, lineas, total, resumenCantidad, cortos } = useCesta(productos, categorias)
+  const { cesta, renglones, total, resumenCantidad, cortos } = useCesta(
+    productos,
+    categorias,
+    promociones,
+  )
+  // Las promociones que se pueden armar con lo que hay publicado.
+  const promos = useMemo(
+    () => promociones.map((p) => verPromocion(p, productos)).filter((v) => v.armable),
+    [promociones, productos],
+  )
   const { minimoDe } = cesta
   // La categoría elegida. `null` es "todo", `MAS_VENDIDOS` es la lista de
-  // los más vendidos y `RUBRO_OFERTAS` la de las ofertas. Guardamos la hoja: el camino hasta ella se reconstruye solo.
+  // los más vendidos y `RUBRO_PROMOS` las promociones. Guardamos la hoja: el camino hasta ella se reconstruye solo.
   const [rubro, setRubro] = useState<number | null>(null)
   const [busqueda, setBusqueda] = useState('')
   const [soloStock, setSoloStock] = useState(false)
@@ -156,21 +152,15 @@ export function CatalogoCarrito({
         .filter((f) =>
           rubro === MAS_VENDIDOS
             ? puestoEnRanking(f) < Infinity
-            : rubro === RUBRO_OFERTAS
-              ? puestoEnOfertas(f) < Infinity
-              : rubro === null || f.rama.includes(rubro),
+            : rubro === null || f.rama.includes(rubro),
         )
         // Lo que no hay va al final: sigue estando —para que se vea que existe—
         // pero no le come el lugar a lo que sí se puede pedir hoy. En los más
-        // vendidos y en las ofertas, dentro de eso, manda el puesto.
+        // vendidos, dentro de eso, manda el puesto.
         .sort(
           (a, b) =>
             Number(b.hayStock) - Number(a.hayStock) ||
-            (rubro === MAS_VENDIDOS
-              ? puestoEnRanking(a) - puestoEnRanking(b)
-              : rubro === RUBRO_OFERTAS
-                ? puestoEnOfertas(a) - puestoEnOfertas(b)
-                : 0),
+            (rubro === MAS_VENDIDOS ? puestoEnRanking(a) - puestoEnRanking(b) : 0),
         )
     )
     // eslint-disable-next-line react-hooks/exhaustive-deps -- puestoEnRanking sólo lee masVendidos
@@ -229,16 +219,6 @@ export function CatalogoCarrito({
         .slice(0, 12)
         .map((v) => ({ ...fichas([v])[0], clave: `v${v.variante_id}` })),
     [productos, masVendidos],
-  )
-
-  // La fila de ofertas: una tarjeta por SKU de la lista, en su orden, como
-  // los más vendidos. Lo que no está publicado no aparece.
-  const enOferta = useMemo(
-    () =>
-      OFERTAS.map((o) => productos.find((p) => p.sku === o.sku))
-        .filter((v): v is Producto => !!v)
-        .map((v) => ({ ...fichas([v])[0], clave: `o${v.variante_id}` })),
-    [productos],
   )
 
   // Las líneas para la sección de la landing: cada una con su foto y cuántas
@@ -301,8 +281,8 @@ export function CatalogoCarrito({
       ? 'Todos los productos'
       : rubro === MAS_VENDIDOS
         ? 'Más vendidos'
-        : rubro === RUBRO_OFERTAS
-          ? 'Ofertas y combos'
+        : rubro === RUBRO_PROMOS
+          ? 'Promociones'
           : (categorias.find((c) => c.id === rubro)?.nombre ?? 'Productos')
 
   return (
@@ -311,6 +291,7 @@ export function CatalogoCarrito({
           ve al pasar la portada, como la vidriera de una tienda. */}
       {destacadas.length > 0 && (
         <CarruselFila
+          id="destacados"
           antetitulo="Los favoritos"
           titulo="Más vendidos"
           bajada="Lo que más se llevan nuestros clientes"
@@ -325,7 +306,6 @@ export function CatalogoCarrito({
               ficha={f}
               cesta={cesta}
               orden={i}
-              oferta={ofertaDe(f)}
               entrar={() => {
                 // Abre la ficha del producto, ya parada en esta variante.
                 const sku = f.variantes[0].sku
@@ -354,36 +334,8 @@ export function CatalogoCarrito({
         />
       )}
 
-      {enOferta.length > 0 && (
-        <CarruselFila
-          id="ofertas"
-          antetitulo="Promociones"
-          titulo="Ofertas y combos"
-          bajada="Precios especiales y combos armados"
-          verTodos={() => {
-            setRubro(RUBRO_OFERTAS)
-            setMirando(null)
-            irALaTienda('productos')
-          }}
-          items={enOferta.map((f, i) => (
-            <Tarjeta
-              key={f.clave}
-              ficha={f}
-              cesta={cesta}
-              orden={i}
-              oferta={ofertaDe(f)}
-              entrar={() => {
-                const sku = f.variantes[0].sku
-                const piezas = todas.filter((t) => t.variantes.some((x) => x.sku === sku))
-                if (piezas.length === 0) return
-                setAbrirEn(sku)
-                setMirando(piezas[0].clave)
-                irALaTienda()
-              }}
-            />
-          ))}
-        />
-      )}
+      {/* Las promociones: ofertas y combos con precio fijo. */}
+      {promos.length > 0 && <SeccionPromociones vistas={promos} />}
 
       {novedades}
 
@@ -392,7 +344,7 @@ export function CatalogoCarrito({
           categorias={categorias}
           fichas={todas}
           hayMasVendidos={masVendidos.length > 0}
-          hayOfertas={enOferta.length > 0}
+          hayPromos={promos.length > 0}
           rubro={rubro}
           elegir={(v) => {
             setRubro(v)
@@ -405,7 +357,26 @@ export function CatalogoCarrito({
             ancho entero. */}
         <div>
           <div id="grilla" className="scroll-mt-48">
-            {ficha ? (
+            {rubro === RUBRO_PROMOS && !ficha ? (
+              // Las promociones no son productos: van con sus propias tarjetas
+              // y sin buscador ni orden.
+              <>
+                <div className="mb-5 border-b border-arena pb-3">
+                  <h2 className="titulo text-2xl text-tinta">Promociones</h2>
+                  <p className="text-xs text-tinta-suave">
+                    {numero(promos.length)} {promos.length === 1 ? 'promoción' : 'promociones'} ·
+                    precio especial por paquete
+                  </p>
+                </div>
+                {promos.length === 0 ? (
+                  <p className="rounded-lg border border-dashed border-arena px-6 py-16 text-center text-sm text-tinta-suave">
+                    Hoy no hay promociones. Volvé pronto.
+                  </p>
+                ) : (
+                  <GrillaPromociones vistas={promos} />
+                )}
+              </>
+            ) : ficha ? (
               <>
                 <FichaProducto
                   // La clave reinicia la ficha cuando se llega a otra variante.
@@ -433,8 +404,7 @@ export function CatalogoCarrito({
                           ficha={f}
                           cesta={cesta}
                           orden={i}
-                          oferta={ofertaDe(f)}
-                          entrar={() => {
+                                      entrar={() => {
                             setAbrirEn(null)
                             setMirando(f.clave)
                             irALaTienda()
@@ -526,8 +496,7 @@ export function CatalogoCarrito({
                         ficha={f}
                         cesta={cesta}
                         orden={i}
-                        oferta={ofertaDe(f)}
-                        entrar={() => {
+                                  entrar={() => {
                           setAbrirEn(null)
                           setMirando(f.clave)
                         }}
@@ -542,7 +511,7 @@ export function CatalogoCarrito({
 
         {/* El resumen al pie mientras se elige. Revisar y confirmar se hace en la
             página del carrito. */}
-        {lineas.length > 0 && (
+        {renglones > 0 && (
           <section
             data-carrito
             className="sticky bottom-3 z-20 rounded-xl border border-oro-claro bg-crema-hueso px-4 py-3 shadow-[0_8px_30px_rgba(35,38,44,0.14)]"
@@ -570,12 +539,12 @@ export function CatalogoCarrito({
   )
 }
 
-/** Cada cuánto corre una tarjeta las filas de los más vendidos y las ofertas. */
+/** Cada cuánto corre una tarjeta la fila de los más vendidos. */
 const PASO_MS = 3500
 
 /**
  * Una fila de tarjetas que corre sola: los más vendidos (la primera de la
- * tienda) y las ofertas. De a 2 en el celular, 3 en la tablet y 4 en la compu,
+ * tienda). De a 2 en el celular, 3 en la tablet y 4 en la compu,
  * corriendo de a una tarjeta. Al llegar al final vuelve al principio.
  *
  * Es un contenedor con scroll horizontal y no un `translateX`: así se desliza
@@ -785,15 +754,12 @@ function Tarjeta({
   cesta,
   entrar,
   orden = 0,
-  oferta,
 }: {
   ficha: Ficha
   cesta: Cesta
   entrar: () => void
   /** Su lugar en la grilla: escalona la entrada de las que asoman juntas. */
   orden?: number
-  /** Si está en `src/lib/ofertas.ts`: lleva su cartel y, si hay, el precio tachado. */
-  oferta?: Oferta
 }) {
   const [ref, vista] = useRevelar<HTMLElement>()
   // La foto entra con un fundido cuando termina de bajar; mientras tanto, el
@@ -843,10 +809,6 @@ function Tarjeta({
   // El precio por unidad que muestra la tarjeta (el de lo que ya hay en el
   // carrito, si hay; si no, el de arranque).
   const precioVisible = una && cesta.delGrupo(una) > 0 ? cesta.precioDe(una) : barato
-  // El precio de antes, tachado: sólo con una variante sola —con varias no se
-  // sabe de cuál habla— y sólo si de verdad era más caro que el de hoy.
-  const antes =
-    una && !enPaquetes && oferta?.antes && oferta.antes > precioVisible ? oferta.antes : null
   const cerca = una && !enPaquetes ? proximoEscalon(una, cesta.delGrupo(una)) : null
 
   // El mejor escalón que ofrece el producto. Es lo único que dice por qué
@@ -953,11 +915,6 @@ function Tarjeta({
         )}
 
         <span className="absolute left-2 top-2 flex flex-col items-start gap-1">
-          {oferta && (
-            <span className="rounded-full bg-red-700 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-crema-hueso">
-              {oferta.etiqueta || 'Oferta'}
-            </span>
-          )}
           {!ficha.hayStock && (
             <span className="rounded-full bg-tinta/80 px-2.5 py-0.5 text-[11px] font-medium uppercase tracking-wide text-crema-hueso backdrop-blur">
               Sin stock
@@ -1007,18 +964,7 @@ function Tarjeta({
           </h3>
 
           <div className="shrink-0 text-right">
-            {antes && (
-              <p className="text-[11px] tabular-nums text-tinta-suave line-through">
-                <span className="sr-only">Antes </span>
-                {precioPorUnidad(antes, unidad)}
-              </p>
-            )}
-            <p
-              className={[
-                'text-base font-semibold leading-snug tabular-nums sm:text-lg',
-                antes ? 'text-red-700' : 'text-tinta',
-              ].join(' ')}
-            >
+            <p className="text-base font-semibold leading-snug tabular-nums text-tinta sm:text-lg">
               {/* "desde" sólo cuando los colores no valen todos lo mismo: si
                   valen igual, decirlo insinúa una variación que no existe. */}
               {!una && caro > barato && (

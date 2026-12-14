@@ -30,7 +30,7 @@ export default async function Portada() {
   const perfil = await getPerfil()
   if (perfil) redirect(perfil.rol === 'admin' ? '/panel' : '/portal')
 
-  const { productos, categorias, masVendidos, fotosCategoria } = await leerCatalogoOVacio()
+  const { productos, categorias, masVendidos, fotosCategoria, promociones } = await leerCatalogoOVacio()
 
   return (
     <div className="marca min-h-dvh">
@@ -53,6 +53,7 @@ export default async function Portada() {
               categorias={categorias}
               masVendidos={masVendidos}
               fotosCategoria={fotosCategoria}
+          promociones={promociones}
               entreSecciones={<CarruselAnuncios anuncios={ANUNCIOS} />}
               novedades={<CarruselAnuncios anuncios={NOVEDADES} compacto etiqueta="Novedades" />}
               publico

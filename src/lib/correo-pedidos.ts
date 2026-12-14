@@ -305,7 +305,9 @@ export async function mandarCorreoPedido({
 
     const items = await supabase
       .from(vista === 'cliente' ? 'v_mis_pedido_items' : 'v_pedido_items')
-      .select('sku, producto, cantidad, precio_unitario, subtotal')
+      // Con `*` y no con la lista: `promocion_nombre` existe recién después de
+      // supabase/promociones-pedidos.sql, y sin él el mail no tiene que fallar.
+      .select('*')
       .eq('pedido_id', data.id)
     if (items.error) throw items.error
 
@@ -314,7 +316,10 @@ export async function mandarCorreoPedido({
       ...armarCorreo({
         aviso,
         pedido: data,
-        items: (items.data ?? []) as ItemCorreo[],
+        // Lo que salió de una promo lo dice al lado del nombre.
+        items: ((items.data ?? []) as (ItemCorreo & { promocion_nombre?: string | null })[]).map(
+          (i) => (i.promocion_nombre ? { ...i, producto: `${i.producto} (promo ${i.promocion_nombre})` } : i),
+        ),
         nombre,
         origen,
       }),

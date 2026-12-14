@@ -79,12 +79,23 @@ export const ANUNCIOS: Anuncio[] = [
  * entre las ofertas y el catálogo completo. Mismas láminas que arriba, pero
  * en versión compacta: de una lámina de texto se usan la etiqueta, el título,
  * el destacado, la bajada, el botón y la foto (el pie no entra). Una lámina de
- * imagen conviene que sea bien apaisada: unos 1600×400, y 800×500 para el
+ * imagen conviene que sea bien apaisada: unos 1600×500, y 800×600 para el
  * celular en `srcMovil`.
  *
  * Con la lista vacía, el banner no aparece.
  */
 export const NOVEDADES: Anuncio[] = [
+  {
+    tipo: 'texto',
+    id: 'liquidacion-8ml',
+    tema: 'oscuro',
+    etiqueta: 'Liquidación · Hasta agotar stock',
+    titulo: 'Decants básicos 8 ml',
+    destacado: 'en liquidación.',
+    bajada:
+      'Tapa negra o transparente, por discontinuación: **50 unidades a $20.000** o **100 a $35.000.**',
+    boton: { texto: 'Ver la promo', href: '#promociones' },
+  },
   {
     tipo: 'texto',
     id: 'por-mayor',

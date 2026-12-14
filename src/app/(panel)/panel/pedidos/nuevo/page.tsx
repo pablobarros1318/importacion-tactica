@@ -5,6 +5,7 @@ import { getSedeActiva } from '@/lib/sede'
 import { FormPedido, type OpcionCliente, type Vendible } from '@/components/pedidos/form-pedido'
 import { ordenarPor } from '@/lib/orden'
 import { insumosParaVender } from '@/lib/insumos-a-vender'
+import { leerPromocionesPanel } from '@/lib/promociones-panel'
 
 export const metadata = { title: 'Nuevo pedido' }
 
@@ -79,6 +80,7 @@ export default async function NuevoPedido() {
     ...ordenarPor((vendRes.data ?? []) as Vendible[], (v) => v.producto, (v) => v.sku),
     ...ordenarPor(insumos, (v) => v.producto, (v) => v.sku),
   ]
+  const promociones = (await leerPromocionesPanel(supabase)) ?? []
 
   return (
     <div className="max-w-4xl space-y-6">
@@ -111,6 +113,7 @@ export default async function NuevoPedido() {
             vendibles={vendibles}
             sedeId={Number(sede?.id ?? 0)}
             sedeNombre={sede?.nombre ?? ''}
+            promociones={promociones}
           />
         </div>
       )}

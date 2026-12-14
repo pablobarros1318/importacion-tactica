@@ -14,7 +14,7 @@ export default async function PortalCatalogo() {
   await requireCliente()
   const supabase = await createClient()
 
-  const [{ productos, categorias, masVendidos, fotosCategoria }] = await Promise.all([
+  const [{ productos, categorias, masVendidos, fotosCategoria, promociones }] = await Promise.all([
     leerCatalogoOVacio(),
     // Crea o engancha la ficha de cliente en el primer ingreso
     supabase.rpc('fn_asegurar_cliente'),
@@ -37,6 +37,7 @@ export default async function PortalCatalogo() {
           categorias={categorias}
           masVendidos={masVendidos}
           fotosCategoria={fotosCategoria}
+          promociones={promociones}
           entreSecciones={<CarruselAnuncios anuncios={ANUNCIOS} />}
               novedades={<CarruselAnuncios anuncios={NOVEDADES} compacto etiqueta="Novedades" />}
         />

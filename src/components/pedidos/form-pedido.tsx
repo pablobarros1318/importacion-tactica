@@ -6,6 +6,7 @@ import { pesos, numero, aNumero } from '@/lib/format'
 import { cantidadesPorGrupo, precioSegunGrupo } from '@/lib/grupos-precio'
 import { ComboBusqueda } from '@/components/combo-busqueda'
 import { CamposEnvioPedido } from '@/components/clientes/campos-cliente'
+import type { PromoPanel } from '@/lib/promociones-panel'
 
 const inicial: EstadoPed = {}
 const campo =
@@ -44,6 +45,17 @@ export type Vendible = {
 }
 /** `precio` sólo lo llevan los insumos: el resto sale de la escala. */
 export type Renglon = { sku: string; cantidad: string; precio?: string }
+
+/**
+ * Una promoción en el pedido: cuál, cuántas veces, y de lo "a elegir" cuánto
+ * de cada SKU (componente → sku → cantidad, por el total). El precio lo pone
+ * la base: es el del paquete.
+ */
+export type RenglonPromo = {
+  promocion_id: string
+  veces: string
+  eleccion: Record<string, Record<string, string>>
+}
 
 /** Lo mismo que lee el servidor; vacío o inválido → 0. */
 function aPrecio(t: string | undefined): number {
@@ -84,6 +96,8 @@ export function FormPedido({
   sedeId,
   sedeNombre,
   items = [],
+  promociones = [],
+  promosIniciales = [],
 }: {
   pedidoId?: number
   clientes?: OpcionCliente[]
@@ -91,6 +105,10 @@ export function FormPedido({
   sedeId: number
   sedeNombre: string
   items?: Renglon[]
+  /** Todas las promociones (prendidas o no): desde el panel se puede cargar cualquiera. */
+  promociones?: PromoPanel[]
+  /** Las promos que el pedido ya tiene. */
+  promosIniciales?: RenglonPromo[]
 }) {
   const esNuevo = !pedidoId
   const [estado, accion, pendiente] = useActionState(
@@ -98,8 +116,37 @@ export function FormPedido({
     inicial,
   )
   const [filas, setFilas] = useState<Renglon[]>(
-    items.length ? items : [{ sku: '', cantidad: '' }],
+    items.length ? items : promosIniciales.length ? [] : [{ sku: '', cantidad: '' }],
   )
+  const [promos, setPromos] = useState<RenglonPromo[]>(promosIniciales)
+  const promoDe = (id: string) => promociones.find((x) => String(x.id) === id)
+  /** Lo que se manda: sólo las promos elegidas, con números. */
+  const promosParaLaBase = promos
+    .filter((r) => r.promocion_id)
+    .map((r) => ({
+      promocion_id: Number(r.promocion_id),
+      veces: Math.floor(Number(r.veces) || 0),
+      eleccion: Object.entries(r.eleccion).flatMap(([comp, skus]) =>
+        Object.entries(skus)
+          .map(([sku, n]) => ({ componente_id: Number(comp), sku, cantidad: aNumero(n) }))
+          .filter((x) => x.cantidad > 0),
+      ),
+    }))
+  const totalPromos = promos.reduce(
+    (a, r) => a + (promoDe(r.promocion_id)?.precio ?? 0) * (Math.floor(Number(r.veces) || 0)),
+    0,
+  )
+  const cambiarPromo = (i: number, r: RenglonPromo) =>
+    setPromos((x) => x.map((y, j) => (j === i ? r : y)))
+  /** Al elegir una promo, cada componente arranca todo en su primera opción. */
+  const elegirPromo = (i: number, id: string) => {
+    const pr = promoDe(id)
+    const eleccion: RenglonPromo['eleccion'] = {}
+    for (const c of pr?.componentes ?? []) {
+      if (c.opciones[0]) eleccion[String(c.id)] = { [c.opciones[0].sku]: String(c.cantidad) }
+    }
+    cambiarPromo(i, { promocion_id: id, veces: '1', eleccion })
+  }
   const [entrega, setEntrega] = useState('retiro')
   const [clienteId, setClienteId] = useState('')
 
@@ -137,13 +184,15 @@ export function FormPedido({
     return d?.insumo ? aPrecio(f.precio) : precioDe(d, delGrupo(f.sku))
   }
 
-  const total = filas.reduce((a, f) => a + (Number(f.cantidad) || 0) * precioFila(f), 0)
+  const total =
+    filas.reduce((a, f) => a + (Number(f.cantidad) || 0) * precioFila(f), 0) + totalPromos
   const hayInsumos = filas.some((f) => datoDe(f.sku)?.insumo)
 
   return (
     <form action={accion} className="space-y-4">
       {pedidoId && <input type="hidden" name="pedido_id" value={pedidoId} />}
       <input type="hidden" name="sede_id" value={sedeId} />
+      <input type="hidden" name="promos" value={JSON.stringify(promosParaLaBase)} />
 
       {esNuevo && clientes && (
         <div className="grid gap-3 sm:grid-cols-3">
@@ -227,7 +276,8 @@ export function FormPedido({
                 <ComboBusqueda
                   name="item_sku"
                   etiqueta="Buscar el producto por nombre o SKU"
-                  requerido
+                  // Con promociones cargadas, un renglón vacío no traba: se ignora.
+                  requerido={promos.length === 0 || f.cantidad !== ''}
                   valorInicial={f.sku}
                   alElegir={(v) => cambiar(i, 'sku', v)}
                   opciones={vendibles.map((v) => ({
@@ -251,8 +301,7 @@ export function FormPedido({
                   inputMode="decimal"
                   name="item_cantidad"
                   min="1"
-                  
-                  required
+                  required={promos.length === 0 || f.sku !== ''}
                   value={f.cantidad}
                   onChange={(e) => cambiar(i, 'cantidad', e.target.value)}
                   className={campo}
@@ -326,8 +375,12 @@ export function FormPedido({
 
               <button
                 type="button"
-                onClick={() => setFilas((x) => (x.length === 1 ? x : x.filter((_, j) => j !== i)))}
-                disabled={filas.length === 1}
+                onClick={() =>
+                  setFilas((x) =>
+                    x.length === 1 && promos.length === 0 ? x : x.filter((_, j) => j !== i),
+                  )
+                }
+                disabled={filas.length === 1 && promos.length === 0}
                 aria-label="Quitar renglón"
                 className="mb-0.5 rounded-md px-2 py-1.5 text-sm text-stone-500 hover:bg-stone-100 disabled:opacity-30"
               >
@@ -337,6 +390,18 @@ export function FormPedido({
           )
         })}
 
+        {promos.map((r, i) => (
+          <FilaPromo
+            key={i}
+            r={r}
+            promociones={promociones}
+            promo={promoDe(r.promocion_id)}
+            elegir={(id) => elegirPromo(i, id)}
+            cambiar={(x) => cambiarPromo(i, x)}
+            quitar={() => setPromos((x) => x.filter((_, j) => j !== i))}
+          />
+        ))}
+
         <div className="flex flex-wrap items-center gap-4">
           <button
             type="button"
@@ -345,6 +410,15 @@ export function FormPedido({
           >
             + Agregar producto
           </button>
+          {promociones.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setPromos((x) => [...x, { promocion_id: '', veces: '1', eleccion: {} }])}
+              className="text-sm text-stone-600 underline underline-offset-4 hover:text-stone-900"
+            >
+              + Agregar promoción
+            </button>
+          )}
           {total > 0 && (
             <span className="text-sm">
               Total <strong className="tabular-nums">{pesos(total)}</strong>
@@ -403,5 +477,139 @@ export function FormPedido({
           : 'Mientras el pedido esté pendiente se pueden cambiar los renglones.'}
       </p>
     </form>
+  )
+}
+
+/**
+ * Una promoción del pedido: cuál, cuántas veces y, de lo "a elegir", cuánto de
+ * cada opción. Avisa si un componente no suma lo que trae; la base lo rechaza
+ * igual al guardar.
+ */
+function FilaPromo({
+  r,
+  promociones,
+  promo,
+  elegir,
+  cambiar,
+  quitar,
+}: {
+  r: RenglonPromo
+  promociones: PromoPanel[]
+  promo: PromoPanel | undefined
+  elegir: (id: string) => void
+  cambiar: (r: RenglonPromo) => void
+  quitar: () => void
+}) {
+  const veces = Math.floor(Number(r.veces) || 0)
+  return (
+    <div className="space-y-2 rounded-md border border-red-200 bg-red-50/40 p-3">
+      <div className="flex flex-wrap items-end gap-2">
+        <label className="min-w-0 flex-1 text-sm">
+          <span className="mb-1 block text-xs text-stone-500">Promoción</span>
+          <select
+            required
+            value={r.promocion_id}
+            onChange={(e) => elegir(e.target.value)}
+            className={campo}
+          >
+            <option value="">Elegí una promoción…</option>
+            {promociones.map((p) => (
+              <option key={p.id} value={String(p.id)}>
+                {p.nombre} · {pesos(p.precio)}
+                {p.vigente ? '' : ' (apagada)'}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="w-24 text-sm">
+          <span className="mb-1 block text-xs text-stone-500">Veces</span>
+          <input
+            type="number"
+            min={1}
+            step={1}
+            required
+            value={r.veces}
+            onChange={(e) => {
+              // Lo elegido se escala con las veces: 30 + 20 por 2 es 60 + 40.
+              const nueva = Math.floor(Number(e.target.value) || 0)
+              const vieja = Math.floor(Number(r.veces) || 0)
+              const eleccion =
+                nueva > 0 && vieja > 0
+                  ? Object.fromEntries(
+                      Object.entries(r.eleccion).map(([c, skus]) => [
+                        c,
+                        Object.fromEntries(
+                          Object.entries(skus).map(([sku, n]) => [
+                            sku,
+                            String(((aNumero(n) || 0) / vieja) * nueva),
+                          ]),
+                        ),
+                      ]),
+                    )
+                  : r.eleccion
+              cambiar({ ...r, veces: e.target.value, eleccion })
+            }}
+            className={campo}
+          />
+        </label>
+        <span className="mb-2 w-32 text-right text-sm tabular-nums">
+          {promo && veces > 0 ? pesos(promo.precio * veces) : ''}
+        </span>
+        <button
+          type="button"
+          onClick={quitar}
+          aria-label="Quitar promoción"
+          className="mb-0.5 rounded-md px-2 py-1.5 text-sm text-stone-500 hover:bg-stone-100"
+        >
+          ✕
+        </button>
+      </div>
+
+      {promo &&
+        promo.componentes.map((c) => {
+          const total = c.cantidad * veces
+          const elegidos = r.eleccion[String(c.id)] ?? {}
+          const suma = Object.values(elegidos).reduce((a, n) => a + (aNumero(n) || 0), 0)
+          if (c.opciones.length === 1) {
+            return (
+              <p key={c.id} className="text-xs text-stone-600">
+                {numero(total)} × {c.opciones[0].nombre}{' '}
+                <span className="text-stone-400">{c.opciones[0].sku}</span>
+              </p>
+            )
+          }
+          return (
+            <div key={c.id} className="text-xs">
+              <p className={suma === total ? 'text-stone-600' : 'text-amber-700'}>
+                {numero(total)} a elegir · {suma === total ? 'completo' : `van ${numero(suma)}`}
+              </p>
+              <div className="mt-1 flex flex-wrap gap-2">
+                {c.opciones.map((o) => (
+                  <label key={o.sku} className="flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      value={elegidos[o.sku] ?? ''}
+                      placeholder="0"
+                      onChange={(e) =>
+                        cambiar({
+                          ...r,
+                          eleccion: {
+                            ...r.eleccion,
+                            [String(c.id)]: { ...elegidos, [o.sku]: e.target.value },
+                          },
+                        })
+                      }
+                      aria-label={`Cantidad de ${o.nombre}`}
+                      className="w-16 rounded-md border border-stone-300 px-2 py-1 text-right text-xs"
+                    />
+                    <span>{o.nombre}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+          )
+        })}
+    </div>
   )
 }

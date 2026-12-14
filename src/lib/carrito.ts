@@ -13,6 +13,8 @@
  * cuando el pedido quedó hecho.
  */
 
+import type { EleccionPromo } from '@/lib/promociones'
+
 const CLAVE = 'it.carrito'
 
 /**
@@ -100,8 +102,10 @@ export function cambiarCarrito(cambio: (c: CarritoGuardado) => CarritoGuardado):
   oyentes.forEach((avisar) => avisar())
 }
 
+/** Vacía todo: los productos sueltos y las promociones. */
 export function vaciarCarrito(): void {
   cambiarCarrito(() => VACIO)
+  cambiarPromos(() => SIN_PROMOS)
 }
 
 /** Para `useSyncExternalStore`: avisa con cada cambio, de acá o de otra pestaña. */
@@ -116,6 +120,94 @@ export function suscribirCarrito(avisar: () => void): () => void {
   window.addEventListener('storage', deOtraPestania)
   return () => {
     oyentes.delete(avisar)
+    window.removeEventListener('storage', deOtraPestania)
+  }
+}
+
+// ------------------------------------------------------------ promociones -
+/**
+ * Las promociones del carrito van aparte, con su propia clave: no son un SKU
+ * sino un paquete con una elección adentro (cuántas veces, y de lo "a
+ * elegir", cuánto de cada uno). Mismo mecanismo que el de arriba.
+ */
+
+const CLAVE_PROMOS = 'it.promos'
+
+/** promoción → su elección. */
+export type PromosGuardadas = Record<string, EleccionPromo>
+
+const SIN_PROMOS: PromosGuardadas = {}
+let promosActuales: PromosGuardadas | null = null
+const oyentesPromos = new Set<() => void>()
+
+function interpretarPromos(crudo: string | null): PromosGuardadas {
+  if (!crudo) return SIN_PROMOS
+  try {
+    const datos = JSON.parse(crudo) as unknown
+    if (!datos || typeof datos !== 'object' || Array.isArray(datos)) return SIN_PROMOS
+    const salida: PromosGuardadas = {}
+    for (const [id, valor] of Object.entries(datos as Record<string, unknown>)) {
+      const e = valor as Partial<EleccionPromo> | null
+      const veces = Number(e?.veces)
+      if (!(Number(id) > 0) || !Number.isInteger(veces) || veces < 1) continue
+      const eleccion: EleccionPromo['eleccion'] = {}
+      for (const [comp, skus] of Object.entries(e?.eleccion ?? {})) {
+        const limpio: Record<string, number> = {}
+        for (const [sku, n] of Object.entries(skus ?? {})) {
+          const k = Number(n)
+          if (sku && Number.isFinite(k) && k > 0) limpio[sku] = k
+        }
+        eleccion[comp] = limpio
+      }
+      salida[id] = { veces, eleccion }
+    }
+    return Object.keys(salida).length ? salida : SIN_PROMOS
+  } catch {
+    return SIN_PROMOS
+  }
+}
+
+export function leerPromos(): PromosGuardadas {
+  if (promosActuales === null) {
+    let crudo: string | null = null
+    try {
+      crudo = almacen()?.getItem(CLAVE_PROMOS) ?? null
+    } catch {
+      // Sin permiso para leer: se arranca vacío.
+    }
+    promosActuales = interpretarPromos(crudo)
+  }
+  return promosActuales
+}
+
+export function promosDelServidor(): PromosGuardadas {
+  return SIN_PROMOS
+}
+
+export function cambiarPromos(cambio: (c: PromosGuardadas) => PromosGuardadas): void {
+  const nuevo = cambio(leerPromos())
+  if (nuevo === promosActuales) return
+  promosActuales = nuevo
+  try {
+    const a = almacen()
+    if (Object.keys(nuevo).length === 0) a?.removeItem(CLAVE_PROMOS)
+    else a?.setItem(CLAVE_PROMOS, JSON.stringify(nuevo))
+  } catch {
+    // Si no se puede guardar, sigue en memoria.
+  }
+  oyentesPromos.forEach((avisar) => avisar())
+}
+
+export function suscribirPromos(avisar: () => void): () => void {
+  const deOtraPestania = (e: StorageEvent) => {
+    if (e.key !== null && e.key !== CLAVE_PROMOS) return
+    promosActuales = null
+    avisar()
+  }
+  oyentesPromos.add(avisar)
+  window.addEventListener('storage', deOtraPestania)
+  return () => {
+    oyentesPromos.delete(avisar)
     window.removeEventListener('storage', deOtraPestania)
   }
 }

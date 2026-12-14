@@ -13,7 +13,7 @@ export default async function CarritoPublico() {
   if (perfil) redirect(perfil.rol === 'admin' ? '/panel' : '/portal/carrito')
 
   // Si falla, que falle: con el catálogo vacío diría "tu carrito está vacío".
-  const { productos, categorias, fotosCategoria } = await leerCatalogo()
+  const { productos, categorias, fotosCategoria, promociones } = await leerCatalogo()
 
   return (
     <div className="marca min-h-dvh">
@@ -25,6 +25,7 @@ export default async function CarritoPublico() {
             productos={productos}
             categorias={categorias}
             fotosCategoria={fotosCategoria}
+            promociones={promociones}
             publico
           />
         </div>

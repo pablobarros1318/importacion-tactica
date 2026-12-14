@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useCarritoGuardado } from '@/components/portal/use-cesta'
+import { useCarritoGuardado, usePromosGuardadas } from '@/components/portal/use-cesta'
 
 /**
  * El carrito del encabezado, con cuántos productos tiene.
@@ -10,7 +10,8 @@ import { useCarritoGuardado } from '@/components/portal/use-cesta'
  * arriba del ícono no dice nada. Vacío no muestra número.
  */
 export function BotonCarrito({ href }: { href: string }) {
-  const n = Object.keys(useCarritoGuardado()).length
+  // Cada promoción cuenta como un producto más.
+  const n = Object.keys(useCarritoGuardado()).length + Object.keys(usePromosGuardadas()).length
 
   return (
     <Link

@@ -8,11 +8,11 @@ import type { Categoria, Ficha } from '@/lib/vidriera'
 /** El "rubro" de los más vendidos: no es una categoría de la base. */
 export const MAS_VENDIDOS = -1
 
-/** El de las ofertas y combos (`src/lib/ofertas.ts`): tampoco es de la base. */
-export const RUBRO_OFERTAS = -2
+/** El de las promociones (`supabase/promociones.sql`): tampoco es de la base. */
+export const RUBRO_PROMOS = -2
 
-/** Si el rubro es una de las listas armadas a mano y no una categoría. */
-export const esLista = (rubro: number | null) => rubro !== null && rubro < 0
+/** Si el rubro es una lista armada aparte y no una categoría. */
+const esLista = (rubro: number | null) => rubro !== null && rubro < 0
 
 /** Una categoría que es una línea por nombre: "Linea Color", "Línea Gold". */
 const esLinea = (c: Categoria) => /^l[ií]nea\b/i.test(c.nombre.trim())
@@ -56,7 +56,7 @@ export function MenuRubros({
   categorias,
   fichas,
   hayMasVendidos,
-  hayOfertas = false,
+  hayPromos = false,
   rubro,
   elegir,
 }: {
@@ -64,7 +64,7 @@ export function MenuRubros({
   /** Para no ofrecer burbujas que llevan a una grilla vacía. */
   fichas: Ficha[]
   hayMasVendidos: boolean
-  hayOfertas?: boolean
+  hayPromos?: boolean
   rubro: number | null
   elegir: (v: number | null) => void
 }) {
@@ -110,8 +110,8 @@ export function MenuRubros({
   const lineas = lineasDe(categorias)
 
   const items: { id: number | null; nombre: string; destacado?: boolean }[] = [
+    ...(hayPromos ? [{ id: RUBRO_PROMOS, nombre: 'Promociones', destacado: true }] : []),
     ...(hayMasVendidos ? [{ id: MAS_VENDIDOS, nombre: 'Más vendidos', destacado: true }] : []),
-    ...(hayOfertas ? [{ id: RUBRO_OFERTAS, nombre: 'Ofertas', destacado: true }] : []),
     ...lineas.map((c) => ({ id: c.id, nombre: c.nombre })),
     { id: null, nombre: 'Ver todo' },
   ]
@@ -122,8 +122,8 @@ export function MenuRubros({
   const esActiva = (id: number | null) =>
     id === null || esLista(id) ? rubro === id : camino.includes(id)
 
-  // Las burbujas: sólo dentro de una línea (no en "Más vendidos", "Ofertas" ni
-  // en "Ver todo").
+  // Las burbujas: sólo dentro de una línea (no en "Más vendidos", "Promociones"
+  // ni en "Ver todo").
   const linea = lineas.find((l) => camino.includes(l.id)) ?? null
   const propias = rubro !== null && !esLista(rubro) ? hijasDe(categorias, rubro) : []
   const padre = caminoHasta(categorias, rubro).at(-2)?.id ?? null
@@ -177,16 +177,16 @@ export function MenuRubros({
                       : 'text-crema/65 hover:text-crema-hueso',
                 ].join(' ')}
               >
-                {it.id === MAS_VENDIDOS && (
-                  <svg viewBox="0 0 24 24" width={12} height={12} fill="currentColor" aria-hidden>
-                    <path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z" />
-                  </svg>
-                )}
-                {it.id === RUBRO_OFERTAS && (
+                {it.id === RUBRO_PROMOS && (
                   // Una etiqueta de precio.
                   <svg viewBox="0 0 24 24" width={12} height={12} fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinejoin="round" aria-hidden>
                     <path d="M3 12.6V4a1 1 0 0 1 1-1h8.6a1 1 0 0 1 .7.3l7.4 7.4a1 1 0 0 1 0 1.4l-8.6 8.6a1 1 0 0 1-1.4 0l-7.4-7.4a1 1 0 0 1-.3-.7Z" />
                     <circle cx="8" cy="8" r="1.4" fill="currentColor" stroke="none" />
+                  </svg>
+                )}
+                {it.id === MAS_VENDIDOS && (
+                  <svg viewBox="0 0 24 24" width={12} height={12} fill="currentColor" aria-hidden>
+                    <path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z" />
                   </svg>
                 )}
                 {it.nombre}

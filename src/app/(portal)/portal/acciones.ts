@@ -41,10 +41,35 @@ export async function hacerPedido(
     presentacion_id?: number
     paquetes?: number
   }
+  /** Una promoción: qué promo, cuántas veces y qué se eligió. Sin precio. */
+  type RenglonPromo = {
+    promocion_id: number
+    veces: number
+    eleccion: { componente_id: number; sku: string; cantidad: number }[]
+  }
   let items: Renglon[] = []
+  let promos: RenglonPromo[] = []
   try {
     const crudo = JSON.parse(String(formData.get('carrito') ?? '[]'))
-    items = (Array.isArray(crudo) ? crudo : [])
+    const lista: Record<string, unknown>[] = Array.isArray(crudo) ? crudo : []
+    promos = lista
+      .filter((x) => x && 'promocion_id' in x)
+      .map(
+        (x): RenglonPromo => ({
+          promocion_id: Number(x.promocion_id),
+          veces: Math.floor(Number(x.veces ?? 0)),
+          eleccion: (Array.isArray(x.eleccion) ? x.eleccion : []).map(
+            (e: Record<string, unknown>) => ({
+              componente_id: Number(e?.componente_id),
+              sku: String(e?.sku ?? ''),
+              cantidad: Number(e?.cantidad ?? 0),
+            }),
+          ),
+        }),
+      )
+      .filter((x) => x.promocion_id > 0 && x.veces > 0)
+    items = lista
+      .filter((x) => x && !('promocion_id' in x))
       .map((x): Renglon => {
         const sku = String(x?.sku ?? '')
         const pres = Number(x?.presentacion_id ?? 0)
@@ -62,7 +87,7 @@ export async function hacerPedido(
     return { error: 'No pudimos leer el carrito. Probá de nuevo.' }
   }
 
-  if (items.length === 0) return { error: 'El carrito está vacío.' }
+  if (items.length === 0 && promos.length === 0) return { error: 'El carrito está vacío.' }
 
   const entrega = String(formData.get('metodo_entrega') ?? 'retiro')
   const envio = leerEnvioPedido(formData)
@@ -82,7 +107,10 @@ export async function hacerPedido(
   const { data: stock, error: errStock } = await supabase
     .from('v_vidriera')
     .select('sku, nombre_corto, producto, hay_stock')
-    .in('sku', items.map((i) => i.sku))
+    .in('sku', [
+      ...items.map((i) => i.sku),
+      ...promos.flatMap((p) => p.eleccion.filter((e) => e.cantidad > 0).map((e) => e.sku)),
+    ])
   if (errStock) {
     loguear('hacerPedido:stock', errStock)
     return { error: 'No pudimos revisar el stock. Probá de nuevo.', valores }
@@ -99,7 +127,7 @@ export async function hacerPedido(
   // El cliente ya no elige sede: el pedido nace en la central y quien lo
   // prepara decide de dónde sale el stock (lo resuelve la base).
   const { data, error } = await supabase.rpc('fn_crear_mi_pedido_con_envio', {
-    p_items: items,
+    p_items: [...items, ...promos],
     p_metodo_entrega: entrega,
     p_envio: entrega === 'envio' ? envio : null,
     p_observaciones: observaciones.trim() || null,
