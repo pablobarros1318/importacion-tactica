@@ -96,14 +96,4 @@ export const NOVEDADES: Anuncio[] = [
       'Tapa negra o transparente, por discontinuación: **50 unidades a $20.000** o **100 a $35.000.**',
     boton: { texto: 'Ver la promo', href: '#promociones' },
   },
-  {
-    tipo: 'texto',
-    id: 'por-mayor',
-    tema: 'oscuro',
-    etiqueta: 'Precios por cantidad',
-    titulo: 'Cuanto más llevás,',
-    destacado: 'menos pagás.',
-    bajada: 'Los precios bajan por escalones, y en muchas líneas **los colores suman juntos.**',
-    boton: { texto: 'Ver catálogo', href: '#productos' },
-  },
 ]

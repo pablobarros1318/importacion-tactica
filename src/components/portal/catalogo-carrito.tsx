@@ -96,7 +96,7 @@ export function CatalogoCarrito({
   publico?: boolean
   /** Lo que va entre los más vendidos y las líneas (el carrusel de anuncios). */
   entreSecciones?: ReactNode
-  /** Lo que va justo antes del catálogo completo (el banner de novedades). */
+  /** El banner de novedades: sólo sale pegado a las promociones. */
   novedades?: ReactNode
   /** Las promociones vigentes (`v_promociones_publicas`). */
   promociones?: Promocion[]
@@ -345,9 +345,9 @@ export function CatalogoCarrito({
         )
       )}
 
-      {/* Con promociones arriba, el manifiesto pasa abajo de las líneas: así
-          no quedan dos banners seguidos (novedades + manifiesto). */}
-      {promos.length === 0 && entreSecciones}
+      {/* El manifiesto va siempre acá. Con promociones queda pegado a
+          novedades, pero uno es claro y el otro oscuro: no se pisan. */}
+      {entreSecciones}
 
       {/* Las líneas: la puerta al catálogo para quien sabe qué busca. */}
       {lineasTienda.length > 1 && (
@@ -360,8 +360,6 @@ export function CatalogoCarrito({
           }}
         />
       )}
-
-      {promos.length > 0 ? entreSecciones : novedades}
 
       <div id="productos" className="scroll-mt-48 space-y-8">
         <MenuRubros

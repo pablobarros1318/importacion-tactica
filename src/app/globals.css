@@ -326,3 +326,28 @@ body {
   );
   mask-image: linear-gradient(to right, transparent 35%, black 85%);
 }
+
+/*
+ * La cinta de envíos de arriba: el texto corre de derecha a izquierda sin
+ * cortes. Va dos veces seguido, y la animación corre exactamente la mitad:
+ * cuando la primera copia sale, la segunda ocupa su lugar justo.
+ */
+@keyframes cinta {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+.cinta {
+  animation: cinta 50s linear infinite;
+}
+
+.cinta:hover {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cinta {
+    animation: none;
+  }
+}

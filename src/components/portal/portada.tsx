@@ -5,8 +5,8 @@ import { VITRINA } from '@/lib/vitrina'
 import { VitrinaEnvases } from '@/components/portal/vitrina-envases'
 
 /**
- * Las piezas de la portada que no dependen del carrito: el banner (con los
- * beneficios como pie), el aviso para compras grandes y el pie.
+ * Las piezas de la portada que no dependen del carrito: el banner (con el
+ * paso a paso del pedido como pie), el aviso para compras grandes y el pie.
  *
  * Las usan las dos vidrieras —la abierta y la del cliente con cuenta— para que
  * se vean igual. Lo único que cambia entre una y otra es el título del banner
@@ -125,10 +125,10 @@ export function Banner({
         </div>
       </div>
 
-      {/* Los beneficios son el pie del banner, no una tira aparte: así la
+      {/* El paso a paso es el pie del banner, no una tira aparte: así la
           portada termina en un solo corte y el menú de líneas, que aparece
           al pasarla, no se mezcla con sus letras. */}
-      <Beneficios desde={despues + 400} />
+      <PasosPedido desde={despues + 400} />
     </section>
   )
 }
@@ -136,91 +136,146 @@ export function Banner({
 const CAMION =
   'M3 6h11v10H3zM14 9h4l3 3v4h-7M7.5 19a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Zm10 0a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z'
 
-/**
- * La franja de arriba de todo, como el aviso de envío de las tiendas. El envío
- * es lo que más hay que contar: la mayoría de los clientes no está cerca.
- */
-export function BarraEnvios() {
-  return (
-    <div className="bg-tinta px-4 py-2 text-center text-xs text-crema-hueso sm:text-sm">
-      <span className="inline-flex items-center gap-2">
-        <svg
-          viewBox="0 0 24 24"
-          width={16}
-          height={16}
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={1.6}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          className="text-oro"
-          aria-hidden
-        >
-          <path d={CAMION} />
-        </svg>
-        <span>
-          <strong className="font-medium text-oro-claro">Envíos a todo el país</strong>
-          <span className="hidden sm:inline"> · Armá tu pedido y te lo despachamos a donde estés</span>
-        </span>
-      </span>
-    </div>
-  )
-}
-
-const BENEFICIOS = [
-  {
-    titulo: 'Envíos a todo el país',
-    texto: 'Te lo despachamos por correo a donde estés',
-    icono: CAMION,
-  },
-  {
-    titulo: 'Precio por cantidad',
-    texto: 'Cuanto más llevás, menos te sale cada uno',
-    icono: 'M7 7h.01M3 11.6V4a1 1 0 0 1 1-1h7.6a1 1 0 0 1 .7.3l8.4 8.4a1 1 0 0 1 0 1.4l-7.6 7.6a1 1 0 0 1-1.4 0l-8.4-8.4a1 1 0 0 1-.3-.7Z',
-  },
-  {
-    titulo: 'Stock disponible',
-    texto: 'Listo para potenciar tu marca desde hoy',
-    icono: 'M12 7v5l3 2m6-2a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z',
-  },
-  {
-    titulo: 'Te atendemos por whatsapp',
-    texto: 'Atención personalizada para llevar tu marca al siguiente nivel',
-    icono: 'M3.5 20.5l1.3-3.9A8.5 8.5 0 1 1 8 19.6l-4.5.9Z',
-  },
+/** Lo que va pasando en la franja de arriba, en orden. */
+const AVISOS_ENVIO = [
+  'Envíos a todo el país',
+  'Desde $50.000, te cubrimos hasta $6.000',
+  'Desde $100.000, te cubrimos hasta $10.000',
+  'Despachamos el día hábil siguiente a la acreditación del pago',
 ]
 
-function Beneficios({ desde = 0 }: { desde?: number }) {
-  return (
-    <ul className="relative mx-3 mb-3 grid grid-cols-2 border-t border-oro/20 bg-black/20 px-2 sm:mx-5 sm:mb-5 sm:px-4 lg:grid-cols-4 lg:px-8">
-      {BENEFICIOS.map((b, i) => (
-        <li
-          key={b.titulo}
-          className="entra flex items-start gap-3 px-2 py-4 sm:px-3 sm:py-5"
-          style={retraso(desde + i * 100)}
-        >
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-oro/40 bg-oro/10 text-oro-claro">
+/**
+ * La franja de arriba de todo, como el aviso de envío de las tiendas: un texto
+ * que corre sin parar. El envío es lo que más hay que contar, porque la
+ * mayoría de los clientes no está cerca. Al pasar el mouse se frena, para
+ * poder leerlo.
+ */
+export function BarraEnvios() {
+  const tira = (copia: boolean) => (
+    <span aria-hidden={copia || undefined} className="flex shrink-0 items-center">
+      {AVISOS_ENVIO.map((t, i) => (
+        <span key={t} className="flex items-center">
+          {i === 0 ? (
             <svg
               viewBox="0 0 24 24"
-              width={20}
-              height={20}
+              width={16}
+              height={16}
               fill="none"
               stroke="currentColor"
               strokeWidth={1.6}
               strokeLinecap="round"
               strokeLinejoin="round"
+              className="mx-4 shrink-0 text-oro"
               aria-hidden
             >
-              <path d={b.icono} />
+              <path d={CAMION} />
             </svg>
-          </span>
-          <span>
-            <span className="block text-sm font-medium text-crema-hueso">{b.titulo}</span>
-            <span className="mt-0.5 block text-xs leading-snug text-crema/60">{b.texto}</span>
-          </span>
-        </li>
+          ) : (
+            <span aria-hidden className="mx-4 text-oro">
+              ✦
+            </span>
+          )}
+          <span className={i === 0 ? 'font-medium text-oro-claro' : undefined}>{t}</span>
+        </span>
       ))}
-    </ul>
+    </span>
+  )
+
+  return (
+    <div className="overflow-hidden bg-tinta py-2 text-xs text-crema-hueso sm:text-sm">
+      {/* Cuatro tandas: así la tira es más ancha que cualquier pantalla y,
+          al correr la mitad, nunca queda un hueco. */}
+      <div className="cinta flex w-max whitespace-nowrap">
+        {tira(false)}
+        {tira(true)}
+        {tira(true)}
+        {tira(true)}
+      </div>
+    </div>
+  )
+}
+
+/**
+ * El paso a paso de un pedido, de que lo armás a que sale. Es lo que más
+ * preguntan, así que va en el pie del banner y no escondido al final.
+ */
+const PASOS_PEDIDO = [
+  {
+    titulo: 'Realizás tu pedido',
+    texto: 'Reservamos tu solicitud y verificamos el stock',
+    icono: 'M3 4h2l2.4 10.2a1 1 0 0 0 1 .8h8.9a1 1 0 0 0 1-.8L20 8H6.2M9.5 20a1 1 0 1 0 0-2 1 1 0 0 0 0 2Zm8 0a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z',
+  },
+  {
+    titulo: 'Acreditamos tu pago',
+    texto: 'Por transferencia o en efectivo. Ahí tu pedido queda confirmado',
+    icono: 'M3 6.5A1.5 1.5 0 0 1 4.5 5h15A1.5 1.5 0 0 1 21 6.5v11a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5v-11ZM3 9.5h18M7 15h4',
+  },
+  {
+    titulo: 'Preparamos y despachamos',
+    texto: 'Sale el día hábil siguiente a la acreditación',
+    icono: 'M21 8 12 3 3 8v8l9 5 9-5V8ZM3 8l9 5 9-5M12 13v8M7.5 5.5l9 5',
+  },
+  {
+    titulo: 'Llega a todo el país',
+    texto: 'Por Correo Argentino, a la sucursal que elijas',
+    icono: CAMION,
+  },
+]
+
+function PasosPedido({ desde = 0 }: { desde?: number }) {
+  return (
+    <div className="relative mx-3 mb-3 border-t border-oro/20 bg-black/20 px-4 pb-4 pt-5 sm:mx-5 sm:mb-5 sm:px-6 lg:px-10">
+      <p
+        className="entra flex items-center justify-center gap-3 text-[11px] font-medium uppercase tracking-[0.24em] text-oro-claro"
+        style={retraso(desde)}
+      >
+        <span aria-hidden className="h-px w-8 bg-oro/40 sm:w-14" />
+        Así gestionamos tu pedido
+        <span aria-hidden className="h-px w-8 bg-oro/40 sm:w-14" />
+      </p>
+
+      <ol className="mt-4 grid grid-cols-2 gap-x-3 gap-y-5 lg:grid-cols-4 lg:gap-x-8">
+        {PASOS_PEDIDO.map((p, i) => (
+          <li
+            key={p.titulo}
+            className="entra relative flex flex-col items-center text-center"
+            style={retraso(desde + 100 + i * 120)}
+          >
+            <span className="relative flex h-12 w-12 items-center justify-center rounded-full border border-oro/40 bg-oro/10 text-oro-claro">
+              <svg
+                viewBox="0 0 24 24"
+                width={22}
+                height={22}
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={1.6}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden
+              >
+                <path d={p.icono} />
+              </svg>
+              <span className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-oro text-[10px] font-semibold text-tinta tabular-nums">
+                {i + 1}
+              </span>
+            </span>
+            {/* La flecha al paso siguiente, sólo cuando van los cuatro en fila. */}
+            {i < PASOS_PEDIDO.length - 1 && (
+              <span
+                aria-hidden
+                className="absolute left-[calc(50%+2.25rem)] right-[calc(-50%+2.25rem)] top-6 hidden items-center lg:flex"
+              >
+                <span className="h-px flex-1 bg-oro/30" />
+                <span className="-ml-1 text-xs leading-none text-oro/60">›</span>
+              </span>
+            )}
+            <span className="mt-3 block text-sm font-medium text-crema-hueso">{p.titulo}</span>
+            <span className="mt-0.5 block max-w-[15rem] text-xs leading-snug text-crema/60">{p.texto}</span>
+          </li>
+        ))}
+      </ol>
+
+    </div>
   )
 }
 

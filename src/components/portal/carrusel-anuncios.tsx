@@ -32,7 +32,7 @@ export function CarruselAnuncios({
   /** Cómo se anuncia el carrusel a quien no lo ve (con más de una lámina). */
   etiqueta?: string
 }) {
-  const [actual, setActual] = useState(0)
+  const [elegida, setActual] = useState(0)
   const [quieto, setQuieto] = useState(false)
   const toque = useRef<number | null>(null)
   // Las animaciones de la lámina arrancan cuando el banner asoma en pantalla:
@@ -40,6 +40,9 @@ export function CarruselAnuncios({
   const [ref, visto] = useRevelar<HTMLElement>()
   const n = anuncios.length
   if (n === 0) return null
+  // Si la lista se achica (se borró una lámina con la página abierta), la
+  // elegida puede quedar fuera: se vuelve a la primera en vez de romper.
+  const actual = elegida < n ? elegida : 0
 
   const ir = (i: number) => setActual(((i % n) + n) % n)
   const actualTema = anuncios[actual].tipo === 'texto' ? anuncios[actual].tema : 'oscuro'
