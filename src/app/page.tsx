@@ -4,7 +4,7 @@ import type { Metadata } from 'next'
 import { getPerfil } from '@/lib/auth'
 import { CatalogoCarrito } from '@/components/portal/catalogo-carrito'
 import { leerCatalogoOVacio } from '@/lib/catalogo-publico'
-import { ANUNCIOS, NOVEDADES } from '@/lib/anuncios'
+import { ANUNCIOS } from '@/lib/anuncios'
 import { CarruselAnuncios } from '@/components/portal/carrusel-anuncios'
 import { CabeceraPublica } from '@/components/portal/cabecera-publica'
 import {
@@ -30,7 +30,7 @@ export default async function Portada() {
   const perfil = await getPerfil()
   if (perfil) redirect(perfil.rol === 'admin' ? '/panel' : '/portal')
 
-  const { productos, categorias, masVendidos, fotosCategoria, promociones } = await leerCatalogoOVacio()
+  const { productos, categorias, masVendidos, fotosCategoria, promociones, novedades } = await leerCatalogoOVacio()
 
   return (
     <div className="marca min-h-dvh">
@@ -55,7 +55,7 @@ export default async function Portada() {
               fotosCategoria={fotosCategoria}
               promociones={promociones}
               entreSecciones={<CarruselAnuncios key="anuncios" anuncios={ANUNCIOS} />}
-              novedades={<CarruselAnuncios key="novedades" anuncios={NOVEDADES} compacto etiqueta="Novedades" />}
+              novedades={<CarruselAnuncios key="novedades" anuncios={novedades} compacto etiqueta="Novedades" />}
               publico
             />
           )}

@@ -4,6 +4,8 @@ import { normalizarCategorias } from '@/lib/categorias'
 import { lineaDelGrupo } from '@/lib/grupos-precio'
 import { ordenarPor } from '@/lib/orden'
 import { normalizarPromociones, type Promocion } from '@/lib/promociones'
+import { NOVEDADES, type Anuncio } from '@/lib/anuncios'
+import { aAnuncio, COLUMNAS_NOVEDAD, normalizarNovedades } from '@/lib/novedades'
 import { leerConfig } from '@/lib/supabase/config'
 import {
   agruparFotosCategoria,
@@ -39,6 +41,8 @@ export type CatalogoPublico = {
   fotosCategoria: FotosCategoria
   /** Las promociones vigentes (`v_promociones_publicas`). */
   promociones: Promocion[]
+  /** Las láminas vigentes del banner de novedades (supabase/novedades.sql). */
+  novedades: Anuncio[]
 }
 
 /** Tira si la base falla: un error no se guarda, se reintenta en la próxima. */
@@ -49,7 +53,7 @@ export const leerCatalogo = unstable_cache(
       auth: { persistSession: false, autoRefreshToken: false },
     })
 
-    const [catRes, rubrosRes, masRes, fotosRes, minimosRes, promosRes] = await Promise.all([
+    const [catRes, rubrosRes, masRes, fotosRes, minimosRes, promosRes, novRes] = await Promise.all([
       supabase.from('v_vidriera').select('*').order('producto'),
       supabase
         .from('v_categorias_publicas')
@@ -65,6 +69,9 @@ export const leerCatalogo = unstable_cache(
       // Las promociones vigentes (supabase/promociones.sql). Si la vista
       // todavía no existe, falla sola y la tienda sale sin promociones.
       supabase.from('v_promociones_publicas').select('*'),
+      // El banner de novedades (supabase/novedades.sql): la política deja ver
+      // sólo las prendidas y en fecha.
+      supabase.from('novedades').select(COLUMNAS_NOVEDAD).order('orden').order('id'),
     ])
     const error = catRes.error ?? rubrosRes.error
     if (error) throw new Error(`[catalogo] ${error.message}`)
@@ -89,12 +96,18 @@ export const leerCatalogo = unstable_cache(
       masVendidos: (masRes.data ?? []).map((x) => Number(x.variante_id)),
       fotosCategoria: agruparFotosCategoria(fotosRes.data),
       promociones: promosRes.error ? [] : normalizarPromociones(promosRes.data),
+      // Si la tabla todavía no existe, quedan las que estaban escritas a mano.
+      novedades: novRes.error
+        ? NOVEDADES
+        : normalizarNovedades(novRes.data)
+            .map(aAnuncio)
+            .filter((a): a is Anuncio => a !== null),
     }
   },
   // La base de la que salió forma parte de la clave: cambiar de proyecto de
   // Supabase no puede servir el catálogo del anterior.
   // 'promos': la forma cambió al sumar las promociones; lo guardado antes no sirve.
-  [ETIQUETA, 'promos', process.env.NEXT_PUBLIC_SUPABASE_URL ?? ''],
+  [ETIQUETA, 'promos', 'novedades', process.env.NEXT_PUBLIC_SUPABASE_URL ?? ''],
   { tags: [ETIQUETA], revalidate: 60 },
 )
 
@@ -104,7 +117,7 @@ export async function leerCatalogoOVacio(): Promise<CatalogoPublico> {
     return await leerCatalogo()
   } catch (e) {
     console.error((e as Error)?.message ?? e)
-    return { productos: [], categorias: [], masVendidos: [], fotosCategoria: {}, promociones: [] }
+    return { productos: [], categorias: [], masVendidos: [], fotosCategoria: {}, promociones: [], novedades: [] }
   }
 }
 

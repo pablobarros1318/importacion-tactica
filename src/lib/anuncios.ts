@@ -82,7 +82,9 @@ export const ANUNCIOS: Anuncio[] = [
  * imagen conviene que sea bien apaisada: unos 1600×500, y 800×600 para el
  * celular en `srcMovil`.
  *
- * Con la lista vacía, el banner no aparece.
+ * Ahora se cargan desde el panel (Promociones › Banner de novedades) y viven
+ * en la tabla `novedades` (supabase/novedades.sql). Esta lista es sólo el
+ * respaldo: la tienda la usa mientras esa tabla no exista.
  */
 export const NOVEDADES: Anuncio[] = [
   {

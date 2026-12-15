@@ -2,7 +2,7 @@ import { requireCliente } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
 import { CatalogoCarrito } from '@/components/portal/catalogo-carrito'
 import { leerCatalogoOVacio } from '@/lib/catalogo-publico'
-import { ANUNCIOS, NOVEDADES } from '@/lib/anuncios'
+import { ANUNCIOS } from '@/lib/anuncios'
 import { CarruselAnuncios } from '@/components/portal/carrusel-anuncios'
 import {
   Banner,
@@ -14,7 +14,7 @@ export default async function PortalCatalogo() {
   await requireCliente()
   const supabase = await createClient()
 
-  const [{ productos, categorias, masVendidos, fotosCategoria, promociones }] = await Promise.all([
+  const [{ productos, categorias, masVendidos, fotosCategoria, promociones, novedades }] = await Promise.all([
     leerCatalogoOVacio(),
     // Crea o engancha la ficha de cliente en el primer ingreso
     supabase.rpc('fn_asegurar_cliente'),
@@ -39,7 +39,7 @@ export default async function PortalCatalogo() {
           fotosCategoria={fotosCategoria}
           promociones={promociones}
           entreSecciones={<CarruselAnuncios key="anuncios" anuncios={ANUNCIOS} />}
-          novedades={<CarruselAnuncios key="novedades" anuncios={NOVEDADES} compacto etiqueta="Novedades" />}
+          novedades={<CarruselAnuncios key="novedades" anuncios={novedades} compacto etiqueta="Novedades" />}
         />
       )}
     </div>

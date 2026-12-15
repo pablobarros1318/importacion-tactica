@@ -5,9 +5,10 @@ import { numero, pesos } from '@/lib/format'
 import { ordenarPor } from '@/lib/orden'
 import { leerPromocionesPanel, type PromoPanel } from '@/lib/promociones-panel'
 import { FormPromocion, type VarianteElegible } from '@/components/promociones/form-promocion'
+import { leerNovedadesPanel, SeccionNovedades } from '@/components/promociones/seccion-novedades'
 import { borrarPromocion, cambiarActiva } from './acciones'
 
-export const metadata = { title: 'Promociones' }
+export const metadata = { title: 'Promociones y novedades' }
 
 /** En qué está una promo, dicho como se lee: prendida no alcanza si ya venció. */
 function situacion(p: PromoPanel): { texto: string; clase: string } {
@@ -38,19 +39,26 @@ const dia = (iso: string | null) =>
 export default async function Promociones({
   searchParams,
 }: {
-  searchParams: Promise<{ editar?: string; nueva?: string; creada?: string }>
+  searchParams: Promise<{
+    editar?: string
+    nueva?: string
+    creada?: string
+    novedad?: string
+    novedadCreada?: string
+  }>
 }) {
   await requireAdmin()
-  const { editar, nueva, creada } = await searchParams
+  const { editar, nueva, creada, novedad, novedadCreada } = await searchParams
   const supabase = await createClient()
 
-  const [promos, catRes] = await Promise.all([
+  const [promos, catRes, novedades] = await Promise.all([
     leerPromocionesPanel(supabase),
     supabase
       .from('v_catalogo_admin')
       .select('variante_id, sku, nombre_corto, producto, clase, activo')
       .neq('clase', 'insumo')
       .eq('activo', true),
+    leerNovedadesPanel(supabase),
   ])
 
   if (promos === null) {
@@ -218,6 +226,8 @@ export default async function Promociones({
           })}
         </ul>
       )}
+
+      <SeccionNovedades novedades={novedades} editar={novedad} creada={novedadCreada} />
     </div>
   )
 }
