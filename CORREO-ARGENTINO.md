@@ -23,10 +23,52 @@ siguiente.
 - [x] Calculadora programada (`src/lib/correo-argentino.ts`, `src/app/(panel)/panel/envios/`)
 - [x] Pedido de credenciales enviado al Correo, por el formulario →
       opción **"Asesoramiento sobre integración con app"**
+- [x] Mientras tanto: tabla de precios aproximados (ver abajo), tomada el 17/12/2026
 - [ ] Llegaron las credenciales de **Test**
 - [ ] Probado en la compu (paso 3)
 - [ ] Llegaron las credenciales de **Producción**
 - [ ] Cargado en el servidor (paso 4)
+
+---
+
+## Tabla de precios aproximados (mientras no estén las credenciales)
+
+Sin credenciales, la calculadora no le pregunta al Correo: usa una tabla con
+precios sacados de la web de MiCorreo, con la cuenta de la empresa y desde la
+sucursal de **Monte Grande**. Avisa en pantalla que el precio es aproximado.
+Desde **Banfield** dio exactamente lo mismo (79 cotizaciones de control el
+17/12/2026, a domicilio y a sucursal), así que la tabla vale para las dos.
+Cuando se cargan las credenciales, la tabla deja de usarse sola.
+
+- Los números están en `src/lib/tarifas-correo.ts` (y en `tarifas-correo.csv`,
+  para abrir en Excel).
+- El Correo cobra por **zona** (4, por provincia; el Gran Buenos Aires es zona 1
+  como CABA), por **escalón de peso** (0,5 / 1 / 2 / 3 / 5 / 10 / 15 / 20 / 25 /
+  30 / 40 / 50 kg) y por el **mayor entre el peso real y el volumétrico**
+  (largo × ancho × alto ÷ 6000).
+- **Hay que actualizarla cuando el Correo cambie sus precios.** Se vuelve a
+  cotizar en MiCorreo un destino por zona (Capital Federal, Córdoba, Mendoza y
+  Salta) para cada escalón, a domicilio y a sucursal, y se reemplazan los
+  números y `FECHA_TARIFAS`. Se le puede pedir a Claude que lo haga con la
+  extensión de Chrome, con la sesión de MiCorreo iniciada.
+- **El carrito de los clientes también la usa**: muestra el costo aproximado
+  del envío (no lo suma al total) con la provincia y el CP que pone el cliente.
+  Para eso cada variante necesita **peso y medidas de una pieza**, que se cargan
+  en **Panel → Envíos → Peso y medidas de los productos**. Antes hay que correr
+  `supabase/medidas-envio.sql` en el editor SQL de Supabase (agrega las columnas
+  de medidas). Si a algún producto del carrito le falta un dato, no se muestra.
+- Cómo arma el paquete (`src/lib/peso-envio.ts`): suma el volumen de las piezas
+  más un 30 % por cómo se acomodan, elige la caja más chica de las que se usan
+  (15×15×10, 15×15×15, 20×20×10, 20×16×18, 22×17×20 y 30×20×20) donde entre,
+  y si no entra en la de 30×20×20 usa varias. Al peso le suma un 10 % y 150 g de
+  embalaje, y cada caja se cobra por el mayor entre su peso y su volumétrico.
+  Todo redondea para arriba. Si cambian las cajas, se cambian en `CAJAS`.
+- Zonas: verificadas el 17/12/2026 con 46 pueblos del interior (todas las
+  provincias dieron la zona de su provincia) y 111 CP de Buenos Aires. En
+  Buenos Aires la zona 1 es 1000–1893 más una lista de CP sueltos
+  (`ZONA_1_FUERA_DEL_RANGO`); un CP que no está se toma como zona 2, que es
+  más cara, así el estimado no queda por debajo.
+- Dudas que quedaron: entre 25 y 50 kg sólo se probaron 30, 40 y 50 kg.
 
 ---
 

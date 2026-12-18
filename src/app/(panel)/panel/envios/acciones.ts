@@ -4,15 +4,19 @@ import { requireAdmin } from '@/lib/auth'
 import { aNumero } from '@/lib/format'
 import {
   cotizarEnvio,
+  correoArgentinoConfigurado,
   normalizarCP,
   LIMITES,
   type Cotizacion,
 } from '@/lib/correo-argentino'
+import { cotizarAproximado, esProvincia, provinciaDelCP } from '@/lib/tarifas-correo'
 
 export type EstadoCotizacion = {
   error?: string
   cotizaciones?: Cotizacion[]
   validoHasta?: string | null
+  /** Sale de la tabla de precios aproximados, no del Correo. */
+  aproximado?: boolean
   /** Lo que se cotizó, para mostrarlo arriba del resultado. */
   resumen?: string
   valores?: Record<string, string>
@@ -24,7 +28,7 @@ export async function cotizar(
 ): Promise<EstadoCotizacion> {
   await requireAdmin()
 
-  const campos = ['cp_origen', 'cp_destino', 'peso_kg', 'alto', 'ancho', 'largo']
+  const campos = ['cp_origen', 'cp_destino', 'provincia', 'peso_kg', 'largo', 'ancho', 'alto']
   const valores = Object.fromEntries(
     campos.map((k) => [k, String(formData.get(k) ?? '').trim()]),
   )
@@ -42,8 +46,8 @@ export async function cotizar(
     return falla(`El Correo acepta hasta ${LIMITES.pesoGramos / 1000} kg por paquete.`)
   }
 
-  const medidas = { alto: 0, ancho: 0, largo: 0 }
-  for (const k of ['alto', 'ancho', 'largo'] as const) {
+  const medidas = { largo: 0, ancho: 0, alto: 0 }
+  for (const k of ['largo', 'ancho', 'alto'] as const) {
     const n = aNumero(valores[k])
     if (!Number.isFinite(n) || n <= 0) return falla(`Poné el ${k} del paquete en centímetros.`)
     if (n > LIMITES.ladoCm) return falla(`Ningún lado puede pasar de ${LIMITES.ladoCm} cm.`)
@@ -51,8 +55,29 @@ export async function cotizar(
     // también, así la suma de lados se controla igual que la controla él.
     medidas[k] = Math.ceil(n)
   }
-  if (medidas.alto + medidas.ancho + medidas.largo > LIMITES.sumaLadosCm) {
-    return falla(`Alto + ancho + largo no puede pasar de ${LIMITES.sumaLadosCm} cm.`)
+  if (medidas.largo + medidas.ancho + medidas.alto > LIMITES.sumaLadosCm) {
+    return falla(`Largo + ancho + alto no puede pasar de ${LIMITES.sumaLadosCm} cm.`)
+  }
+
+  // Sin credenciales de MiCorreo, se usa la tabla de precios aproximados.
+  if (!correoArgentinoConfigurado()) {
+    const provincia = esProvincia(valores.provincia)
+      ? valores.provincia
+      : provinciaDelCP(valores.cp_destino)
+    if (!provincia) return falla('Elegí la provincia de destino.')
+    const a = cotizarAproximado({
+      provincia,
+      cpDestino,
+      paquete: { pesoGramos, ...medidas },
+    })
+    if (!a.ok) return falla(a.error)
+    const pesoCobrado = a.pesoKg.toLocaleString('es-AR', { maximumFractionDigits: 1 })
+    return {
+      cotizaciones: a.cotizaciones,
+      aproximado: true,
+      resumen: `${cpDestino} · ${pesoKg.toLocaleString('es-AR')} kg · ${medidas.largo}×${medidas.ancho}×${medidas.alto} cm (se cobra como ${pesoCobrado} kg)`,
+      valores,
+    }
   }
 
   const r = await cotizarEnvio({
@@ -65,7 +90,7 @@ export async function cotizar(
   return {
     cotizaciones: r.cotizaciones,
     validoHasta: r.validoHasta,
-    resumen: `${cpOrigen} → ${cpDestino} · ${pesoKg.toLocaleString('es-AR')} kg · ${medidas.alto}×${medidas.ancho}×${medidas.largo} cm`,
+    resumen: `${cpOrigen} → ${cpDestino} · ${pesoKg.toLocaleString('es-AR')} kg · ${medidas.largo}×${medidas.ancho}×${medidas.alto} cm`,
     valores,
   }
 }

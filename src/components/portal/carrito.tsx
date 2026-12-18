@@ -1,16 +1,18 @@
 'use client'
 
-import { useActionState, useEffect, useMemo, useState } from 'react'
+import { useActionState, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { hacerPedido, type EstadoPortal } from '@/app/(portal)/portal/acciones'
 import { CamposEnvioPedido, type DomicilioGuardado } from '@/components/clientes/campos-cliente'
 import { Destello, Monograma } from '@/components/marca'
 import { ContadorCantidad } from '@/components/portal/contador-cantidad'
+import { EstimacionEnvio, type DestinoEnvio } from '@/components/portal/estimacion-envio'
 import { ponerPromo, useCesta, type LineaPromo } from '@/components/portal/use-cesta'
 import { ElegirPromo } from '@/components/portal/promociones'
 import { vaciarCarrito } from '@/lib/carrito'
 import { pesos } from '@/lib/format'
+import { armarEnvio, type Renglon } from '@/lib/peso-envio'
 import { grupoDe, proximoEscalon } from '@/lib/grupos-precio'
 import { urlDeFoto } from '@/lib/imagenes'
 import { cantidad as enUnidad, esGranel, precioPorUnidad } from '@/lib/unidades'
@@ -18,6 +20,17 @@ import { fichas, type Categoria, type FotosCategoria, type Producto } from '@/li
 import { fotoDePromo, paraLaBase, type Promocion, type PromoVista } from '@/lib/promociones'
 
 const inicial: EstadoPortal = {}
+
+/** Lo que el cliente tiene puesto como destino, leído del formulario. */
+function leerDestino(form: HTMLFormElement | null): DestinoEnvio {
+  const f = form ? new FormData(form) : null
+  const tipo = String(f?.get('tipo_envio') ?? '')
+  return {
+    tipo: tipo === 'domicilio' || tipo === 'sucursal' ? tipo : '',
+    provincia: String(f?.get('provincia_envio') ?? ''),
+    cp: String(f?.get('codigo_postal_envio') ?? ''),
+  }
+}
 const campo =
   'w-full rounded-lg border border-arena bg-white px-3 py-2 text-sm outline-none focus:border-oro'
 
@@ -34,6 +47,7 @@ export function Carrito({
   domicilioGuardado = null,
   publico = false,
   promociones = [],
+  medidas = {},
 }: {
   productos: Producto[]
   categorias: Categoria[]
@@ -45,6 +59,8 @@ export function Carrito({
   publico?: boolean
   /** Las promociones vigentes: las del carrito se muestran y se revisan. */
   promociones?: Promocion[]
+  /** Largo, ancho y alto de una pieza (cm) por SKU, para estimar el envío. */
+  medidas?: Record<string, [number, number, number]>
 }) {
   const router = useRouter()
   const { cesta, lineas, lineasPromo, renglones, total, resumenCantidad, cortos } = useCesta(
@@ -55,6 +71,38 @@ export function Carrito({
   const [cambiando, setCambiando] = useState<PromoVista | null>(null)
   const [estado, accion, pendiente] = useActionState(hacerPedido, inicial)
   const [entrega, setEntrega] = useState<'retiro' | 'envio'>('envio')
+  const formRef = useRef<HTMLFormElement>(null)
+  const [destino, setDestino] = useState<DestinoEnvio>({ tipo: '', provincia: '', cp: '' })
+  // Los campos del envío arrancan con lo de "Mis datos": se leen al aparecer.
+  useEffect(() => {
+    if (entrega === 'envio') setDestino(leerDestino(formRef.current))
+  }, [entrega])
+
+  // En qué cajas va el pedido y cuánto pesan, para estimar el envío.
+  const envio = useMemo(() => {
+    const renglones: Renglon[] = lineas.map((l) => ({
+      v: l.p,
+      cantidad: l.cantidad,
+      medidas: medidas[l.p.sku] ?? null,
+    }))
+    for (const l of lineasPromo) {
+      const porSku = new Map(
+        l.vista.componentes.flatMap((c) => c.opciones.map((o) => [o.sku, o] as const)),
+      )
+      for (const skus of Object.values(l.eleccion.eleccion)) {
+        for (const [sku, n] of Object.entries(skus)) {
+          const o = porSku.get(sku)
+          // Sin la variante no se sabe qué es: armarEnvio lo da por incompleto.
+          renglones.push({
+            v: o ?? { unidad: 'unidad', peso_gr: null },
+            cantidad: n,
+            medidas: medidas[sku] ?? null,
+          })
+        }
+      }
+    }
+    return armarEnvio(renglones)
+  }, [lineas, lineasPromo, medidas])
   // Sin foto propia se muestra la del grupo, igual que en el catálogo.
   const fotoDeGrupo = useMemo(
     () =>
@@ -245,7 +293,12 @@ export function Carrito({
             </Link>
           </div>
         ) : (
-          <form action={accion} className="space-y-3 border-t border-arena pt-4">
+          <form
+            ref={formRef}
+            action={accion}
+            onChange={(e) => setDestino(leerDestino(e.currentTarget))}
+            className="space-y-3 border-t border-arena pt-4"
+          >
             <input
               type="hidden"
               name="carrito"
@@ -283,12 +336,15 @@ export function Carrito({
                 buscarlo.
               </p>
             ) : (
-              <CamposEnvioPedido
-                valores={estado.valores?.tipo_envio ? estado.valores : undefined}
-                guardado={domicilioGuardado}
-                clase={campo}
-                compacto
-              />
+              <>
+                <CamposEnvioPedido
+                  valores={estado.valores?.tipo_envio ? estado.valores : undefined}
+                  guardado={domicilioGuardado}
+                  clase={campo}
+                  compacto
+                />
+                <EstimacionEnvio envio={envio} destino={destino} />
+              </>
             )}
 
             <label className="block text-sm">
