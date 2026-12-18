@@ -908,7 +908,8 @@ export async function fijarCosto(
   const producto_id = Number(formData.get('producto_id'))
   const costo = aNumero(formData.get('costo'))
   const motivo = String(formData.get('motivo') ?? '').trim()
-  const valores = { costo: String(formData.get('costo') ?? ''), motivo }
+  const moneda = formData.get('moneda') === 'USD' ? 'USD' : 'ARS'
+  const valores = { costo: String(formData.get('costo') ?? ''), motivo, moneda }
 
   if (!variante_id) return { error: 'Falta el producto.', valores }
   if (!Number.isFinite(costo) || costo < 0) {
@@ -916,16 +917,39 @@ export async function fijarCosto(
   }
 
   const supabase = await createClient()
-  const { error } = await supabase.rpc('fn_fijar_costo', {
-    p_variante_id: variante_id,
-    p_costo: costo,
-    p_motivo: motivo || null,
-    p_usuario_id: perfil.id,
-  })
 
-  if (error) {
-    loguear('fijarCosto', error)
-    return { error: error.message, valores }
+  // En dólares: la base guarda los dólares y deja el costo en pesos con el
+  // dólar de hoy (auditado, y los armados se recalculan).
+  if (moneda === 'USD') {
+    const { error } = await supabase.rpc('fn_fijar_costo_usd', {
+      p_variante_id: variante_id,
+      p_usd: costo,
+      p_motivo: motivo || null,
+    })
+    if (error) {
+      loguear('fijarCosto (USD)', error)
+      return { error: error.message, valores }
+    }
+  } else {
+    const { error } = await supabase.rpc('fn_fijar_costo', {
+      p_variante_id: variante_id,
+      p_costo: costo,
+      p_motivo: motivo || null,
+      p_usuario_id: perfil.id,
+    })
+
+    if (error) {
+      loguear('fijarCosto', error)
+      return { error: error.message, valores }
+    }
+
+    // En pesos el costo deja de moverse con el dólar. Si la migración del
+    // dólar todavía no corrió, esto falla sin consecuencias.
+    const { error: e2 } = await supabase.rpc('fn_fijar_costo_usd', {
+      p_variante_id: variante_id,
+      p_usd: null,
+    })
+    if (e2) loguear('fijarCosto (pasar a pesos)', e2)
   }
 
   catalogoCambio()

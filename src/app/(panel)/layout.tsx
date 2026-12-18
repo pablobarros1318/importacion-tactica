@@ -1,4 +1,7 @@
 import Link from 'next/link'
+import { after } from 'next/server'
+import { createClient } from '@/lib/supabase/server'
+import { asegurarDolarDelDia } from '@/lib/dolar'
 import { requireAdmin, getSedes } from '@/lib/auth'
 import { getSedeActiva } from '@/lib/sede'
 import { salir } from '@/app/(auth)/actions'
@@ -16,6 +19,13 @@ export default async function PanelLayout({
     getSedes(),
     getSedeActiva(),
   ])
+
+  // Una vez por día, el primer ingreso al panel trae el dólar oficial y la
+  // base revisa los márgenes (si alguno cae, aviso a la campanita). Corre
+  // después de mandar la página para no demorarla. El cliente se crea acá
+  // porque dentro de after() ya no se pueden leer las cookies.
+  const supabase = await createClient()
+  after(() => asegurarDolarDelDia(supabase))
 
   return (
     <div className="min-h-dvh bg-stone-50">

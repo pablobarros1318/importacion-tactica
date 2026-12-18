@@ -56,6 +56,16 @@ const MONEDA_COSTO = new Intl.NumberFormat('es-AR', {
   maximumFractionDigits: 4,
 })
 
+// "US$ 4,20": el símbolo explícito para que nunca se confunda con pesos.
+const DOLARES = new Intl.NumberFormat('es-AR', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 4,
+})
+
+/** Costo en dólares: "US$ 4,2031". */
+export const dolares = (n: number | null | undefined) =>
+  n == null ? '—' : `US$ ${DOLARES.format(n)}`
+
 const NUMERO = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 0 })
 
 const FECHA = new Intl.DateTimeFormat('es-AR', {

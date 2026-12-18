@@ -25,12 +25,14 @@ const COLOR: Record<string, string> = {
   stock: 'bg-amber-50 text-amber-700',
   transferencia: 'bg-sky-50 text-sky-700',
   presupuesto: 'bg-stone-100 text-stone-600',
+  margen: 'bg-rose-50 text-rose-700',
 }
 
 const NOMBRE: Record<string, string> = {
   pedido: 'Pedidos',
   stock: 'Stock',
   transferencia: 'Transferencias',
+  margen: 'Márgenes',
 }
 
 const ORDEN_ANTIGUEDAD = ['hoy', 'ayer', 'esta semana', 'este mes', 'más viejo']

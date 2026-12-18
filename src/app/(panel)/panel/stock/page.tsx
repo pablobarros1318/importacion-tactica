@@ -2,7 +2,8 @@ import Link from 'next/link'
 import { requireAdmin } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
 import { getSedeActiva } from '@/lib/sede'
-import { numero, pesos } from '@/lib/format'
+import { numero, pesos, dolares } from '@/lib/format'
+import { costosEnDolares } from '@/lib/dolar'
 import { FilaStockDetalle, type FilaStock } from '@/components/stock/fila-stock'
 import { FormCarga, type OpcionSku } from '@/components/stock/form-carga'
 import { ordenarPor } from '@/lib/orden'
@@ -43,7 +44,7 @@ export default async function Stock({
   }
 
   const supabase = await createClient()
-  const [dispRes, insumosRes, stockRes, catalogoRes] = await Promise.all([
+  const [dispRes, insumosRes, stockRes, catalogoRes, enDolares] = await Promise.all([
     // Vendibles: trae armado, armable y reservado ya calculados
     supabase.from('v_disponibilidad').select('*').eq('sede_id', sede.id).order('sku'),
     // Los insumos no están en v_disponibilidad a propósito (no se venden)
@@ -57,6 +58,7 @@ export default async function Stock({
       .select('variante_id, cantidad, cantidad_reservada, stock_minimo, ubicacion, ultimo_conteo')
       .eq('sede_id', sede.id),
     supabase.from('v_catalogo_admin').select('sku, nombre_corto, producto').eq('activo', true),
+    costosEnDolares(),
   ])
 
   if (dispRes.error) console.error('[stock]', dispRes.error.message)
@@ -153,8 +155,15 @@ export default async function Stock({
 
   const bajoMinimo = filas.filter((f) => f.minimo > 0 && f.fisico <= f.minimo)
   const sinNada = filas.every((f) => f.fisico === 0)
-  const valorizado = variantes.reduce(
-    (a, v) => a + Number(porVariante.get(Number(v.id))?.cantidad ?? 0) * Number(v.costo_actual),
+  // Valorizado con el costo de HOY (dólares × dólar del día), y cuánto de eso
+  // está en dólares.
+  const cantidadDe = (id: number) => Number(porVariante.get(id)?.cantidad ?? 0)
+  const valorizado = variantes.reduce((a, v) => {
+    const c = enDolares.get(Number(v.id))
+    return a + cantidadDe(Number(v.id)) * (c?.costo_hoy ?? Number(v.costo_actual))
+  }, 0)
+  const valorizadoUsd = variantes.reduce(
+    (a, v) => a + cantidadDe(Number(v.id)) * (enDolares.get(Number(v.id))?.parte_usd ?? 0),
     0,
   )
 
@@ -191,7 +200,8 @@ export default async function Stock({
           <p className="mt-1 text-sm text-stone-500">
             {numero(filas.filter((f) => f.fisico > 0).length)} de {numero(filas.length)} SKUs con
             stock acá
-            {valorizado > 0 && ` · ${pesos(valorizado)} valorizado`}. La sede se
+            {valorizado > 0 && ` · ${pesos(valorizado)} valorizado a hoy`}
+            {valorizadoUsd > 0 && ` (${dolares(Math.round(valorizadoUsd))} en dólares)`}. La sede se
             cambia arriba a la derecha.
             {enCero > 0 && !con && (
               <>

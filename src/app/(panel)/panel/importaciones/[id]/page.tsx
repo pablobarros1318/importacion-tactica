@@ -2,7 +2,8 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { requireAdmin, getSedes } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
-import { numero, pesos, fecha, pesosCosto } from '@/lib/format'
+import { numero, pesos, fecha, pesosCosto, dolares } from '@/lib/format'
+import { obtenerDolar } from '@/lib/dolar'
 import {
   FormImportacion,
   type Opcion,
@@ -72,6 +73,16 @@ export default async function DetalleImportacion({
 
   const recibida = imp.estado === 'recibida'
 
+  // En dólares: lo que costó cada unidad al entrar, y cuánto es eso en pesos
+  // con el dólar de hoy. Para un embarque en dólares el dólar de entrada es su
+  // tipo de cambio; en otra moneda no hay forma de saberlo desde acá.
+  const moneda = (imp.moneda_origen || 'USD').toUpperCase()
+  const dolarEntrada =
+    moneda === 'USD' && Number(imp.tipo_cambio) > 1 ? Number(imp.tipo_cambio) : null
+  const dolar = await obtenerDolar()
+  const precioDolar = (n: number) =>
+    n.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
   const opciones: OpcionSku[] = (
     (catalogoRes.data ?? []) as { sku: string; nombre_corto: string | null; producto: string }[]
   ).map((c) => ({ sku: c.sku, nombre: c.nombre_corto ?? c.producto }))
@@ -139,6 +150,7 @@ export default async function DetalleImportacion({
             importacion={imp}
             sedes={sedes.map((s) => ({ id: Number(s.id), nombre: s.nombre }))}
             soloLectura={recibida}
+            dolarHoy={dolar?.venta ?? null}
           />
         </div>
       </section>
@@ -148,7 +160,9 @@ export default async function DetalleImportacion({
           <h2 className="font-medium">Productos</h2>
           <p className="mt-0.5 text-xs text-stone-500">
             {recibida
-              ? 'Con el costo de cada uno, ya convertido a pesos.'
+              ? dolarEntrada
+                ? `Costo de cada uno en dólares, lo que salió en pesos al entrar (dólar $${precioDolar(dolarEntrada)}) y lo que vale hoy${dolar ? ` (dólar $${precioDolar(dolar.venta)})` : ''}.`
+                : 'Con el costo de cada uno, ya convertido a pesos.'
               : 'Qué viene y a qué precio de origen.'}
           </p>
         </div>
@@ -162,6 +176,12 @@ export default async function DetalleImportacion({
                   <th className="px-2 py-2 text-right font-normal">Llegaron</th>
                   <th className="px-2 py-2 text-right font-normal">Rotas</th>
                   <th className="px-2 py-2 text-right font-normal">Costo unitario</th>
+                  {dolarEntrada && (
+                    <>
+                      <th className="px-2 py-2 text-right font-normal">Al entrar</th>
+                      <th className="px-2 py-2 text-right font-normal">Hoy</th>
+                    </>
+                  )}
                 </tr>
               </thead>
               <tbody className="divide-y divide-stone-100">
@@ -186,9 +206,31 @@ export default async function DetalleImportacion({
                         <span className="text-stone-300">—</span>
                       )}
                     </td>
-                    <td className="px-2 py-2 text-right tabular-nums font-medium">
-                      {pesosCosto(Number(i.costo_unitario_final))}
-                    </td>
+                    {dolarEntrada ? (
+                      <>
+                        <td className="px-2 py-2 text-right tabular-nums font-medium">
+                          {dolares(Number(i.costo_unitario_final) / dolarEntrada)}
+                        </td>
+                        <td className="px-2 py-2 text-right tabular-nums text-stone-500">
+                          {pesosCosto(Number(i.costo_unitario_final))}
+                        </td>
+                        <td className="px-2 py-2 text-right tabular-nums">
+                          {dolar
+                            ? pesosCosto(
+                                Math.round(
+                                  (Number(i.costo_unitario_final) / dolarEntrada) *
+                                    dolar.venta *
+                                    10000,
+                                ) / 10000,
+                              )
+                            : '—'}
+                        </td>
+                      </>
+                    ) : (
+                      <td className="px-2 py-2 text-right tabular-nums font-medium">
+                        {pesosCosto(Number(i.costo_unitario_final))}
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -260,6 +302,19 @@ export default async function DetalleImportacion({
         <p className="text-xs text-stone-500">
           Mercadería:{' '}
           <strong className="text-stone-700">{pesos(Number(vista.total_ars))}</strong>
+          {recibida && dolarEntrada && (
+            <>
+              {' '}· {dolares(Number(vista.total_ars) / dolarEntrada)}
+              {dolar && (
+                <>
+                  {' '}· hoy{' '}
+                  <strong className="text-stone-700">
+                    {pesos((Number(vista.total_ars) / dolarEntrada) * dolar.venta)}
+                  </strong>
+                </>
+              )}
+            </>
+          )}
         </p>
       )}
     </div>

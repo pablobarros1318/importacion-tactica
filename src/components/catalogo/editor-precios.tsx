@@ -131,7 +131,7 @@ export function EditorPrecios({
         </button>
         <span className="text-xs text-stone-500">
           {costo > 0
-            ? `Costo real: $${costo.toLocaleString('es-AR', { maximumFractionDigits: 2 })}`
+            ? `Costo de hoy: $${costo.toLocaleString('es-AR', { maximumFractionDigits: 2 })}`
             : 'Todavía sin costo: el margen aparece cuando entre la primera importación o el primer armado.'}
         </span>
         <span className="text-xs text-stone-400">

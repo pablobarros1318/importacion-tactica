@@ -2,7 +2,8 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { requireAdmin, getSedes } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
-import { numero, pesos, fecha, haceCuanto, pesosCosto } from '@/lib/format'
+import { numero, pesos, fecha, haceCuanto, pesosCosto, dolares } from '@/lib/format'
+import { costosEnDolares } from '@/lib/dolar'
 
 export const metadata = { title: 'Movimientos' }
 
@@ -48,7 +49,7 @@ export default async function FichaStock({
   if (!varianteId) notFound()
 
   const supabase = await createClient()
-  const [varRes, stockRes, movRes, sedes] = await Promise.all([
+  const [varRes, stockRes, movRes, sedes, enDolares] = await Promise.all([
     supabase
       .from('variantes')
       .select('id, sku, nombre_corto, es_insumo, es_compuesto, costo_actual, producto_id, productos(nombre)')
@@ -65,6 +66,7 @@ export default async function FichaStock({
       .order('id', { ascending: false })
       .limit(300),
     getSedes(),
+    costosEnDolares(),
   ])
 
   const v = varRes.data as {
@@ -115,7 +117,14 @@ export default async function FichaStock({
         <h1 className="mt-2 text-xl font-semibold tracking-tight">{nombre}</h1>
         <p className="mt-1 text-sm text-stone-500">
           {v.sku} · {numero(total)} unidades entre las dos sedes
-          {Number(v.costo_actual) > 0 && ` · costo ${pesosCosto(Number(v.costo_actual))}`} ·{' '}
+          {(() => {
+            const cd = enDolares.get(Number(v.id))
+            if (cd && cd.parte_usd > 0 && cd.costo_hoy != null) {
+              return ` · costo ${dolares(cd.parte_usd)}${cd.parte_ars > 0 ? ` + ${pesosCosto(cd.parte_ars)}` : ''}, hoy ${pesosCosto(cd.costo_hoy)} (entró a ${pesosCosto(Number(v.costo_actual))})`
+            }
+            return Number(v.costo_actual) > 0 ? ` · costo ${pesosCosto(Number(v.costo_actual))}` : ''
+          })()}{' '}
+          ·{' '}
           <Link
             href={`/panel/catalogo/${v.producto_id}`}
             className="underline underline-offset-4 hover:text-stone-900"

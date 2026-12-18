@@ -2,7 +2,8 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { requireAdmin } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
-import { pesos, numero, pesosCosto } from '@/lib/format'
+import { pesos, numero, pesosCosto, dolares } from '@/lib/format'
+import { costosEnDolares, obtenerDolar } from '@/lib/dolar'
 import { listaAtributos } from '@/lib/catalogo'
 import { FormProducto, type Opcion, type ProductoEditable } from '@/components/catalogo/form-producto'
 import { FormVariante } from '@/components/catalogo/form-variante'
@@ -80,6 +81,9 @@ export default async function DetalleProducto({
       .select('variante_id, contenido, precio, nombre')
       .order('contenido'),
   ])
+
+  // El costo en dólares y su equivalente con el dólar de hoy.
+  const [enDolares, dolar] = await Promise.all([costosEnDolares(), obtenerDolar()])
 
   const producto = prodRes.data as (ProductoEditable & { descripcion_corta: string | null }) | null
   if (!producto) notFound()
@@ -406,7 +410,14 @@ export default async function DetalleProducto({
                         y deja "Archivar" colgando en un renglón suelto. */}
                     <div className="ml-auto flex flex-wrap items-center gap-3">
                       <span className="text-xs text-stone-500">
-                        costo {Number(v.costo_actual) > 0 ? pesosCosto(Number(v.costo_actual)) : '—'}
+                        costo{' '}
+                        {(() => {
+                          const cd = enDolares.get(v.id)
+                          if (cd && cd.parte_usd > 0 && cd.costo_hoy != null) {
+                            return `${dolares(cd.parte_usd)}${cd.parte_ars > 0 ? ` + ${pesosCosto(cd.parte_ars)}` : ''} · hoy ${pesosCosto(cd.costo_hoy)}`
+                          }
+                          return Number(v.costo_actual) > 0 ? pesosCosto(Number(v.costo_actual)) : '—'
+                        })()}
                       </span>
                       <BotonEliminar
                         tipo="variante"
@@ -495,6 +506,8 @@ export default async function DetalleProducto({
                       costo={Number(v.costo_actual)}
                       esArmado={v.es_compuesto}
                       desglose={costos.get(v.id)?.desglose ?? []}
+                      enDolares={enDolares.get(v.id) ?? null}
+                      dolarHoy={dolar?.venta ?? null}
                     />
 
                     {!v.es_insumo && (
@@ -608,7 +621,7 @@ export default async function DetalleProducto({
                             varianteId={v.id}
                             productoId={productoId}
                             escalas={escalas}
-                            costo={Number(v.costo_actual)}
+                            costo={enDolares.get(v.id)?.costo_hoy ?? Number(v.costo_actual)}
                           />
                         </div>
                       </details>

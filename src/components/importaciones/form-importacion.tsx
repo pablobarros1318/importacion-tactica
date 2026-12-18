@@ -36,12 +36,15 @@ export function FormImportacion({
   sedes,
   soloLectura = false,
   codigoSugerido,
+  dolarHoy,
 }: {
   importacion?: Importacion
   sedes: Opcion[]
   soloLectura?: boolean
   /** Para un embarque nuevo: el próximo IMP-AAAA-NNN. Se puede pisar. */
   codigoSugerido?: string
+  /** El dólar oficial de hoy, como referencia al cargar el tipo de cambio. */
+  dolarHoy?: number | null
 }) {
   const [estado, accion, pendiente] = useActionState(guardarImportacion, inicial)
   const esNueva = !importacion
@@ -118,9 +121,19 @@ export function FormImportacion({
             className={campo}
           />
           <span className="mt-1 block text-xs text-stone-500">
-            A cuántos pesos equivale 1 de la moneda de arriba. El costo de cada
-            producto se carga en esa moneda y entra al stock convertido. Si ya
-            cargás los costos en pesos, dejalo en 1.
+            A cuántos pesos equivale 1 de la moneda de arriba. En dólares, el
+            costo de cada producto queda guardado en dólares y en Precios se
+            pasa a pesos con el dólar del día. Si ya cargás los costos en pesos,
+            dejalo en 1.
+            {dolarHoy != null && (
+              <>
+                {' '}Dólar oficial hoy:{' '}
+                <strong className="font-medium tabular-nums text-stone-700">
+                  ${dolarHoy.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </strong>
+                .
+              </>
+            )}
           </span>
         </label>
 

@@ -3,6 +3,7 @@ import { requireAdmin, getSedes } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
 import { FormImportacion } from '@/components/importaciones/form-importacion'
 import { hoyLocal } from '@/lib/format'
+import { obtenerDolar } from '@/lib/dolar'
 
 export const metadata = { title: 'Nuevo embarque' }
 
@@ -16,9 +17,10 @@ export default async function NuevaImportacion() {
   // cantidad: si se borró un embarque del medio, contar repetiría un código.
   const anio = hoyLocal().slice(0, 4)
   const prefijo = `IMP-${anio}-`
-  const [sedes, codigosRes] = await Promise.all([
+  const [sedes, codigosRes, dolar] = await Promise.all([
     getSedes(),
     supabase.from('importaciones').select('codigo').ilike('codigo', `${prefijo}%`),
+    obtenerDolar(),
   ])
 
   const ultimo = ((codigosRes.data ?? []) as { codigo: string }[]).reduce((max, { codigo }) => {
@@ -46,6 +48,7 @@ export default async function NuevaImportacion() {
       <div className="rounded-lg border border-stone-200 bg-white px-4 py-4">
         <FormImportacion
           codigoSugerido={codigoSugerido}
+          dolarHoy={dolar?.venta ?? null}
           sedes={sedes.map((s) => ({ id: Number(s.id), nombre: s.nombre }))}
         />
       </div>
