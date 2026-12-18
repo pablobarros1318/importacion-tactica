@@ -8,6 +8,7 @@ import { salir } from '@/app/(auth)/actions'
 import { NavPanel } from '@/components/nav-panel'
 import { SedeSwitcher } from '@/components/sede-switcher'
 import { Campanita } from '@/components/campanita'
+import { DolarEncabezado } from '@/components/dolar-encabezado'
 
 export default async function PanelLayout({
   children,
@@ -30,13 +31,18 @@ export default async function PanelLayout({
   return (
     <div className="min-h-dvh bg-stone-50">
       <header className="sticky top-0 z-20 border-b border-stone-200 bg-white/90 backdrop-blur">
-        <div className="mx-auto flex h-14 max-w-7xl items-center gap-4 px-4 sm:px-6">
+        <div className="mx-auto flex min-h-14 max-w-7xl items-center gap-4 px-4 py-1 sm:px-6">
           <Link href="/panel" className="font-semibold tracking-tight">
             Importación Táctica
           </Link>
 
           <div className="ml-auto flex items-center gap-2 sm:gap-4">
-            <SedeSwitcher sedes={sedes} activa={sedeActiva?.id ?? null} />
+            {/* El dólar va debajo de la sede: se ve en todo el panel y se pone
+                rojo si se movió mucho contra el día anterior. */}
+            <div className="flex flex-col items-end gap-0.5">
+              <SedeSwitcher sedes={sedes} activa={sedeActiva?.id ?? null} />
+              <DolarEncabezado />
+            </div>
             <Campanita />
             {/* En el celular se esconde el nombre, pero nunca el botón de
                 salir: el panel se usa desde el teléfono. */}
