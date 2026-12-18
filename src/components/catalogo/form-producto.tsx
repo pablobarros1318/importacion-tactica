@@ -65,7 +65,7 @@ export function FormProducto({
             <>
               <input value={producto.sku_base} disabled className={`${campo} bg-stone-50`} />
               <span className="mt-1 block text-xs text-stone-500">
-                No se cambia: los SKUs de las variantes ya salieron de acá.
+                Se cambia abajo, con «Cambiar SKU base»: renombra también las variantes.
               </span>
             </>
           )}

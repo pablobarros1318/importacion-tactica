@@ -6,6 +6,7 @@ import { pesos, numero, pesosCosto } from '@/lib/format'
 import { listaAtributos } from '@/lib/catalogo'
 import { FormProducto, type Opcion, type ProductoEditable } from '@/components/catalogo/form-producto'
 import { FormVariante } from '@/components/catalogo/form-variante'
+import { CambiarSkuBase } from '@/components/catalogo/cambiar-sku-base'
 import { RenombrarVariante } from '@/components/catalogo/renombrar-variante'
 import { EditarAtributos } from '@/components/catalogo/editar-atributos'
 import { CambiarClase } from '@/components/catalogo/cambiar-clase'
@@ -252,6 +253,13 @@ export default async function DetalleProducto({
         </div>
         <div className="px-4 py-4">
           <FormProducto producto={producto} categorias={(cats.data ?? []) as Opcion[]} />
+          <div className="mt-4 border-t border-stone-100 pt-3">
+            <CambiarSkuBase
+              productoId={productoId}
+              skuBase={producto.sku_base}
+              skus={variantes.map((v) => v.sku)}
+            />
+          </div>
         </div>
       </section>
 

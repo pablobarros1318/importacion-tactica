@@ -117,6 +117,57 @@ export async function actualizarProducto(
   return { ok: 'Guardado.' }
 }
 
+/**
+ * Cambia la raíz del SKU del producto y la de todas las variantes que salieron
+ * de ella, en una sola transacción (`fn_cambiar_sku_base`). Si algún SKU nuevo
+ * ya existe, no cambia nada.
+ */
+export async function cambiarSkuBase(
+  _prev: EstadoABM,
+  formData: FormData,
+): Promise<EstadoABM> {
+  await requireAdmin()
+
+  const id = Number(formData.get('id'))
+  const sku_base = String(formData.get('sku_base') ?? '').trim().toUpperCase()
+  if (!id) return { error: 'Falta el producto.' }
+  if (!sku_base) return { error: 'Escribí el SKU base nuevo.' }
+  if (!/^[A-Z0-9-]+$/.test(sku_base)) {
+    return { error: 'El SKU base sólo puede tener letras, números y guiones.' }
+  }
+
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('fn_cambiar_sku_base', {
+    p_producto_id: id,
+    p_sku_base: sku_base,
+  })
+
+  if (error) {
+    loguear('cambiarSkuBase', error)
+    // PGRST202: la función no existe, la base quedó atrás de la app.
+    if (error.code === 'PGRST202') {
+      return { error: 'Falta correr supabase/cambiar-sku-base.sql en el editor SQL de Supabase.' }
+    }
+    return { error: mensajeDeBase(error.message) }
+  }
+
+  const cambiadas = (data as { sku_viejo: string; sku_nuevo: string }[] | null) ?? []
+
+  catalogoCambio()
+  stockCambio()
+  revalidatePath(`/panel/catalogo/${id}`)
+  revalidatePath('/panel/catalogo')
+  revalidatePath('/panel/precios')
+  revalidatePath('/panel/stock')
+  revalidatePath('/')
+  return {
+    ok:
+      cambiadas.length === 0
+        ? `SKU base cambiado a ${sku_base}.`
+        : `SKU base cambiado a ${sku_base}, con ${cambiadas.length} ${cambiadas.length === 1 ? 'variante' : 'variantes'}.`,
+  }
+}
+
 /* ------------------------------------------------------------- variantes -- */
 
 export async function crearVariante(

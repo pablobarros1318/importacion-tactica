@@ -35,6 +35,17 @@ export function sugerirSku(skuBase: string, valores: string[]): string {
   return [skuBase.toUpperCase(), ...partes].join('-')
 }
 
+/**
+ * El SKU de una variante con otra raíz: 'JER-5ML' de 'JER' a 'JRG' → 'JRG-5ML'.
+ * Devuelve null si el SKU no sale de esa raíz (se cargó a mano distinto): ése
+ * queda como está. Es la misma regla que aplica `fn_cambiar_sku_base`.
+ */
+export function skuConNuevaBase(sku: string, baseVieja: string, baseNueva: string): string | null {
+  if (sku === baseVieja) return baseNueva
+  if (sku.startsWith(`${baseVieja}-`)) return baseNueva + sku.slice(baseVieja.length)
+  return null
+}
+
 export const CLASES = [
   {
     valor: 'simple',
