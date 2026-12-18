@@ -16,16 +16,31 @@ export default async function Envios() {
   // Las medidas existen desde supabase/medidas-envio.sql: si todavía no se
   // corrió, se lee sin ellas y se avisa.
   const columnas = 'id, sku, nombre_corto, unidad, peso_gr, productos(nombre)'
-  const conMedidas = await supabase
-    .from('variantes')
-    .select(`${columnas}, largo_cm, ancho_cm, alto_cm`)
-    .eq('activo', true)
-    .order('sku')
+  // Sólo lo que se vende: lo que está en la tienda (v_vidriera) es lo único que
+  // puede llegar a un carrito. Los insumos quedan afuera siempre.
+  const [conMedidas, enTienda] = await Promise.all([
+    supabase
+      .from('variantes')
+      .select(`${columnas}, largo_cm, ancho_cm, alto_cm`)
+      .eq('activo', true)
+      .eq('es_insumo', false)
+      .order('sku'),
+    supabase.from('v_vidriera').select('variante_id'),
+  ])
+  if (enTienda.error) console.error('[envios] v_vidriera —', enTienda.error.message)
+  const vendibles = enTienda.error
+    ? null
+    : new Set((enTienda.data ?? []).map((v) => Number(v.variante_id)))
   const sinMedidas = Boolean(conMedidas.error)
   let filas: unknown[] = conMedidas.data ?? []
   if (conMedidas.error) {
     console.error('[envios] variantes con medidas —', conMedidas.error.message)
-    const r = await supabase.from('variantes').select(columnas).eq('activo', true).order('sku')
+    const r = await supabase
+      .from('variantes')
+      .select(columnas)
+      .eq('activo', true)
+      .eq('es_insumo', false)
+      .order('sku')
     if (r.error) console.error('[envios] variantes —', r.error.message)
     filas = r.data ?? []
   }
@@ -42,16 +57,18 @@ export default async function Envios() {
       alto_cm?: number | null
       productos: { nombre: string } | null
     }[]
-  ).map((v) => ({
-    id: v.id,
-    sku: v.sku,
-    nombre: v.nombre_corto ?? v.productos?.nombre ?? v.sku,
-    unidad: v.unidad ?? 'unidad',
-    peso_gr: num(v.peso_gr),
-    largo_cm: num(v.largo_cm),
-    ancho_cm: num(v.ancho_cm),
-    alto_cm: num(v.alto_cm),
-  }))
+  )
+    .filter((v) => !vendibles || vendibles.has(Number(v.id)))
+    .map((v) => ({
+      id: v.id,
+      sku: v.sku,
+      nombre: v.nombre_corto ?? v.productos?.nombre ?? v.sku,
+      unidad: v.unidad ?? 'unidad',
+      peso_gr: num(v.peso_gr),
+      largo_cm: num(v.largo_cm),
+      ancho_cm: num(v.ancho_cm),
+      alto_cm: num(v.alto_cm),
+    }))
 
   // La tabla de precios aproximados se carga a mano: pasado un mes, es probable
   // que el Correo ya haya aumentado y el estimado quede por debajo.
