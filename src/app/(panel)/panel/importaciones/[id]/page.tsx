@@ -114,7 +114,9 @@ export default async function DetalleImportacion({
         </div>
         <p className="mt-1 text-sm text-stone-500">
           {vista?.transporte_texto ?? 'sin indicar cómo viaja'} ·{' '}
-          {imp.estado.replace('_', ' ')}
+          {imp.estado.replace('_', ' ')} · costos en{' '}
+          {moneda === 'ARS' ? 'pesos' : 'dólares'}
+          {recibida && dolarEntrada && ` · dólar al entrar $${precioDolar(dolarEntrada)}`}
           {vista?.sede_recepcion && ` · entra por ${vista.sede_recepcion}`}
           {vista?.fecha_arribo && ` · arribo ${fecha(vista.fecha_arribo)}`}
         </p>
@@ -240,7 +242,8 @@ export default async function DetalleImportacion({
               importacionId={impId}
               opciones={opciones}
               items={renglones}
-              tipoCambio={Number(imp.tipo_cambio) || 1}
+              moneda={moneda === 'ARS' ? 'ARS' : 'USD'}
+              tipoCambio={moneda === 'ARS' ? 1 : (dolar?.venta ?? 1)}
             />
           )}
         </div>
@@ -256,7 +259,13 @@ export default async function DetalleImportacion({
             </p>
           </div>
           <div className="px-4 py-4">
-            <FormRecepcion importacionId={impId} items={paraRecibir} />
+            <FormRecepcion
+              importacionId={impId}
+              items={paraRecibir}
+              moneda={moneda === 'ARS' ? 'ARS' : 'USD'}
+              dolarHoy={dolar?.venta ?? null}
+              dolarFecha={dolar ? fecha(`${dolar.fecha}T12:00:00`) : null}
+            />
           </div>
         </section>
       )}

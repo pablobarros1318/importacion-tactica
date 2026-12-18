@@ -22,9 +22,16 @@ export type ItemRecepcion = {
 export function FormRecepcion({
   importacionId,
   items,
+  moneda,
+  dolarHoy,
+  dolarFecha,
 }: {
   importacionId: number
   items: ItemRecepcion[]
+  moneda: 'USD' | 'ARS'
+  /** El dólar oficial que se va a fijar al confirmar. */
+  dolarHoy: number | null
+  dolarFecha: string | null
 }) {
   const [estado, accion, pendiente] = useActionState(registrarRecepcion, inicial)
   const [filas, setFilas] = useState(
@@ -133,6 +140,31 @@ export function FormRecepcion({
           className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800"
         >
           {estado.ok}
+        </p>
+      )}
+
+      {moneda === 'USD' && (
+        <p
+          className={[
+            'rounded-md px-3 py-2 text-sm',
+            dolarHoy != null ? 'bg-sky-50 text-sky-900' : 'bg-amber-50 text-amber-900',
+          ].join(' ')}
+        >
+          {dolarHoy != null ? (
+            <>
+              Tipo de cambio: dólar oficial{' '}
+              <strong className="font-semibold tabular-nums">
+                ${dolarHoy.toLocaleString('es-AR', {
+                  minimumFractionDigits: 2,
+                  maximumFractionDigits: 2,
+                })}
+              </strong>
+              {dolarFecha && ` (${dolarFecha})`}. Al confirmar queda fijo en el embarque:
+              es el dólar con el que entra cada producto.
+            </>
+          ) : (
+            'Todavía no hay dólar oficial cargado: cargalo en Precios antes de recibir.'
+          )}
         </p>
       )}
 

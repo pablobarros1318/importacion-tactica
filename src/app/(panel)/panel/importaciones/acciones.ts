@@ -6,6 +6,7 @@ import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { requireAdmin } from '@/lib/auth'
 import { aNumero } from '@/lib/format'
+import { obtenerDolar } from '@/lib/dolar'
 
 export type EstadoImp = {
   error?: string
@@ -48,20 +49,27 @@ export async function guardarImportacion(
   const id = Number(formData.get('id')) || null
   const codigo = txt(formData.get('codigo')).toUpperCase()
   const valores = Object.fromEntries(
-    ['codigo', 'transporte', 'tipo_cambio', 'fecha_embarque', 'fecha_arribo', 'notas'].map(
+    ['codigo', 'transporte', 'moneda_origen', 'fecha_embarque', 'fecha_arribo', 'notas'].map(
       (k) => [k, String(formData.get(k) ?? '')],
     ),
   )
 
   if (!codigo) return { error: 'Poné un código para identificar el embarque.', valores }
 
+  // Los costos se cargan en dólares (lo normal) o en pesos. El tipo de cambio
+  // ya no se escribe a mano: mientras el embarque viaja se guarda el dólar
+  // oficial de hoy como estimación, y al recibirlo se fija el de ese día
+  // (fn_fijar_cambio_importacion). En pesos es 1.
+  const moneda = formData.get('moneda_origen') === 'ARS' ? 'ARS' : 'USD'
+  const dolar = moneda === 'USD' ? await obtenerDolar() : null
+
   const datos = {
     codigo,
     transporte: txt(formData.get('transporte')),
-    moneda_origen: txt(formData.get('moneda_origen')) || 'USD',
-    // Vacío viaja vacío y la base lo toma como 1. Mandar 0 dejaría todos
-    // los costos en cero sin que nadie lo haya pedido.
-    tipo_cambio: numTexto(formData.get('tipo_cambio')),
+    moneda_origen: moneda,
+    // Sin dólar cargado viaja vacío y la base lo toma como 1; se corrige solo
+    // al recibir.
+    tipo_cambio: moneda === 'ARS' ? '1' : dolar ? numTexto(String(dolar.venta)) : '',
     fecha_pedido: txt(formData.get('fecha_pedido')),
     fecha_embarque: txt(formData.get('fecha_embarque')),
     fecha_arribo: txt(formData.get('fecha_arribo')),
@@ -155,6 +163,17 @@ export async function registrarRecepcion(
   }
 
   const supabase = await createClient()
+
+  // El costo en dólares es el del día que entra: se fija el dólar oficial de
+  // hoy en el embarque justo antes de aplicar la recepción.
+  const { error: eCambio } = await supabase.rpc('fn_fijar_cambio_importacion', {
+    p_imp_id: imp_id,
+  })
+  if (eCambio) {
+    loguear('registrarRecepcion (dólar)', eCambio)
+    return { error: eCambio.message }
+  }
+
   const { error } = await supabase.rpc('fn_registrar_recepcion', {
     p_imp_id: imp_id,
     p_recibido: recibido,

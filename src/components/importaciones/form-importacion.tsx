@@ -1,8 +1,6 @@
 'use client'
 
-import { CampoDecimal } from '@/components/campo-decimal'
-
-import { useActionState } from 'react'
+import { useActionState, useState } from 'react'
 import { guardarImportacion, type EstadoImp } from '@/app/(panel)/panel/importaciones/acciones'
 
 const inicial: EstadoImp = {}
@@ -48,6 +46,13 @@ export function FormImportacion({
 }) {
   const [estado, accion, pendiente] = useActionState(guardarImportacion, inicial)
   const esNueva = !importacion
+  // Por defecto en dólares. Un embarque viejo en otra moneda extranjera
+  // también se toma como dólares.
+  const [moneda, setMoneda] = useState<'USD' | 'ARS'>(
+    (estado.valores?.moneda_origen ?? importacion?.moneda_origen ?? 'USD').toUpperCase() === 'ARS'
+      ? 'ARS'
+      : 'USD',
+  )
   const v = (k: keyof Importacion) => {
     const x = importacion?.[k]
     return x === null || x === undefined ? '' : String(x)
@@ -97,45 +102,62 @@ export function FormImportacion({
           </span>
         </label>
 
-        <label className="text-sm">
-          <span className="mb-1 block font-medium">Moneda de origen</span>
-          <input
-            name="moneda_origen"
-            maxLength={3}
-            defaultValue={v('moneda_origen') || 'USD'}
-            className={`${campo} uppercase`}
-          />
-        </label>
-
-        <label className="text-sm">
-          <span className="mb-1 block font-medium">Tipo de cambio</span>
-          {/* Sin `required` y con un valor de verdad. Antes decía
-              `?? v('tipo_cambio') ?? '1'`, pero `v()` devuelve cadena vacía y
-              no `undefined`, así que el `?? '1'` no corría nunca: el campo
-              salía vacío, `required` frenaba el envío y el navegador mostraba
-              su globito en vez de un error en pantalla. El formulario no hacía
-              nada y no se entendía por qué. */}
-          <CampoDecimal
-            name="tipo_cambio"
-            defaultValue={estado.valores?.tipo_cambio || v('tipo_cambio') || '1'}
-            className={campo}
-          />
+        <fieldset className="text-sm sm:col-span-2">
+          <legend className="mb-1 block font-medium">¿Cómo cargás los costos?</legend>
+          <div className="flex rounded-md border border-stone-300 p-0.5 sm:w-fit">
+            {([
+              { valor: 'USD', label: 'En dólares' },
+              { valor: 'ARS', label: 'En pesos' },
+            ] as const).map((m) => (
+              <label
+                key={m.valor}
+                className={[
+                  'flex-1 cursor-pointer rounded px-3 py-1.5 text-center text-sm sm:flex-none',
+                  moneda === m.valor
+                    ? 'bg-stone-900 font-medium text-white'
+                    : 'text-stone-600 hover:bg-stone-100',
+                ].join(' ')}
+              >
+                <input
+                  type="radio"
+                  name="moneda_origen"
+                  value={m.valor}
+                  checked={moneda === m.valor}
+                  onChange={() => setMoneda(m.valor)}
+                  className="sr-only"
+                />
+                {m.label}
+              </label>
+            ))}
+          </div>
           <span className="mt-1 block text-xs text-stone-500">
-            A cuántos pesos equivale 1 de la moneda de arriba. En dólares, el
-            costo de cada producto queda guardado en dólares y en Precios se
-            pasa a pesos con el dólar del día. Si ya cargás los costos en pesos,
-            dejalo en 1.
-            {dolarHoy != null && (
+            {moneda === 'USD' ? (
               <>
-                {' '}Dólar oficial hoy:{' '}
-                <strong className="font-medium tabular-nums text-stone-700">
-                  ${dolarHoy.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                </strong>
-                .
+                {dolarHoy != null ? (
+                  <>
+                    Dólar oficial hoy{' '}
+                    <strong className="font-medium tabular-nums text-stone-700">
+                      ${dolarHoy.toLocaleString('es-AR', {
+                        minimumFractionDigits: 2,
+                        maximumFractionDigits: 2,
+                      })}
+                    </strong>
+                    .{' '}
+                  </>
+                ) : (
+                  <span className="text-amber-700">
+                    Todavía no hay dólar oficial cargado (se carga en Precios).{' '}
+                  </span>
+                )}
+                No hace falta cargar el tipo de cambio: se fija solo con el dólar
+                oficial del día que recibís el embarque. El costo queda en dólares
+                y en Precios se pasa a pesos con el dólar de cada día.
               </>
+            ) : (
+              'Los costos quedan en pesos y no se mueven con el dólar.'
             )}
           </span>
-        </label>
+        </fieldset>
 
         <label className="text-sm">
           <span className="mb-1 block font-medium">Entra por</span>

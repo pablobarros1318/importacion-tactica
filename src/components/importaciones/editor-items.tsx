@@ -3,7 +3,7 @@
 import { CampoDecimal } from '@/components/campo-decimal'
 import { useActionState, useState } from 'react'
 import { guardarItems, type EstadoImp } from '@/app/(panel)/panel/importaciones/acciones'
-import { pesos, aNumero } from '@/lib/format'
+import { pesos, aNumero, dolares } from '@/lib/format'
 import { ComboBusqueda } from '@/components/combo-busqueda'
 
 const inicial: EstadoImp = {}
@@ -17,13 +17,18 @@ export function EditorItems({
   importacionId,
   opciones,
   items,
+  moneda,
   tipoCambio,
 }: {
   importacionId: number
   opciones: OpcionSku[]
   items: Renglon[]
+  /** En qué se cargan los costos de este embarque. */
+  moneda: 'USD' | 'ARS'
+  /** El dólar de hoy, para estimar en pesos (en pesos, 1). */
   tipoCambio: number
 }) {
+  const enUsd = moneda === 'USD'
   const [estado, accion, pendiente] = useActionState(guardarItems, inicial)
   const [filas, setFilas] = useState<Renglon[]>(
     items.length ? items : [{ sku: '', cantidad: '', costo: '' }],
@@ -33,8 +38,9 @@ export function EditorItems({
     setFilas((f) => f.map((x, j) => (j === i ? { ...x, [k]: v } : x)))
 
   const unidades = filas.reduce((a, f) => a + (Number(f.cantidad) || 0), 0)
+  // En la moneda del embarque; en pesos se estima con el dólar de hoy.
   const mercaderia = filas.reduce(
-    (a, f) => a + (Number(f.cantidad) || 0) * (aNumero(f.costo) || 0) * tipoCambio,
+    (a, f) => a + (Number(f.cantidad) || 0) * (aNumero(f.costo) || 0),
     0,
   )
 
@@ -77,7 +83,9 @@ export function EditorItems({
 
           <label className="w-32 text-sm">
             {i === 0 && (
-              <span className="mb-1 block text-xs text-stone-500">Precio en origen</span>
+              <span className="mb-1 block text-xs text-stone-500">
+                Costo unitario {enUsd ? 'en US$' : 'en $'}
+              </span>
             )}
             <CampoDecimal
               name="item_costo"
@@ -89,7 +97,9 @@ export function EditorItems({
 
           <span className="mb-2 w-28 text-xs tabular-nums text-stone-500">
             {Number(f.cantidad) > 0 && aNumero(f.costo) > 0
-              ? pesos(aNumero(f.cantidad) * aNumero(f.costo) * tipoCambio)
+              ? enUsd
+                ? `${dolares(aNumero(f.cantidad) * aNumero(f.costo))}${tipoCambio > 1 ? ` ≈ ${pesos(aNumero(f.cantidad) * aNumero(f.costo) * tipoCambio)}` : ''}`
+                : pesos(aNumero(f.cantidad) * aNumero(f.costo))
               : ''}
           </span>
 
@@ -115,7 +125,15 @@ export function EditorItems({
         </button>
         {unidades > 0 && (
           <span className="text-xs text-stone-500">
-            {unidades.toLocaleString('es-AR')} unidades · mercadería {pesos(mercaderia)}
+            {unidades.toLocaleString('es-AR')} unidades · mercadería{' '}
+            {enUsd ? (
+              <>
+                {dolares(mercaderia)}
+                {tipoCambio > 1 && ` ≈ ${pesos(mercaderia * tipoCambio)} con el dólar de hoy`}
+              </>
+            ) : (
+              pesos(mercaderia)
+            )}
           </span>
         )}
       </div>
