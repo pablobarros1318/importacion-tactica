@@ -435,6 +435,12 @@ El número entra en el mensaje de WhatsApp que avisa que salió. Si el pedido no
 tiene seguimiento cargado, la línea entera desaparece del mensaje.
  El cliente también lo ve en **Mis pedidos**.
 
+## Calculadora de envíos
+
+**Panel → Envíos** cotiza un paquete con Correo Argentino (API MiCorreo):
+precio y plazo, a domicilio y a sucursal. Necesita credenciales que da el
+Correo. Cómo pedirlas y configurarlas: ver [CORREO-ARGENTINO.md](CORREO-ARGENTINO.md).
+
 ---
 
 ## Comandos

@@ -31,11 +31,33 @@ export default async function PortalCarrito() {
     return datos.data ? { ...datos.data, ...(ficha.data ?? {}) } : null
   }
 
+  // Las medidas de cada pieza, para estimar el envío. Si fallan (por ejemplo,
+  // si todavía no se corrió supabase/medidas-envio.sql), no se estima y listo.
+  const leerMedidas = async () => {
+    const { data, error } = await supabase
+      .from('variantes')
+      .select('sku, largo_cm, ancho_cm, alto_cm')
+      .eq('activo', true)
+    if (error) {
+      console.error('[carrito] medidas —', error.message)
+      return {}
+    }
+    const medidas: Record<string, [number, number, number]> = {}
+    for (const v of (data ?? []) as {
+      sku: string
+      largo_cm: number | null
+      ancho_cm: number | null
+      alto_cm: number | null
+    }[]) {
+      const m = [Number(v.largo_cm), Number(v.ancho_cm), Number(v.alto_cm)] as [number, number, number]
+      if (m.every((x) => x > 0)) medidas[v.sku] = m
+    }
+    return medidas
+  }
+
   // Si el catálogo falla, que falle: vacío diría "tu carrito está vacío".
-  const [{ productos, categorias, fotosCategoria, promociones }, domicilioGuardado] = await Promise.all([
-    leerCatalogo(),
-    misDatos(),
-  ])
+  const [{ productos, categorias, fotosCategoria, promociones }, domicilioGuardado, medidas] =
+    await Promise.all([leerCatalogo(), misDatos(), leerMedidas()])
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
@@ -46,6 +68,7 @@ export default async function PortalCarrito() {
         fotosCategoria={fotosCategoria}
         promociones={promociones}
         domicilioGuardado={domicilioGuardado}
+        medidas={medidas}
       />
     </div>
   )
