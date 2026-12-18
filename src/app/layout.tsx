@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next'
 import './globals.css'
 import { SITIO_URL } from '@/lib/sitio'
+import { AvisoCookies } from '@/components/aviso-cookies'
 
 export const metadata: Metadata = {
   // Las URLs relativas de la metadata (canonical, og) se arman sobre el dominio
@@ -26,7 +27,10 @@ export default function RootLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="es-AR">
-      <body className="antialiased">{children}</body>
+      <body className="antialiased">
+        {children}
+        <AvisoCookies />
+      </body>
     </html>
   )
 }
