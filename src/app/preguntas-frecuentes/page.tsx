@@ -6,7 +6,10 @@ import { linkWhatsApp } from '@/lib/format'
 import { CabeceraPublica } from '@/components/portal/cabecera-publica'
 import { PieTienda, WhatsAppFlotante } from '@/components/portal/portada'
 
-export const metadata = { title: 'Preguntas frecuentes · Importación Táctica' }
+export const metadata = {
+  title: 'Preguntas frecuentes · Importación Táctica',
+  alternates: { canonical: '/preguntas-frecuentes' },
+}
 
 /**
  * Las preguntas que más se repiten. Para sumar una, agregarla a la lista: cada

@@ -18,7 +18,9 @@ export const metadata: Metadata = {
   description:
     'Frascos atomizadores, decants y accesorios para tu marca. Precios por cantidad, ' +
     'envíos a todo el país.',
+  alternates: { canonical: '/' },
   openGraph: {
+    url: '/',
     title: 'Importación Táctica',
     description: 'Tu marca empieza por un buen envase.',
     type: 'website',

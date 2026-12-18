@@ -1,7 +1,11 @@
 import type { Metadata, Viewport } from 'next'
 import './globals.css'
+import { SITIO_URL } from '@/lib/sitio'
 
 export const metadata: Metadata = {
+  // Las URLs relativas de la metadata (canonical, og) se arman sobre el dominio
+  // oficial, entre por donde se entre.
+  metadataBase: new URL(SITIO_URL),
   title: {
     default: 'Importación Táctica',
     template: '%s · Importación Táctica',
