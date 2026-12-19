@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import { revalidateTag, unstable_cache, updateTag } from 'next/cache'
-import { normalizarCategorias } from '@/lib/categorias'
+import { normalizarCategorias, normalizarRama } from '@/lib/categorias'
 import { lineaDelGrupo } from '@/lib/grupos-precio'
 import { ordenarPor } from '@/lib/orden'
 import { normalizarPromociones, type Promocion } from '@/lib/promociones'
@@ -71,9 +71,14 @@ export const leerCatalogo = unstable_cache(
 
     const [catRes, rubrosRes, masRes, fotosRes, minimosRes, promosRes, novRes] = await Promise.all([
       supabase.from('v_vidriera').select(COLUMNAS_VIDRIERA).order('producto'),
+      // La tabla y no `v_categorias_publicas`: esa vista cuenta los productos
+      // de cada rama recorriendo la vidriera, y con 108 variantes ya pasaba
+      // los 3 segundos de una consulta anónima ("statement timeout"). La
+      // tienda salía vacía y el carrito daba error. Qué categorías se ven y
+      // cuántos productos tienen se saca acá abajo de las ramas de la vidriera.
       supabase
-        .from('v_categorias_publicas')
-        .select('id, padre_id, slug, nombre, nivel, orden, productos')
+        .from('categorias')
+        .select('id, padre_id, slug, nombre, orden, activo')
         .order('orden'),
       // Si la vista todavía no existe, falla sola y el menú sale sin "Más vendidos".
       supabase.from('v_mas_vendidos').select('variante_id').order('puesto'),
@@ -119,7 +124,7 @@ export const leerCatalogo = unstable_cache(
         (p) => p.producto,
         (p) => p.sku,
       ),
-      categorias: normalizarCategorias((rubrosRes.data ?? []) as Categoria[]),
+      categorias: categoriasPublicas(rubrosRes.data, productos),
       masVendidos: (masRes.data ?? []).map((x) => Number(x.variante_id)),
       fotosCategoria: agruparFotosCategoria(fotosRes.data),
       promociones: promosRes.error ? [] : normalizarPromociones(promosRes.data),
@@ -137,6 +142,58 @@ export const leerCatalogo = unstable_cache(
   [ETIQUETA, 'promos', 'novedades', process.env.NEXT_PUBLIC_SUPABASE_URL ?? ''],
   { tags: [ETIQUETA], revalidate: 60 },
 )
+
+type FilaCategoria = {
+  id: unknown
+  padre_id: unknown
+  slug: string
+  nombre: string
+  orden: number
+  activo: boolean | null
+}
+
+/**
+ * Lo que antes daba `v_categorias_publicas`: las categorías activas que
+ * tienen algo publicado en su rama, con cuántos productos cuelgan de ella
+ * (contando toda la rama) y en qué nivel están (la raíz es el 1).
+ *
+ * La rama de cada variante ya viene de la vidriera (`categoria_rama`, de la
+ * raíz a la subcategoría), así que alcanza con recorrerla una vez.
+ */
+function categoriasPublicas(filas: unknown, productos: Producto[]): Categoria[] {
+  const todas = normalizarCategorias((filas ?? []) as FilaCategoria[]).filter(
+    (c) => c.activo !== false,
+  )
+
+  const productosPorCategoria = new Map<number, Set<number>>()
+  for (const p of productos) {
+    for (const id of normalizarRama(p.categoria_rama)) {
+      let set = productosPorCategoria.get(id)
+      if (!set) productosPorCategoria.set(id, (set = new Set()))
+      set.add(Number(p.producto_id))
+    }
+  }
+
+  const padreDe = new Map(todas.map((c) => [c.id, c.padre_id]))
+  const nivelDe = (id: number) => {
+    let nivel = 1
+    // Con tope: si alguna vez llegara un ciclo, el nivel sale mal pero no cuelga.
+    for (let p = padreDe.get(id) ?? null; p != null && nivel < 12; p = padreDe.get(p) ?? null) nivel++
+    return nivel
+  }
+
+  return todas
+    .filter((c) => productosPorCategoria.has(c.id))
+    .map((c) => ({
+      id: c.id,
+      padre_id: c.padre_id,
+      slug: c.slug,
+      nombre: c.nombre,
+      orden: Number(c.orden),
+      nivel: nivelDe(c.id),
+      productos: productosPorCategoria.get(c.id)!.size,
+    }))
+}
 
 /** Para la portada: si la base no contesta, la tienda abre igual, sin productos. */
 export async function leerCatalogoOVacio(): Promise<CatalogoPublico> {
