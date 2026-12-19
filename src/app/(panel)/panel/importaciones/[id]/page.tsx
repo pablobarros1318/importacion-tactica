@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { requireAdmin, getSedes } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
-import { numero, pesos, fecha, pesosCosto, dolares } from '@/lib/format'
+import { numero, pesos, fecha, fechaHora, pesosCosto, dolares } from '@/lib/format'
 import { obtenerDolar } from '@/lib/dolar'
 import {
   FormImportacion,
@@ -13,6 +13,10 @@ import { EditorItems, type OpcionSku, type Renglon } from '@/components/importac
 import { FormRecepcion, type ItemRecepcion } from '@/components/importaciones/form-recepcion'
 import { BotonEliminarImportacion } from '@/components/importaciones/boton-eliminar-importacion'
 import { CorregirCostos, type CostoRecibido } from '@/components/importaciones/corregir-costos'
+import {
+  FacturasImportacion,
+  type Factura,
+} from '@/components/importaciones/facturas-importacion'
 
 type ItemVista = {
   variante_id: number
@@ -42,13 +46,18 @@ export default async function DetalleImportacion({
   if (!impId) notFound()
 
   const supabase = await createClient()
-  const [impRes, vistaRes, itemsRes, sedes, catalogoRes, mermaRes] = await Promise.all([
+  const [impRes, vistaRes, itemsRes, sedes, catalogoRes, mermaRes, facturasRes] = await Promise.all([
     supabase.from('importaciones').select('*').eq('id', impId).maybeSingle(),
     supabase.from('v_importaciones').select('*').eq('id', impId).maybeSingle(),
     supabase.from('v_importacion_items').select('*').eq('importacion_id', impId).order('sku'),
     getSedes(),
     supabase.from('v_catalogo_admin').select('sku, nombre_corto, producto').eq('activo', true).order('sku'),
     supabase.from('v_merma_por_importacion').select('*').eq('importacion_id', impId).maybeSingle(),
+    supabase
+      .from('importacion_facturas')
+      .select('id, nombre, descripcion, tipo, tamano, created_at, perfiles(nombre, apellido)')
+      .eq('importacion_id', impId)
+      .order('created_at', { ascending: false }),
   ])
 
   const imp = impRes.data as Importacion & { estado: string } | null
@@ -73,6 +82,29 @@ export default async function DetalleImportacion({
   } | null
 
   const recibida = imp.estado === 'recibida'
+
+  type FilaFactura = {
+    id: number
+    nombre: string
+    descripcion: string | null
+    tipo: string | null
+    tamano: number | null
+    created_at: string
+    perfiles: { nombre: string; apellido: string | null } | null
+  }
+  // Si todavía no se corrió supabase/facturas-importacion.sql la consulta
+  // falla y la lista sale vacía; al subir, el aviso dice qué falta.
+  const facturas: Factura[] = ((facturasRes.data ?? []) as unknown as FilaFactura[]).map((f) => ({
+    id: Number(f.id),
+    nombre: f.nombre,
+    descripcion: f.descripcion,
+    tipo: f.tipo,
+    tamano: f.tamano != null ? Number(f.tamano) : null,
+    subida: fechaHora(f.created_at),
+    quien: f.perfiles
+      ? [f.perfiles.nombre, f.perfiles.apellido].filter(Boolean).join(' ')
+      : null,
+  }))
 
   // En dólares: lo que costó cada unidad al entrar, y cuánto es eso en pesos
   // con el dólar de hoy. Para un embarque en dólares el dólar de entrada es su
@@ -323,6 +355,19 @@ export default async function DetalleImportacion({
           </p>
         </section>
       )}
+
+      <section className="rounded-lg border border-stone-200 bg-white">
+        <div className="border-b border-stone-100 px-4 py-3">
+          <h2 className="font-medium">Facturas</h2>
+          <p className="mt-0.5 text-xs text-stone-500">
+            El historial de facturas del embarque. Subir una nueva no pisa las
+            anteriores.
+          </p>
+        </div>
+        <div className="px-4 py-4">
+          <FacturasImportacion importacionId={impId} facturas={facturas} />
+        </div>
+      </section>
 
       {vista && (
         <p className="text-xs text-stone-500">

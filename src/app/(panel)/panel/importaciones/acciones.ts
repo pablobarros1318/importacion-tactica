@@ -7,6 +7,7 @@ import { createClient } from '@/lib/supabase/server'
 import { requireAdmin } from '@/lib/auth'
 import { aNumero } from '@/lib/format'
 import { obtenerDolar } from '@/lib/dolar'
+import { BUCKET_FACTURAS } from '@/lib/facturas'
 
 export type EstadoImp = {
   error?: string
@@ -264,6 +265,13 @@ export async function eliminarImportacion(
   if (!imp_id) return { error: 'Falta la importación.' }
 
   const supabase = await createClient()
+  // Las filas de facturas se van solas con el embarque (on delete cascade),
+  // pero los archivos no: se anotan antes para borrarlos después.
+  const { data: facturas } = await supabase
+    .from('importacion_facturas')
+    .select('path')
+    .eq('importacion_id', imp_id)
+
   const { data, error } = await supabase.rpc('fn_eliminar_importacion', {
     p_imp_id: imp_id,
   })
@@ -272,6 +280,87 @@ export async function eliminarImportacion(
     loguear('eliminarImportacion', error)
     return { error: error.message }
   }
+
+  const paths = ((facturas ?? []) as { path: string }[]).map((f) => f.path)
+  if (paths.length) {
+    const { error: eStorage } = await supabase.storage.from(BUCKET_FACTURAS).remove(paths)
+    if (eStorage) loguear('eliminarImportacion (facturas)', eStorage)
+  }
   stockCambio()
   return { ok: `${data} eliminada.` }
+}
+
+/* ---------------------------------------------------------- facturas -- */
+// El archivo ya lo subió el navegador al bucket privado `facturas`; acá se
+// registra en el historial del embarque (supabase/facturas-importacion.sql).
+
+export async function registrarFactura(
+  _prev: EstadoImp,
+  formData: FormData,
+): Promise<EstadoImp> {
+  const perfil = await requireAdmin()
+
+  const importacion_id = Number(formData.get('importacion_id'))
+  const path = txt(formData.get('path'))
+  const nombre = txt(formData.get('nombre'))
+  if (!importacion_id || !path) return { error: 'Falta el archivo.' }
+  // La ruta la arma el navegador: que no pueda colgarle a este embarque un
+  // archivo de otra carpeta.
+  if (!path.startsWith(`importacion-${importacion_id}/`)) {
+    return { error: 'El archivo no corresponde a este embarque.' }
+  }
+
+  const supabase = await createClient()
+  const { error } = await supabase.from('importacion_facturas').insert({
+    importacion_id,
+    path,
+    nombre: nombre || path.split('/').pop(),
+    descripcion: txt(formData.get('descripcion')) || null,
+    tipo: txt(formData.get('tipo')) || null,
+    tamano: Number(formData.get('tamano')) || null,
+    subida_por: perfil.id,
+  })
+
+  if (error) {
+    loguear('registrarFactura', error)
+    // Sin fila, el archivo quedaría huérfano en el bucket.
+    await supabase.storage.from(BUCKET_FACTURAS).remove([path])
+    return {
+      error: error.message.includes('importacion_facturas')
+        ? 'Falta correr supabase/facturas-importacion.sql en Supabase.'
+        : error.message,
+    }
+  }
+
+  revalidatePath(`/panel/importaciones/${importacion_id}`)
+  return { ok: 'Factura guardada.' }
+}
+
+/**
+ * Primero la fila y después el archivo: si se cortara entre medio queda un
+ * archivo huérfano, que no se ve; al revés quedaría un link roto en la lista.
+ */
+export async function borrarFactura(formData: FormData): Promise<void> {
+  await requireAdmin()
+  const id = Number(formData.get('factura_id'))
+  const importacion_id = Number(formData.get('importacion_id'))
+  if (!id) return
+
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('importacion_facturas')
+    .delete()
+    .eq('id', id)
+    .select('path')
+    .maybeSingle<{ path: string }>()
+  if (error) {
+    loguear('borrarFactura', error)
+    return
+  }
+  if (data?.path) {
+    const { error: eStorage } = await supabase.storage.from(BUCKET_FACTURAS).remove([data.path])
+    if (eStorage) loguear('borrarFactura (archivo)', eStorage)
+  }
+
+  revalidatePath(`/panel/importaciones/${importacion_id}`)
 }
