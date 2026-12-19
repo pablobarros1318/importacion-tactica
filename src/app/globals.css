@@ -65,6 +65,11 @@ body {
 .marca {
   background: var(--color-crema);
   color: var(--color-tinta);
+  /* Nada de adentro puede ensanchar la página: en el celular, algo que se
+     pasaba de ancho dejaba una franja blanca a la derecha y la página se
+     corría de costado. `clip` y no `hidden`: hidden la convierte en un
+     contenedor con scroll propio y el encabezado deja de quedar fijo. */
+  overflow-x: clip;
 }
 
 .marca :focus-visible {

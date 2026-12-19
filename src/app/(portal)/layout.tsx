@@ -49,7 +49,7 @@ export default async function PortalLayout({
               </span>
             </Link>
 
-            <nav className="ml-auto flex min-w-0 items-center overflow-x-auto [scrollbar-width:none] sm:gap-1">
+            <nav className="ml-auto flex min-w-0 items-center overflow-x-auto overflow-y-hidden [scrollbar-width:none] sm:gap-1">
               {nav.map((n) => (
                 <Link
                   key={n.href}

@@ -53,10 +53,12 @@ export function Banner({
   const lineas = tramos.flatMap((t, k) =>
     k % 2 === 1
       ? [
-          // En un solo renglón: partido, el destacado pierde fuerza.
+          // En un solo renglón: partido, el destacado pierde fuerza. En el
+          // celular la letra se achica con la pantalla para que entre entero
+          // ("en un solo pedido." a 2,6rem medía más que el banner).
           <span
             key={k}
-            className="block whitespace-nowrap text-[2.6rem] leading-[1.05] sm:text-6xl lg:text-7xl"
+            className="block whitespace-nowrap text-[clamp(1.75rem,9.5vw,2.6rem)] leading-[1.05] sm:text-6xl lg:text-7xl"
           >
             {t.trim().split(/\s+/).map((p) => palabra(p, true))}
           </span>,

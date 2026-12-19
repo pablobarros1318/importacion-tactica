@@ -155,7 +155,7 @@ export function MenuRubros({
         visible ? 'translate-y-0 opacity-100' : 'pointer-events-none -translate-y-2 opacity-0',
       ].join(' ')}
     >
-      <ul className="flex gap-1 overflow-x-auto px-4 [scrollbar-width:none] sm:justify-center-safe sm:gap-2 sm:px-6 lg:px-10">
+      <ul className="flex gap-1 overflow-x-auto overflow-y-hidden px-4 [scrollbar-width:none] sm:justify-center-safe sm:gap-2 sm:px-6 lg:px-10">
         {items.map((it) => {
           const activa = esActiva(it.id)
           return (
@@ -199,7 +199,7 @@ export function MenuRubros({
       {burbujas.length > 0 && (
         // Flotan: el fondo de esta fila es transparente, así la grilla se ve
         // por detrás y sólo las burbujas tapan algo.
-        <div className="pointer-events-none absolute inset-x-0 top-full flex gap-2 overflow-x-auto px-4 py-2 [scrollbar-width:none] sm:justify-center-safe sm:px-6 lg:px-10">
+        <div className="pointer-events-none absolute inset-x-0 top-full flex gap-2 overflow-x-auto overflow-y-hidden px-4 py-2 [scrollbar-width:none] sm:justify-center-safe sm:px-6 lg:px-10">
           {[{ id: arriba, nombre: 'Todo' }, ...burbujas].map((c) => {
             const elegida = rubro === c.id
             return (

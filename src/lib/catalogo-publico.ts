@@ -34,6 +34,22 @@ import {
 
 const ETIQUETA = 'catalogo-publico'
 
+/**
+ * Todas las columnas de `v_vidriera` MENOS `hermanas_de_grupo`. Esa la calcula
+ * la base con `fn_hermanas_de_grupo`, que por cada fila recorre el catálogo
+ * entero: crece al cuadrado con los productos y con 90 ya pasaba los 3
+ * segundos que Supabase le da a una consulta anónima ("statement timeout"),
+ * así que la tienda salía vacía. Es contar cuántas filas comparten
+ * `grupo_precio`, y eso se hace acá abajo en un instante.
+ */
+const COLUMNAS_VIDRIERA = [
+  'variante_id', 'sku', 'producto_id', 'producto', 'descripcion_corta', 'nombre_corto',
+  'atributos', 'unidad', 'peso_gr', 'categoria_id', 'categoria', 'categoria_slug',
+  'categoria_orden', 'categoria_ruta', 'categoria_rama', 'foto', 'fotos', 'precio_desde',
+  'minimo_compra', 'hay_stock', 'presentaciones', 'escalas', 'grupo_precio',
+  'agrupa_cantidades', 'atributo_variante',
+].join(', ')
+
 export type CatalogoPublico = {
   productos: Producto[]
   categorias: Categoria[]
@@ -54,7 +70,7 @@ export const leerCatalogo = unstable_cache(
     })
 
     const [catRes, rubrosRes, masRes, fotosRes, minimosRes, promosRes, novRes] = await Promise.all([
-      supabase.from('v_vidriera').select('*').order('producto'),
+      supabase.from('v_vidriera').select(COLUMNAS_VIDRIERA).order('producto'),
       supabase
         .from('v_categorias_publicas')
         .select('id, padre_id, slug, nombre, nivel, orden, productos')
@@ -79,7 +95,18 @@ export const leerCatalogo = unstable_cache(
     const minimoDeLinea = new Map(
       (minimosRes.data ?? []).map((c) => [Number(c.id), Number(c.minimo_por_variante)]),
     )
-    const productos = ((catRes.data ?? []) as Producto[]).map((p) => {
+    const filas = (catRes.data ?? []) as unknown as Omit<Producto, 'hermanas_de_grupo'>[]
+    // Cuántas variantes publicadas comparten el grupo de precio (lo que antes
+    // venía de la base como `hermanas_de_grupo`).
+    const porGrupo = new Map<string, number>()
+    for (const p of filas) {
+      if (p.grupo_precio != null) porGrupo.set(p.grupo_precio, (porGrupo.get(p.grupo_precio) ?? 0) + 1)
+    }
+    const productos = filas.map((fila): Producto => {
+      const p = {
+        ...fila,
+        hermanas_de_grupo: fila.grupo_precio == null ? 1 : (porGrupo.get(fila.grupo_precio) ?? 1),
+      } as Producto
       const linea = lineaDelGrupo(p)
       const minimo = linea == null ? undefined : minimoDeLinea.get(linea)
       return minimo && minimo > 0 ? { ...p, minimo_por_variante: minimo } : p

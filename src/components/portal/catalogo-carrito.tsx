@@ -689,9 +689,14 @@ function CarruselFila({
 
       <div
         ref={pista}
+        // overflow-y-hidden: un scroll de costado vuelve al contenedor
+        // desplazable también en vertical, y las tarjetas (que suben al
+        // aparecer y al tocarlas) quedaban unos píxeles más altas que la fila.
+        // En el celular, el dedo hacia arriba movía la fila —un rebote— en vez
+        // de la página. El pt deja lugar a la tarjeta que se eleva.
         // overscroll-x-contain: al llegar al borde de la fila, el empujón no
         // pasa a la página (que si no se corre de costado).
-        className="flex snap-x snap-mandatory gap-x-3 overflow-x-auto overscroll-x-contain pb-2 [scrollbar-width:none] sm:gap-x-5 [&::-webkit-scrollbar]:hidden"
+        className="flex snap-x snap-mandatory gap-x-3 overflow-x-auto overflow-y-hidden overscroll-x-contain pb-2 pt-1.5 [scrollbar-width:none] sm:gap-x-5 [&::-webkit-scrollbar]:hidden"
       >
         {items.map((it, i) => (
           <div
