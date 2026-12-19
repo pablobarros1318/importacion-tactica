@@ -10,6 +10,7 @@ import {
 } from '@/components/stock/tabla-sedes'
 import type { PackArmado } from '@/lib/packs'
 import { ChipsEmpaque } from '@/components/stock/chips-empaque'
+import { BuscadorStock } from '@/components/stock/buscador-stock'
 import type {
   VistaDisponibilidad,
   VistaPendienteArmado,
@@ -232,13 +233,11 @@ export default async function InicioPanel() {
     porVariante.set(id, fila)
   }
 
-  // Lo que está en cero no entra: un tablero se mira de reojo, y una lista
-  // llena de ceros esconde lo que hay que ver.
+  // Para el buscador entran también los que están en cero: si se pregunta por
+  // un producto, "no hay en ningún lado" también es una respuesta.
   const filasStock: FilaSedes[] = [...porVariante.entries()]
     .map(([id, f]) => ({ ...f, minimo: minimos.get(id) ?? 0 }))
-    .filter((f) => f.total > 0)
-    .sort((a, b) => (b.minimo - b.total) - (a.minimo - a.total)
-      || a.nombre.localeCompare(b.nombre, 'es'))
+    .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
 
   /**
    * Lo armado, sólo de la sede que se está mirando arriba.
@@ -369,18 +368,14 @@ export default async function InicioPanel() {
         </section>
       )}
 
-      {/* El stock va primero y a lo ancho: es lo que se mira al entrar, y con
-          una columna por sede en media pantalla no entra. */}
+      {/* Una consulta rápida en vez del tablero completo: la tabla de todos
+          los productos ocupaba media pantalla. El detalle está en Stock. */}
       <Panel
-        titulo="Stock"
-        descripcion="Lo que podés entregar de cada producto y dónde. Cuenta lo armado más lo que se puede armar con los insumos que hay."
+        titulo="¿Hay stock?"
+        descripcion="Lo que podés entregar de un producto en cada sede: lo armado más lo que se puede armar con los insumos que hay."
         accion={{ href: '/panel/stock', label: 'Ver stock' }}
       >
-        <TablaSedes
-          filas={filasStock}
-          sedes={sedesColumna}
-          vacio="No hay nada para entregar todavía."
-        />
+        <BuscadorStock filas={filasStock} sedes={sedesColumna} />
       </Panel>
 
       <div className="grid gap-4 lg:grid-cols-2">

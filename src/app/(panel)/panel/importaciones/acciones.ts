@@ -142,6 +142,50 @@ export async function guardarItems(
 }
 
 /**
+ * Autoguardado de los renglones mientras se cargan. Lo llama el editor solo,
+ * unos segundos después de cada cambio, con los renglones completos (producto
+ * y cantidad). No revalida la página a propósito: una recarga en medio de la
+ * carga le movería el foco a quien está escribiendo. La próxima vez que se
+ * abra la ficha —o al guardar el encabezado— la base ya tiene todo.
+ */
+export async function autoguardarItems(
+  importacionId: number,
+  renglones: { sku: string; cantidad: string; costo: string }[],
+): Promise<EstadoImp> {
+  await requireAdmin()
+
+  const imp_id = Number(importacionId)
+  if (!imp_id) return { error: 'Falta el embarque.' }
+
+  const items = renglones
+    .map((r) => ({
+      sku: String(r.sku ?? '').trim().toUpperCase(),
+      cantidad_pedida: num(r.cantidad),
+      costo_unitario_origen: num(r.costo) || 0,
+    }))
+    .filter((x) => x.sku && x.cantidad_pedida > 0)
+
+  if (items.length === 0) return {}
+
+  const repetido = items.find((x, i) => items.findIndex((y) => y.sku === x.sku) !== i)
+  if (repetido) {
+    return { error: `${repetido.sku} está cargado dos veces: dejalo en un solo renglón.` }
+  }
+
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('fn_guardar_items_importacion', {
+    p_imp_id: imp_id,
+    p_items: items,
+  })
+
+  if (error) {
+    loguear('autoguardarItems', error)
+    return { error: error.message }
+  }
+  return { ok: 'guardado' }
+}
+
+/**
  * Corregir el costo de origen de un embarque ya recibido. Sólo cambia costos:
  * cantidades y stock quedan como se recibieron. Si el embarque es el último
  * que trajo cada producto, su costo actual (y el de los armados) se actualiza.
