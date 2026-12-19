@@ -21,7 +21,7 @@ export default async function PanelLayout({
     getSedeActiva(),
   ])
 
-  // Una vez por día, el primer ingreso al panel trae el dólar oficial y la
+  // Una vez por día, el primer ingreso al panel trae el dólar blue y la
   // base revisa los márgenes (si alguno cae, aviso a la campanita). Corre
   // después de mandar la página para no demorarla. El cliente se crea acá
   // porque dentro de after() ya no se pueden leer las cookies.

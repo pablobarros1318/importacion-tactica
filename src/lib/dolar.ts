@@ -2,11 +2,11 @@ import { createClient } from '@/lib/supabase/server'
 import { hoyLocal } from '@/lib/format'
 
 /**
- * El dólar oficial del día.
+ * El dólar blue del día.
  *
  * El costo de lo importado se guarda en dólares (`variantes.costo_usd`) y se
  * pasa a pesos con la cotización del día. La cotización se busca sola una vez
- * por día en dolarapi.com (oficial, venta) y se guarda en `cotizaciones_dolar`;
+ * por día en dolarapi.com (blue, venta) y se guarda en `cotizaciones_dolar`;
  * al guardarla, la base revisa los márgenes y avisa por la campanita si algún
  * producto quedó abajo del mínimo. Los precios nunca se tocan.
  *
@@ -21,7 +21,10 @@ export type Dolar = {
   actualizado_en: string
 }
 
-const API = 'https://dolarapi.com/v1/dolares/oficial'
+const API = 'https://dolarapi.com/v1/dolares/blue'
+// Antes se traía el oficial con fuente 'dolarapi'. Si el día de hoy quedó
+// guardado así, se reemplaza por el blue (una carga manual nunca se toca).
+const FUENTE = 'dolarapi_blue'
 
 // Una vez por día y por proceso: así navegar el panel no consulta la base ni
 // la API en cada página.
@@ -48,7 +51,7 @@ async function traerDeLaApi(): Promise<{ venta: number; compra: number | null } 
 async function chequear(supabase: Supabase, hoy: string) {
   const { data, error } = await supabase
     .from('cotizaciones_dolar')
-    .select('fecha')
+    .select('fecha, fuente')
     .eq('fecha', hoy)
     .maybeSingle()
 
@@ -59,7 +62,7 @@ async function chequear(supabase: Supabase, hoy: string) {
     diaChequeado = hoy
     return
   }
-  if (data) {
+  if (data && data.fuente !== 'dolarapi') {
     diaChequeado = hoy
     return
   }
@@ -71,7 +74,7 @@ async function chequear(supabase: Supabase, hoy: string) {
     p_fecha: hoy,
     p_venta: cot.venta,
     p_compra: cot.compra,
-    p_fuente: 'dolarapi',
+    p_fuente: FUENTE,
   })
   if (e2) console.error('[dolar] guardar —', e2.message)
   else diaChequeado = hoy

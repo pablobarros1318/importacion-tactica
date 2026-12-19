@@ -49,7 +49,7 @@ export function BarraDolar({
             }}
             className="flex flex-wrap items-center gap-2"
           >
-            <span className="text-stone-500">Dólar oficial hoy $</span>
+            <span className="text-stone-500">Dólar blue hoy $</span>
             <CampoDecimal
               name="venta"
               required
@@ -69,7 +69,7 @@ export function BarraDolar({
           </form>
         ) : (
           <p>
-            <span className="text-stone-500">Dólar oficial </span>
+            <span className="text-stone-500">Dólar blue </span>
             {venta != null ? (
               <>
                 <strong className="font-semibold tabular-nums">${precio(venta)}</strong>

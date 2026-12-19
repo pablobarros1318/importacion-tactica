@@ -29,7 +29,7 @@ export function FormRecepcion({
   importacionId: number
   items: ItemRecepcion[]
   moneda: 'USD' | 'ARS'
-  /** El dólar oficial que se va a fijar al confirmar. */
+  /** El dólar blue que se va a fijar al confirmar. */
   dolarHoy: number | null
   dolarFecha: string | null
 }) {
@@ -154,7 +154,7 @@ export function FormRecepcion({
         >
           {dolarHoy != null ? (
             <>
-              Tipo de cambio: dólar oficial{' '}
+              Tipo de cambio: dólar blue{' '}
               <strong className="font-semibold tabular-nums">
                 ${dolarHoy.toLocaleString('es-AR', {
                   minimumFractionDigits: 2,
@@ -165,7 +165,7 @@ export function FormRecepcion({
               es el dólar con el que entra cada producto.
             </>
           ) : (
-            'Todavía no hay dólar oficial cargado: cargalo en Precios antes de recibir.'
+            'Todavía no hay dólar blue cargado: cargalo en Precios antes de recibir.'
           )}
         </p>
       )}

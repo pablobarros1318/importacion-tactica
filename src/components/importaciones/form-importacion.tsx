@@ -41,7 +41,7 @@ export function FormImportacion({
   soloLectura?: boolean
   /** Para un embarque nuevo: el próximo IMP-AAAA-NNN. Se puede pisar. */
   codigoSugerido?: string
-  /** El dólar oficial de hoy, como referencia al cargar el tipo de cambio. */
+  /** El dólar blue de hoy, como referencia al cargar el tipo de cambio. */
   dolarHoy?: number | null
 }) {
   const [estado, accion, pendiente] = useActionState(guardarImportacion, inicial)
@@ -135,7 +135,7 @@ export function FormImportacion({
               <>
                 {dolarHoy != null ? (
                   <>
-                    Dólar oficial hoy{' '}
+                    Dólar blue hoy{' '}
                     <strong className="font-medium tabular-nums text-stone-700">
                       ${dolarHoy.toLocaleString('es-AR', {
                         minimumFractionDigits: 2,
@@ -146,11 +146,11 @@ export function FormImportacion({
                   </>
                 ) : (
                   <span className="text-amber-700">
-                    Todavía no hay dólar oficial cargado (se carga en Precios).{' '}
+                    Todavía no hay dólar blue cargado (se carga en Precios).{' '}
                   </span>
                 )}
                 No hace falta cargar el tipo de cambio: se fija solo con el dólar
-                oficial del día que recibís el embarque. El costo queda en dólares
+                blue del día que recibís el embarque. El costo queda en dólares
                 y en Precios se pasa a pesos con el dólar de cada día.
               </>
             ) : (

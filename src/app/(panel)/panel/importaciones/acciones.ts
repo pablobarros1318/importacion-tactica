@@ -58,7 +58,7 @@ export async function guardarImportacion(
 
   // Los costos se cargan en dólares (lo normal) o en pesos. El tipo de cambio
   // ya no se escribe a mano: mientras el embarque viaja se guarda el dólar
-  // oficial de hoy como estimación, y al recibirlo se fija el de ese día
+  // blue de hoy como estimación, y al recibirlo se fija el de ese día
   // (fn_fijar_cambio_importacion). En pesos es 1.
   const moneda = formData.get('moneda_origen') === 'ARS' ? 'ARS' : 'USD'
   const dolar = moneda === 'USD' ? await obtenerDolar() : null
@@ -220,7 +220,7 @@ export async function registrarRecepcion(
 
   const supabase = await createClient()
 
-  // El costo en dólares es el del día que entra: se fija el dólar oficial de
+  // El costo en dólares es el del día que entra: se fija el dólar blue de
   // hoy en el embarque justo antes de aplicar la recepción.
   const { error: eCambio } = await supabase.rpc('fn_fijar_cambio_importacion', {
     p_imp_id: imp_id,

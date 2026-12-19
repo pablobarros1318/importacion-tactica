@@ -17,7 +17,7 @@ const diaMes = (iso: string) => {
 }
 
 /**
- * El dólar oficial en el encabezado del panel, debajo de la sede.
+ * El dólar blue en el encabezado del panel, debajo de la sede.
  *
  * Muestra la variación contra el día anterior que haya cargado (los fines de
  * semana no hay cotización nueva, así que compara con el último día hábil
@@ -42,7 +42,7 @@ export async function DolarEncabezado() {
   const esDeHoy = hoy.fecha === hoyLocal()
 
   const titulo = [
-    `Dólar oficial (venta) del ${diaMes(hoy.fecha)}: $${dosDecimales(hoy.venta)}`,
+    `Dólar blue (venta) del ${diaMes(hoy.fecha)}: $${dosDecimales(hoy.venta)}`,
     antes && `Anterior (${diaMes(antes.fecha)}): $${dosDecimales(antes.venta)}`,
     fuerte && `Se movió más de ${FLUCTUACION_ALERTA_PCT}%: revisá los márgenes en Precios`,
   ]
