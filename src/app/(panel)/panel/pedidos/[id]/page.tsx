@@ -624,117 +624,119 @@ export default async function DetallePedido({
               promosIniciales={promosIniciales}
             />
           ) : (
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-stone-100 text-left text-xs text-stone-500">
-                  <th className="py-2 font-normal">Producto</th>
-                  <th className="px-2 py-2 text-right font-normal">Cantidad</th>
-                  <th className="px-2 py-2 font-normal">Situación</th>
-                  <th className="px-2 py-2 text-right font-normal">Precio</th>
-                  <th className="px-2 py-2 text-right font-normal">Subtotal</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-stone-100">
-                {items.map((i, k) => (
-                  <tr key={k}>
-                    <td className="py-2">
-                      {i.producto}
-                      <span className="ml-2 text-xs text-stone-400">{i.sku}</span>
-                      {deLaPromo(i) && (
-                        <span className="ml-2 rounded bg-red-50 px-1.5 py-0.5 text-[11px] text-red-700">
-                          promo {deLaPromo(i)}
-                        </span>
-                      )}
-                      {(() => {
-                        const pk = packsDe.get(i.sku)
-                        if (!pk) return null
-                        if (sePuedenElegirPacks) {
-                          return (
-                            <ElegirPacks
-                              pedidoId={pedidoId}
-                              itemId={Number(pk.item_id)}
-                              cantidad={Number(pk.cantidad)}
-                              elegidos={pk.elegidos ?? {}}
-                              disponibles={pk.disponibles ?? {}}
-                            />
-                          )
-                        }
-                        const elegidos = packsDeJson(pk.elegidos)
-                        if (elegidos.length === 0) return null
-                        const enPacks = elegidos.reduce((a, x) => a + x.tamanio * x.packs, 0)
-                        return (
-                          <div className="text-xs text-stone-500">
-                            {p.entregado_at ? 'Salió en ' : 'Iba en '}
-                            <ChipsEmpaque
-                              packs={elegidos}
-                              sueltas={Number(pk.cantidad) - enPacks}
-                            />
-                          </div>
-                        )
-                      })()}
-                    </td>
-                    <td className="px-2 py-2 text-right tabular-nums">
-                      {numero(Number(i.cantidad))}
-                    </td>
-                    <td className="px-2 py-2 text-xs">
-                      {i.situacion === 'listo' ? (
-                        <span className="text-emerald-700">sale del stock</span>
-                      ) : i.situacion === 'hay_que_armar' ? (
-                        <span className="text-amber-700">
-                          hay que armar {numero(Number(i.cantidad_a_armar))}
-                        </span>
-                      ) : (
-                        <span className="text-amber-700">
-                          {numero(Number(i.cantidad_desde_armado))} listas,{' '}
-                          {numero(Number(i.cantidad_a_armar))} a armar
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-2 py-2 text-right tabular-nums text-stone-500">
-                      {pesos(Number(i.precio_unitario))}
-                    </td>
-                    <td className="px-2 py-2 text-right tabular-nums">
-                      {pesos(Number(i.subtotal))}
-                    </td>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-stone-100 text-left text-xs text-stone-500">
+                    <th className="py-2 font-normal">Producto</th>
+                    <th className="px-2 py-2 text-right font-normal">Cantidad</th>
+                    <th className="px-2 py-2 font-normal">Situación</th>
+                    <th className="px-2 py-2 text-right font-normal">Precio</th>
+                    <th className="px-2 py-2 text-right font-normal">Subtotal</th>
                   </tr>
-                ))}
-                <tr>
-                  <td colSpan={4} className="py-2 text-right font-medium">
-                    {ajustado ? 'Suman los productos' : 'Total'}
-                  </td>
-                  <td className="px-2 py-2 text-right font-semibold tabular-nums">
-                    {pesos(Number(p.total))}
-                  </td>
-                </tr>
-                {/* Se cobró otra cosa: puede ser el descuento por efectivo, una
-                    atención a un cliente o un adicional. La fila del medio sólo
-                    aparece cuando se cobró de menos. */}
-                {ajustado && (
-                  <>
-                    {descuento > 0 && (
-                      <tr>
-                        <td colSpan={4} className="py-2 text-right text-emerald-700">
-                          {p.metodo_pago === 'efectivo'
-                            ? 'Descuento por pago en efectivo'
-                            : 'Descuento'}
-                        </td>
-                        <td className="px-2 py-2 text-right tabular-nums text-emerald-700">
-                          −{pesos(descuento)}
-                        </td>
-                      </tr>
-                    )}
-                    <tr>
-                      <td colSpan={4} className="py-2 text-right font-medium">
-                        {aCuenta ? 'Total a cuenta' : 'Total cobrado'}
+                </thead>
+                <tbody className="divide-y divide-stone-100">
+                  {items.map((i, k) => (
+                    <tr key={k}>
+                      <td className="py-2">
+                        {i.producto}
+                        <span className="ml-2 text-xs text-stone-400">{i.sku}</span>
+                        {deLaPromo(i) && (
+                          <span className="ml-2 rounded bg-red-50 px-1.5 py-0.5 text-[11px] text-red-700">
+                            promo {deLaPromo(i)}
+                          </span>
+                        )}
+                        {(() => {
+                          const pk = packsDe.get(i.sku)
+                          if (!pk) return null
+                          if (sePuedenElegirPacks) {
+                            return (
+                              <ElegirPacks
+                                pedidoId={pedidoId}
+                                itemId={Number(pk.item_id)}
+                                cantidad={Number(pk.cantidad)}
+                                elegidos={pk.elegidos ?? {}}
+                                disponibles={pk.disponibles ?? {}}
+                              />
+                            )
+                          }
+                          const elegidos = packsDeJson(pk.elegidos)
+                          if (elegidos.length === 0) return null
+                          const enPacks = elegidos.reduce((a, x) => a + x.tamanio * x.packs, 0)
+                          return (
+                            <div className="text-xs text-stone-500">
+                              {p.entregado_at ? 'Salió en ' : 'Iba en '}
+                              <ChipsEmpaque
+                                packs={elegidos}
+                                sueltas={Number(pk.cantidad) - enPacks}
+                              />
+                            </div>
+                          )
+                        })()}
                       </td>
-                      <td className="px-2 py-2 text-right font-semibold tabular-nums">
-                        {pesos(Number(p.total_cobrado))}
+                      <td className="px-2 py-2 text-right tabular-nums">
+                        {numero(Number(i.cantidad))}
+                      </td>
+                      <td className="px-2 py-2 text-xs">
+                        {i.situacion === 'listo' ? (
+                          <span className="text-emerald-700">sale del stock</span>
+                        ) : i.situacion === 'hay_que_armar' ? (
+                          <span className="text-amber-700">
+                            hay que armar {numero(Number(i.cantidad_a_armar))}
+                          </span>
+                        ) : (
+                          <span className="text-amber-700">
+                            {numero(Number(i.cantidad_desde_armado))} listas,{' '}
+                            {numero(Number(i.cantidad_a_armar))} a armar
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-2 py-2 text-right tabular-nums text-stone-500">
+                        {pesos(Number(i.precio_unitario))}
+                      </td>
+                      <td className="px-2 py-2 text-right tabular-nums">
+                        {pesos(Number(i.subtotal))}
                       </td>
                     </tr>
-                  </>
-                )}
-              </tbody>
-            </table>
+                  ))}
+                  <tr>
+                    <td colSpan={4} className="py-2 text-right font-medium">
+                      {ajustado ? 'Suman los productos' : 'Total'}
+                    </td>
+                    <td className="px-2 py-2 text-right font-semibold tabular-nums">
+                      {pesos(Number(p.total))}
+                    </td>
+                  </tr>
+                  {/* Se cobró otra cosa: puede ser el descuento por efectivo, una
+                      atención a un cliente o un adicional. La fila del medio sólo
+                      aparece cuando se cobró de menos. */}
+                  {ajustado && (
+                    <>
+                      {descuento > 0 && (
+                        <tr>
+                          <td colSpan={4} className="py-2 text-right text-emerald-700">
+                            {p.metodo_pago === 'efectivo'
+                              ? 'Descuento por pago en efectivo'
+                              : 'Descuento'}
+                          </td>
+                          <td className="px-2 py-2 text-right tabular-nums text-emerald-700">
+                            −{pesos(descuento)}
+                          </td>
+                        </tr>
+                      )}
+                      <tr>
+                        <td colSpan={4} className="py-2 text-right font-medium">
+                          {aCuenta ? 'Total a cuenta' : 'Total cobrado'}
+                        </td>
+                        <td className="px-2 py-2 text-right font-semibold tabular-nums">
+                          {pesos(Number(p.total_cobrado))}
+                        </td>
+                      </tr>
+                    </>
+                  )}
+                </tbody>
+              </table>
+            </div>
           )}
         </div>
       </section>

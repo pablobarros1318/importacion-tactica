@@ -140,6 +140,62 @@ export async function guardarItems(
   return { ok: `${items.length} ${items.length === 1 ? 'renglón' : 'renglones'} guardados.` }
 }
 
+/**
+ * Corregir el costo de origen de un embarque ya recibido. Sólo cambia costos:
+ * cantidades y stock quedan como se recibieron. Si el embarque es el último
+ * que trajo cada producto, su costo actual (y el de los armados) se actualiza.
+ */
+export async function corregirCostos(
+  _prev: EstadoImp,
+  formData: FormData,
+): Promise<EstadoImp> {
+  const perfil = await requireAdmin()
+
+  const imp_id = Number(formData.get('importacion_id'))
+  const skus = formData.getAll('costo_sku').map(String)
+  const costos = formData.getAll('costo_valor').map(String)
+  if (!imp_id) return { error: 'Falta el embarque.' }
+
+  const items: { sku: string; costo_unitario_origen: number }[] = []
+  for (let i = 0; i < skus.length; i++) {
+    const n = aNumero(costos[i])
+    if (!Number.isFinite(n) || n < 0) {
+      return { error: `Poné un costo válido para ${skus[i]}.` }
+    }
+    items.push({ sku: skus[i], costo_unitario_origen: n })
+  }
+  if (items.length === 0) return { error: 'No hay costos para corregir.' }
+
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('fn_corregir_costos_importacion', {
+    p_imp_id: imp_id,
+    p_items: items,
+    p_usuario_id: perfil.id,
+  })
+
+  if (error) {
+    loguear('corregirCostos', error)
+    return {
+      error: error.message.includes('fn_corregir_costos_importacion')
+        ? 'Falta correr supabase/corregir-costos-importacion.sql en Supabase.'
+        : error.message,
+    }
+  }
+
+  const n = Number(data) || 0
+  revalidatePath('/panel/importaciones')
+  revalidatePath(`/panel/importaciones/${imp_id}`)
+  revalidatePath('/panel/precios')
+  revalidatePath('/panel/stock')
+  revalidatePath('/panel/catalogo', 'layout')
+  return {
+    ok:
+      n === 0
+        ? 'No había cambios.'
+        : `${n} ${n === 1 ? 'costo corregido' : 'costos corregidos'}. Los productos que entraron por este embarque y los armados que los usan quedaron con el costo nuevo.`,
+  }
+}
+
 /** Recepción: lo que llegó y lo que se vio roto al abrir. */
 export async function registrarRecepcion(
   _prev: EstadoImp,

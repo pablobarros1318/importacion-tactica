@@ -402,59 +402,61 @@ export default async function Catalogo({
 
                 {/* Ancho fijo: si no, cada producto arma su propia grilla y las
                     columnas bailan de sección en sección. */}
-                <table className="w-full table-fixed text-sm">
-                  <colgroup>
-                    <col />
-                    <col className="w-24" />
-                    <col className="w-24" />
-                    <col className="w-28" />
-                    <col className="w-56" />
-                  </colgroup>
-                  <tbody className="divide-y divide-stone-100">
-                    {suyas.map((v) => {
-                      const falta = faltas.get(Number(v.variante_id))
-                      return (
-                        <tr key={v.variante_id} className={!v.activo ? 'text-stone-400' : undefined}>
-                          <td className="py-2 pl-4 pr-2">
-                            <span className={!v.activo ? 'line-through' : undefined}>
-                              {v.nombre_corto ?? v.sku}
-                            </span>
-                            <span className="ml-2 text-xs text-stone-400">{v.sku}</span>
-                            {!v.activo && (
-                              <span className="ml-2 rounded-full bg-stone-100 px-2 py-0.5 text-xs">
-                                archivada
+                <div className="overflow-x-auto">
+                  <table className="w-full table-fixed text-sm">
+                    <colgroup>
+                      <col />
+                      <col className="w-24" />
+                      <col className="w-24" />
+                      <col className="w-28" />
+                      <col className="w-56" />
+                    </colgroup>
+                    <tbody className="divide-y divide-stone-100">
+                      {suyas.map((v) => {
+                        const falta = faltas.get(Number(v.variante_id))
+                        return (
+                          <tr key={v.variante_id} className={!v.activo ? 'text-stone-400' : undefined}>
+                            <td className="py-2 pl-4 pr-2">
+                              <span className={!v.activo ? 'line-through' : undefined}>
+                                {v.nombre_corto ?? v.sku}
                               </span>
-                            )}
-                          </td>
-                          <td className="px-2 py-2">
-                            <span
-                              className={`rounded-full px-2 py-0.5 text-xs ${COLOR_CLASE[v.clase]}`}
-                            >
-                              {v.clase}
-                            </span>
-                          </td>
-                          <td className="px-2 py-2 text-right tabular-nums text-stone-500">
-                            {numero(Number(v.stock_total))} u
-                          </td>
-                          <td className="px-2 py-2 text-right tabular-nums">
-                            {v.clase === 'insumo'
-                              ? <span className="text-stone-300">—</span>
-                              : v.precio_unidad != null
-                                ? pesos(Number(v.precio_unidad))
-                                : <span className="text-stone-300">sin precio</span>}
-                          </td>
-                          <td className="py-2 pl-2 pr-4 text-right">
-                            {falta && (
-                              <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs text-amber-700">
-                                {falta}
+                              <span className="ml-2 text-xs text-stone-400">{v.sku}</span>
+                              {!v.activo && (
+                                <span className="ml-2 rounded-full bg-stone-100 px-2 py-0.5 text-xs">
+                                  archivada
+                                </span>
+                              )}
+                            </td>
+                            <td className="px-2 py-2">
+                              <span
+                                className={`rounded-full px-2 py-0.5 text-xs ${COLOR_CLASE[v.clase]}`}
+                              >
+                                {v.clase}
                               </span>
-                            )}
-                          </td>
-                        </tr>
-                      )
-                    })}
-                  </tbody>
-                </table>
+                            </td>
+                            <td className="px-2 py-2 text-right tabular-nums text-stone-500">
+                              {numero(Number(v.stock_total))} u
+                            </td>
+                            <td className="px-2 py-2 text-right tabular-nums">
+                              {v.clase === 'insumo'
+                                ? <span className="text-stone-300">—</span>
+                                : v.precio_unidad != null
+                                  ? pesos(Number(v.precio_unidad))
+                                  : <span className="text-stone-300">sin precio</span>}
+                            </td>
+                            <td className="py-2 pl-2 pr-4 text-right">
+                              {falta && (
+                                <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs text-amber-700">
+                                  {falta}
+                                </span>
+                              )}
+                            </td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                </div>
               </section>
             )
           })}

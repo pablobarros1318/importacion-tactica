@@ -34,7 +34,7 @@ export function CarruselAnuncios({
 }) {
   const [elegida, setActual] = useState(0)
   const [quieto, setQuieto] = useState(false)
-  const toque = useRef<number | null>(null)
+  const toque = useRef<{ x: number; y: number } | null>(null)
   // Las animaciones de la lámina arrancan cuando el banner asoma en pantalla:
   // está más abajo de la portada y si corrieran al cargar ya habrían terminado.
   const [ref, visto] = useRevelar<HTMLElement>()
@@ -58,13 +58,21 @@ export function CarruselAnuncios({
       onMouseLeave={() => setQuieto(false)}
       onFocus={() => setQuieto(true)}
       onBlur={() => setQuieto(false)}
-      onTouchStart={(e) => (toque.current = e.touches[0].clientX)}
+      onTouchStart={(e) =>
+        (toque.current = { x: e.touches[0].clientX, y: e.touches[0].clientY })
+      }
       onTouchEnd={(e) => {
         if (toque.current == null) return
-        const dx = e.changedTouches[0].clientX - toque.current
+        const dx = e.changedTouches[0].clientX - toque.current.x
+        const dy = e.changedTouches[0].clientY - toque.current.y
         toque.current = null
-        if (Math.abs(dx) > 40) ir(actual + (dx < 0 ? 1 : -1))
+        // Sólo si el gesto fue de costado: deslizando la página hacia abajo
+        // con el dedo un poco torcido no tiene que cambiar la lámina.
+        if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+          ir(actual + (dx < 0 ? 1 : -1))
+        }
       }}
+      onTouchCancel={() => (toque.current = null)}
     >
       <div className="grid">
         {anuncios.map((a, i) => (

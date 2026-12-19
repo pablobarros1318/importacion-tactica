@@ -292,7 +292,7 @@ export default async function Stock({
             : 'Ningún producto coincide con el filtro.'}
         </p>
       ) : (
-        <div className="overflow-hidden rounded-lg border border-stone-200 bg-white">
+        <div className="overflow-x-auto rounded-lg border border-stone-200 bg-white">
           <table className="w-full table-fixed text-sm">
             <colgroup>
               <col />

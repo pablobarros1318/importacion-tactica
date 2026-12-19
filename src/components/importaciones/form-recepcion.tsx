@@ -47,69 +47,71 @@ export function FormRecepcion({
     <form action={accion} className="space-y-3">
       <input type="hidden" name="importacion_id" value={importacionId} />
 
-      <table className="w-full text-sm">
-        <thead>
-          <tr className="border-b border-stone-100 text-left text-xs text-stone-500">
-            <th className="py-2 font-normal">Producto</th>
-            <th className="px-2 py-2 text-right font-normal">Pedidas</th>
-            <th className="px-2 py-2 text-right font-normal">Llegaron</th>
-            <th className="px-2 py-2 text-right font-normal">Rotas al abrir</th>
-            <th className="px-2 py-2 text-right font-normal">Útiles</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-stone-100">
-          {items.map((it, i) => {
-            const rec = Number(filas[i]?.recibidas) || 0
-            const rot = Number(filas[i]?.rotas) || 0
-            return (
-              <tr key={it.sku}>
-                <td className="py-2">
-                  <input type="hidden" name="rec_sku" value={it.sku} />
-                  {it.producto}
-                  <span className="ml-2 text-xs text-stone-400">{it.sku}</span>
-                </td>
-                <td className="px-2 py-2 text-right tabular-nums text-stone-500">
-                  {numero(it.cantidad_pedida)}
-                </td>
-                <td className="px-2 py-2 text-right">
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    name="rec_cantidad"
-                    min="0"
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="border-b border-stone-100 text-left text-xs text-stone-500">
+              <th className="py-2 font-normal">Producto</th>
+              <th className="px-2 py-2 text-right font-normal">Pedidas</th>
+              <th className="px-2 py-2 text-right font-normal">Llegaron</th>
+              <th className="px-2 py-2 text-right font-normal">Rotas al abrir</th>
+              <th className="px-2 py-2 text-right font-normal">Útiles</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-stone-100">
+            {items.map((it, i) => {
+              const rec = Number(filas[i]?.recibidas) || 0
+              const rot = Number(filas[i]?.rotas) || 0
+              return (
+                <tr key={it.sku}>
+                  <td className="py-2">
+                    <input type="hidden" name="rec_sku" value={it.sku} />
+                    {it.producto}
+                    <span className="ml-2 text-xs text-stone-400">{it.sku}</span>
+                  </td>
+                  <td className="px-2 py-2 text-right tabular-nums text-stone-500">
+                    {numero(it.cantidad_pedida)}
+                  </td>
+                  <td className="px-2 py-2 text-right">
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      name="rec_cantidad"
+                      min="0"
                     
-                    required
-                    value={filas[i]?.recibidas ?? ''}
-                    onChange={(e) => cambiar(i, 'recibidas', e.target.value)}
-                    className="w-24 rounded-md border border-stone-300 px-2 py-1 text-right text-sm tabular-nums outline-none focus:border-stone-900"
-                  />
-                </td>
-                <td className="px-2 py-2 text-right">
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    name="rec_rotas"
-                    min="0"
+                      required
+                      value={filas[i]?.recibidas ?? ''}
+                      onChange={(e) => cambiar(i, 'recibidas', e.target.value)}
+                      className="w-24 rounded-md border border-stone-300 px-2 py-1 text-right text-sm tabular-nums outline-none focus:border-stone-900"
+                    />
+                  </td>
+                  <td className="px-2 py-2 text-right">
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      name="rec_rotas"
+                      min="0"
                     
-                    value={filas[i]?.rotas ?? '0'}
-                    onChange={(e) => cambiar(i, 'rotas', e.target.value)}
-                    aria-label={`Rotas de ${it.sku}`}
-                    className="w-24 rounded-md border border-stone-300 px-2 py-1 text-right text-sm tabular-nums outline-none focus:border-stone-900"
-                  />
-                </td>
-                <td
-                  className={[
-                    'px-2 py-2 text-right tabular-nums',
-                    rot > rec ? 'text-red-700' : 'text-stone-600',
-                  ].join(' ')}
-                >
-                  {numero(Math.max(rec - rot, 0))}
-                </td>
-              </tr>
-            )
-          })}
-        </tbody>
-      </table>
+                      value={filas[i]?.rotas ?? '0'}
+                      onChange={(e) => cambiar(i, 'rotas', e.target.value)}
+                      aria-label={`Rotas de ${it.sku}`}
+                      className="w-24 rounded-md border border-stone-300 px-2 py-1 text-right text-sm tabular-nums outline-none focus:border-stone-900"
+                    />
+                  </td>
+                  <td
+                    className={[
+                      'px-2 py-2 text-right tabular-nums',
+                      rot > rec ? 'text-red-700' : 'text-stone-600',
+                    ].join(' ')}
+                  >
+                    {numero(Math.max(rec - rot, 0))}
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
 
       <div className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900">
         Al confirmar, el stock entra en la sede de recepción y cada producto

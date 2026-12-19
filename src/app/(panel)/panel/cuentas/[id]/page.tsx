@@ -224,54 +224,56 @@ export default async function CuentaCliente({ params }: { params: Promise<{ id: 
           <div className="border-b border-stone-100 px-4 py-3">
             <h2 className="font-medium">Lo que debe, pedido por pedido</h2>
           </div>
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-stone-100 text-left text-xs text-stone-500">
-                <th className="px-4 py-2 font-normal">Pedido</th>
-                <th className="px-2 py-2 font-normal">Lo pidió</th>
-                <th className="px-2 py-2 font-normal">Se lo llevó</th>
-                <th className="px-2 py-2 text-right font-normal">Monto</th>
-                <th className="px-4 py-2 text-right font-normal">Falta</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-stone-100">
-              {impagos.map((p) => (
-                <tr key={p.pedido_id}>
-                  <td className="px-4 py-2">
-                    <Link
-                      href={`/panel/pedidos/${p.pedido_id}`}
-                      className="font-medium underline-offset-4 hover:underline"
-                    >
-                      {p.numero}
-                    </Link>
-                  </td>
-                  <td className="px-2 py-2 whitespace-nowrap">{dia(p.created_at)}</td>
-                  <td className="px-2 py-2 whitespace-nowrap">
-                    {p.entregado_at ? (
-                      <>
-                        {dia(p.entregado_at)}
-                        <span
-                          className={`ml-2 text-xs ${
-                            Number(p.dias) > 30 ? 'text-red-700' : 'text-stone-500'
-                          }`}
-                        >
-                          {haceDias(Number(p.dias))}
-                        </span>
-                      </>
-                    ) : (
-                      <span className="text-xs text-stone-500">todavía no salió</span>
-                    )}
-                  </td>
-                  <td className="px-2 py-2 text-right tabular-nums text-stone-600">
-                    {pesos(Number(p.monto))}
-                  </td>
-                  <td className="px-4 py-2 text-right font-medium tabular-nums">
-                    {pesos(Number(p.pendiente))}
-                  </td>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-stone-100 text-left text-xs text-stone-500">
+                  <th className="px-4 py-2 font-normal">Pedido</th>
+                  <th className="px-2 py-2 font-normal">Lo pidió</th>
+                  <th className="px-2 py-2 font-normal">Se lo llevó</th>
+                  <th className="px-2 py-2 text-right font-normal">Monto</th>
+                  <th className="px-4 py-2 text-right font-normal">Falta</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-stone-100">
+                {impagos.map((p) => (
+                  <tr key={p.pedido_id}>
+                    <td className="px-4 py-2">
+                      <Link
+                        href={`/panel/pedidos/${p.pedido_id}`}
+                        className="font-medium underline-offset-4 hover:underline"
+                      >
+                        {p.numero}
+                      </Link>
+                    </td>
+                    <td className="px-2 py-2 whitespace-nowrap">{dia(p.created_at)}</td>
+                    <td className="px-2 py-2 whitespace-nowrap">
+                      {p.entregado_at ? (
+                        <>
+                          {dia(p.entregado_at)}
+                          <span
+                            className={`ml-2 text-xs ${
+                              Number(p.dias) > 30 ? 'text-red-700' : 'text-stone-500'
+                            }`}
+                          >
+                            {haceDias(Number(p.dias))}
+                          </span>
+                        </>
+                      ) : (
+                        <span className="text-xs text-stone-500">todavía no salió</span>
+                      )}
+                    </td>
+                    <td className="px-2 py-2 text-right tabular-nums text-stone-600">
+                      {pesos(Number(p.monto))}
+                    </td>
+                    <td className="px-4 py-2 text-right font-medium tabular-nums">
+                      {pesos(Number(p.pendiente))}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </section>
       )}
 
@@ -284,49 +286,51 @@ export default async function CuentaCliente({ params }: { params: Promise<{ id: 
             Todavía no se le dio nada a cuenta.
           </p>
         ) : (
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-stone-100 text-left text-xs text-stone-500">
-                <th className="px-4 py-2 font-normal">Fecha</th>
-                <th className="px-2 py-2 font-normal">Detalle</th>
-                <th className="px-2 py-2 text-right font-normal">Se llevó</th>
-                <th className="px-2 py-2 text-right font-normal">Pagó</th>
-                <th className="px-2 py-2 text-right font-normal">Saldo</th>
-                <th className="px-4 py-2" />
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-stone-100">
-              {conSaldo.map((m) => (
-                <tr key={m.clave}>
-                  <td className="px-4 py-2 whitespace-nowrap">{dia(m.fecha)}</td>
-                  <td className="px-2 py-2">{m.detalle}</td>
-                  <td className="px-2 py-2 text-right tabular-nums">
-                    {m.debe ? pesos(m.debe) : ''}
-                  </td>
-                  <td className="px-2 py-2 text-right tabular-nums text-emerald-700">
-                    {m.haber ? pesos(m.haber) : ''}
-                  </td>
-                  <td className="px-2 py-2 text-right tabular-nums text-stone-600">
-                    {pesos(m.saldo)}
-                  </td>
-                  <td className="px-4 py-2 text-right">
-                    {m.pagoId && (
-                      <form action={borrarPagoCuenta}>
-                        <input type="hidden" name="pago_id" value={m.pagoId} />
-                        <input type="hidden" name="cliente_id" value={clienteId} />
-                        <button
-                          type="submit"
-                          className="text-xs text-red-700 underline-offset-4 hover:underline"
-                        >
-                          Borrar
-                        </button>
-                      </form>
-                    )}
-                  </td>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-stone-100 text-left text-xs text-stone-500">
+                  <th className="px-4 py-2 font-normal">Fecha</th>
+                  <th className="px-2 py-2 font-normal">Detalle</th>
+                  <th className="px-2 py-2 text-right font-normal">Se llevó</th>
+                  <th className="px-2 py-2 text-right font-normal">Pagó</th>
+                  <th className="px-2 py-2 text-right font-normal">Saldo</th>
+                  <th className="px-4 py-2" />
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-stone-100">
+                {conSaldo.map((m) => (
+                  <tr key={m.clave}>
+                    <td className="px-4 py-2 whitespace-nowrap">{dia(m.fecha)}</td>
+                    <td className="px-2 py-2">{m.detalle}</td>
+                    <td className="px-2 py-2 text-right tabular-nums">
+                      {m.debe ? pesos(m.debe) : ''}
+                    </td>
+                    <td className="px-2 py-2 text-right tabular-nums text-emerald-700">
+                      {m.haber ? pesos(m.haber) : ''}
+                    </td>
+                    <td className="px-2 py-2 text-right tabular-nums text-stone-600">
+                      {pesos(m.saldo)}
+                    </td>
+                    <td className="px-4 py-2 text-right">
+                      {m.pagoId && (
+                        <form action={borrarPagoCuenta}>
+                          <input type="hidden" name="pago_id" value={m.pagoId} />
+                          <input type="hidden" name="cliente_id" value={clienteId} />
+                          <button
+                            type="submit"
+                            className="text-xs text-red-700 underline-offset-4 hover:underline"
+                          >
+                            Borrar
+                          </button>
+                        </form>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </section>
 

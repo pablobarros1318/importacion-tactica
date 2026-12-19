@@ -162,7 +162,7 @@ export default async function Pedidos({
           {todos.length === 0 ? 'Todavía no hay pedidos.' : 'Ningún pedido en ese estado.'}
         </p>
       ) : (
-        <div className="overflow-hidden rounded-lg border border-stone-200 bg-white">
+        <div className="overflow-x-auto rounded-lg border border-stone-200 bg-white">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-stone-100 text-left text-xs text-stone-500">

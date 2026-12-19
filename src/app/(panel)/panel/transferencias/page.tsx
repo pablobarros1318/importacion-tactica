@@ -232,33 +232,35 @@ export default async function Transferencias({
             Todavía no moviste nada entre sedes.
           </p>
         ) : (
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-stone-100 text-left text-xs text-stone-500">
-                <th className="px-4 py-2 font-normal">Número</th>
-                <th className="px-2 py-2 font-normal">Recorrido</th>
-                <th className="px-2 py-2 text-right font-normal">Unidades</th>
-                <th className="px-4 py-2 font-normal">Cuándo</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-stone-100">
-              {hechas.map((t) => (
-                <tr key={t.id} data-transferencia={t.numero}>
-                  <td className="px-4 py-2 whitespace-nowrap">{t.numero}</td>
-                  <td className="px-2 py-2 text-stone-600">
-                    {t.origen} → {t.destino}
-                  </td>
-                  <td className="px-2 py-2 text-right tabular-nums">
-                    {numero(Number(t.unidades))}
-                  </td>
-                  <td className="px-4 py-2 whitespace-nowrap text-stone-500">
-                    {t.transferida_at ? fecha(t.transferida_at.slice(0, 10)) : '—'}
-                    {t.quien && <span className="ml-2 text-xs text-stone-400">{t.quien}</span>}
-                  </td>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-stone-100 text-left text-xs text-stone-500">
+                  <th className="px-4 py-2 font-normal">Número</th>
+                  <th className="px-2 py-2 font-normal">Recorrido</th>
+                  <th className="px-2 py-2 text-right font-normal">Unidades</th>
+                  <th className="px-4 py-2 font-normal">Cuándo</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-stone-100">
+                {hechas.map((t) => (
+                  <tr key={t.id} data-transferencia={t.numero}>
+                    <td className="px-4 py-2 whitespace-nowrap">{t.numero}</td>
+                    <td className="px-2 py-2 text-stone-600">
+                      {t.origen} → {t.destino}
+                    </td>
+                    <td className="px-2 py-2 text-right tabular-nums">
+                      {numero(Number(t.unidades))}
+                    </td>
+                    <td className="px-4 py-2 whitespace-nowrap text-stone-500">
+                      {t.transferida_at ? fecha(t.transferida_at.slice(0, 10)) : '—'}
+                      {t.quien && <span className="ml-2 text-xs text-stone-400">{t.quien}</span>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </section>
     </div>

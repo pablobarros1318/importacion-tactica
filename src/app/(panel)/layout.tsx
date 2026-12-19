@@ -31,18 +31,22 @@ export default async function PanelLayout({
   return (
     <div className="min-h-dvh bg-stone-50">
       <header className="sticky top-0 z-20 border-b border-stone-200 bg-white/90 backdrop-blur">
-        <div className="mx-auto flex min-h-14 max-w-7xl items-center gap-4 px-4 py-1 sm:px-6">
-          <Link href="/panel" className="font-semibold tracking-tight">
+        {/* En el celular no entra todo en una fila: la sede y el dólar bajan a
+            un segundo renglón. Si no, el encabezado era más ancho que la
+            pantalla y la página entera se corría de costado. */}
+        <div className="mx-auto flex min-h-14 max-w-7xl flex-wrap items-center gap-x-4 gap-y-1 px-4 py-1 sm:flex-nowrap sm:px-6">
+          <Link href="/panel" className="min-w-0 truncate font-semibold tracking-tight">
             Importación Táctica
           </Link>
 
-          <div className="ml-auto flex items-center gap-2 sm:gap-4">
-            {/* El dólar va debajo de la sede: se ve en todo el panel y se pone
-                rojo si se movió mucho contra el día anterior. */}
-            <div className="flex flex-col items-end gap-0.5">
-              <SedeSwitcher sedes={sedes} activa={sedeActiva?.id ?? null} />
-              <DolarEncabezado />
-            </div>
+          {/* El dólar va debajo de la sede: se ve en todo el panel y se pone
+              rojo si se movió mucho contra el día anterior. */}
+          <div className="order-last flex w-full items-center justify-between gap-2 pb-1 empty:hidden sm:order-none sm:ml-auto sm:w-auto sm:flex-col sm:items-end sm:justify-center sm:gap-0.5 sm:pb-0">
+            <SedeSwitcher sedes={sedes} activa={sedeActiva?.id ?? null} />
+            <DolarEncabezado />
+          </div>
+
+          <div className="ml-auto flex shrink-0 items-center gap-2 sm:ml-0 sm:gap-4">
             <Campanita />
             {/* En el celular se esconde el nombre, pero nunca el botón de
                 salir: el panel se usa desde el teléfono. */}

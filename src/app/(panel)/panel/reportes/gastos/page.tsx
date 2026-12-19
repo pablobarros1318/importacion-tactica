@@ -159,37 +159,39 @@ export default async function Gastos({
           <div className="border-b border-stone-100 px-4 py-3">
             <h2 className="font-medium">¿En qué se va?</h2>
           </div>
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-stone-100 text-left text-xs text-stone-500">
-                <th className="px-4 py-2 font-normal">Categoría</th>
-                <th className="px-2 py-2 text-right font-normal">Veces</th>
-                <th className="px-2 py-2 text-right font-normal">Total</th>
-                <th className="w-24 px-4 py-2 font-normal"> </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-stone-100">
-              {reparto.map((r) => (
-                <tr key={r.categoria}>
-                  <td className="px-4 py-2">
-                    {r.categoria}
-                    {r.nat === 'mercaderia' && (
-                      <span className="ml-2 rounded-full bg-sky-50 px-2 py-0.5 text-xs text-sky-700">
-                        mercadería
-                      </span>
-                    )}
-                  </td>
-                  <td className="px-2 py-2 text-right tabular-nums text-stone-500">
-                    {numero(r.cantidad)}
-                  </td>
-                  <td className="px-2 py-2 text-right tabular-nums">{pesos(r.total)}</td>
-                  <td className="px-4 py-2">
-                    <Barra parte={r.total} total={mayor} />
-                  </td>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-stone-100 text-left text-xs text-stone-500">
+                  <th className="px-4 py-2 font-normal">Categoría</th>
+                  <th className="px-2 py-2 text-right font-normal">Veces</th>
+                  <th className="px-2 py-2 text-right font-normal">Total</th>
+                  <th className="w-24 px-4 py-2 font-normal"> </th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-stone-100">
+                {reparto.map((r) => (
+                  <tr key={r.categoria}>
+                    <td className="px-4 py-2">
+                      {r.categoria}
+                      {r.nat === 'mercaderia' && (
+                        <span className="ml-2 rounded-full bg-sky-50 px-2 py-0.5 text-xs text-sky-700">
+                          mercadería
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-2 py-2 text-right tabular-nums text-stone-500">
+                      {numero(r.cantidad)}
+                    </td>
+                    <td className="px-2 py-2 text-right tabular-nums">{pesos(r.total)}</td>
+                    <td className="px-4 py-2">
+                      <Barra parte={r.total} total={mayor} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </section>
       )}
 

@@ -81,40 +81,42 @@ export default async function Importaciones() {
               frasco rajado no se nota hasta que se lo va a llenar.
             </p>
           </div>
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-stone-100 text-left text-xs text-stone-500">
-                <th className="px-4 py-2 font-normal">Vía</th>
-                <th className="px-2 py-2 text-right font-normal">Embarques</th>
-                <th className="px-2 py-2 text-right font-normal">Unidades</th>
-                <th className="px-2 py-2 text-right font-normal">Rotas al recibir</th>
-                <th className="px-2 py-2 text-right font-normal">Rotas al armar</th>
-                <th className="px-4 py-2 text-right font-normal">Rotura total</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-stone-100">
-              {merma.map((m) => (
-                <tr key={m.transporte}>
-                  <td className="px-4 py-2 font-medium">{m.transporte}</td>
-                  <td className="px-2 py-2 text-right tabular-nums text-stone-500">
-                    {numero(Number(m.embarques))}
-                  </td>
-                  <td className="px-2 py-2 text-right tabular-nums text-stone-500">
-                    {numero(Number(m.unidades))}
-                  </td>
-                  <td className="px-2 py-2 text-right tabular-nums text-stone-600">
-                    {numero(Number(m.rotas_al_recibir))}
-                  </td>
-                  <td className="px-2 py-2 text-right tabular-nums text-stone-600">
-                    {numero(Number(m.rotas_al_armar))}
-                  </td>
-                  <td className="px-4 py-2 text-right tabular-nums font-medium">
-                    {m.pct_rotura != null ? `${Number(m.pct_rotura)}%` : '—'}
-                  </td>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-stone-100 text-left text-xs text-stone-500">
+                  <th className="px-4 py-2 font-normal">Vía</th>
+                  <th className="px-2 py-2 text-right font-normal">Embarques</th>
+                  <th className="px-2 py-2 text-right font-normal">Unidades</th>
+                  <th className="px-2 py-2 text-right font-normal">Rotas al recibir</th>
+                  <th className="px-2 py-2 text-right font-normal">Rotas al armar</th>
+                  <th className="px-4 py-2 text-right font-normal">Rotura total</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-stone-100">
+                {merma.map((m) => (
+                  <tr key={m.transporte}>
+                    <td className="px-4 py-2 font-medium">{m.transporte}</td>
+                    <td className="px-2 py-2 text-right tabular-nums text-stone-500">
+                      {numero(Number(m.embarques))}
+                    </td>
+                    <td className="px-2 py-2 text-right tabular-nums text-stone-500">
+                      {numero(Number(m.unidades))}
+                    </td>
+                    <td className="px-2 py-2 text-right tabular-nums text-stone-600">
+                      {numero(Number(m.rotas_al_recibir))}
+                    </td>
+                    <td className="px-2 py-2 text-right tabular-nums text-stone-600">
+                      {numero(Number(m.rotas_al_armar))}
+                    </td>
+                    <td className="px-4 py-2 text-right tabular-nums font-medium">
+                      {m.pct_rotura != null ? `${Number(m.pct_rotura)}%` : '—'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </section>
       )}
 
@@ -138,7 +140,7 @@ export default async function Importaciones() {
           Todavía no cargaste ninguna importación.
         </p>
       ) : (
-        <div className="overflow-hidden rounded-lg border border-stone-200 bg-white">
+        <div className="overflow-x-auto rounded-lg border border-stone-200 bg-white">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-stone-100 text-left text-xs text-stone-500">

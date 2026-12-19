@@ -271,91 +271,93 @@ export default async function Armado() {
               : 'No hay nada armado en esta sede. Lo que se puede armar está en el formulario de arriba.'}
           </p>
         ) : (
-          <table className="w-full table-fixed text-sm">
-            <colgroup>
-              <col />
-              <col className="w-28" />
-              <col className="w-28" />
-              <col className="w-28" />
-              <col className="w-48" />
-            </colgroup>
-            <thead>
-              <tr className="border-b border-stone-100 text-left text-xs text-stone-500">
-                <th className="px-4 py-2 font-normal">Producto</th>
-                <th className="px-2 py-2 text-right font-normal">Listas</th>
-                <th className="px-2 py-2 text-right font-normal">Comprometidas</th>
-                <th className="px-2 py-2 text-right font-normal">Se pueden armar</th>
-                <th className="px-4 py-2 font-normal">Se corta con</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-stone-100">
-              {conArmadas.map((c) => (
-                <tr key={c.variante_id}>
-                  <td className="px-4 py-2">
-                    <Link
-                      href={`/panel/stock/${c.variante_id}`}
-                      className="font-medium underline-offset-4 hover:underline"
-                    >
-                      {c.nombre_corto ?? c.producto}
-                    </Link>
-                    <span className="ml-2 text-xs text-stone-400">{c.sku}</span>
-                    {(() => {
-                      const vid = Number(c.variante_id)
-                      const tam = tamaniosDe.get(vid) ?? []
-                      const emp = packsDe.get(vid) ?? {
-                        packs: [],
-                        sueltas: Number(c.armado_fisico),
-                      }
-                      // Un armado que nunca se cerró en packs no necesita
-                      // decir "todas sueltas": es lo de siempre. Pero igual
-                      // se tiene que poder cerrar en packs, aunque la ficha
-                      // no tenga tamaños: se escriben en el momento.
-                      const sinPacks = tam.length === 0 && emp.packs.length === 0
-                      return (
-                        <details className="mt-1">
-                          <summary className="cursor-pointer text-xs text-stone-500">
-                            {sinPacks ? (
-                              'Cerrar en packs'
-                            ) : (
-                              <ChipsEmpaque packs={emp.packs} sueltas={emp.sueltas} />
-                            )}
-                          </summary>
-                          <div className="mt-2">
-                            <EmpaqueArmado
-                              key={JSON.stringify(emp.packs)}
-                              sedeId={Number(sede.id)}
-                              varianteId={vid}
-                              fisico={Number(c.armado_fisico)}
-                              tamanios={tam}
-                              packs={emp.packs}
-                            />
-                          </div>
-                        </details>
-                      )
-                    })()}
-                  </td>
-                  <td className="px-2 py-2 text-right tabular-nums">
-                    <span
-                      className={
-                        Number(c.armado_disponible) > 0 ? 'font-medium' : 'text-stone-400'
-                      }
-                    >
-                      {numero(Number(c.armado_disponible))}
-                    </span>
-                  </td>
-                  <td className="px-2 py-2 text-right tabular-nums text-stone-500">
-                    {Number(c.reservado) > 0 ? numero(Number(c.reservado)) : '—'}
-                  </td>
-                  <td className="px-2 py-2 text-right tabular-nums text-stone-600">
-                    {numero(Number(c.armable))}
-                  </td>
-                  <td className="px-4 py-2 text-xs text-stone-500">
-                    {c.insumo_limitante ?? '—'}
-                  </td>
+          <div className="overflow-x-auto">
+            <table className="w-full table-fixed text-sm">
+              <colgroup>
+                <col />
+                <col className="w-28" />
+                <col className="w-28" />
+                <col className="w-28" />
+                <col className="w-48" />
+              </colgroup>
+              <thead>
+                <tr className="border-b border-stone-100 text-left text-xs text-stone-500">
+                  <th className="px-4 py-2 font-normal">Producto</th>
+                  <th className="px-2 py-2 text-right font-normal">Listas</th>
+                  <th className="px-2 py-2 text-right font-normal">Comprometidas</th>
+                  <th className="px-2 py-2 text-right font-normal">Se pueden armar</th>
+                  <th className="px-4 py-2 font-normal">Se corta con</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-stone-100">
+                {conArmadas.map((c) => (
+                  <tr key={c.variante_id}>
+                    <td className="px-4 py-2">
+                      <Link
+                        href={`/panel/stock/${c.variante_id}`}
+                        className="font-medium underline-offset-4 hover:underline"
+                      >
+                        {c.nombre_corto ?? c.producto}
+                      </Link>
+                      <span className="ml-2 text-xs text-stone-400">{c.sku}</span>
+                      {(() => {
+                        const vid = Number(c.variante_id)
+                        const tam = tamaniosDe.get(vid) ?? []
+                        const emp = packsDe.get(vid) ?? {
+                          packs: [],
+                          sueltas: Number(c.armado_fisico),
+                        }
+                        // Un armado que nunca se cerró en packs no necesita
+                        // decir "todas sueltas": es lo de siempre. Pero igual
+                        // se tiene que poder cerrar en packs, aunque la ficha
+                        // no tenga tamaños: se escriben en el momento.
+                        const sinPacks = tam.length === 0 && emp.packs.length === 0
+                        return (
+                          <details className="mt-1">
+                            <summary className="cursor-pointer text-xs text-stone-500">
+                              {sinPacks ? (
+                                'Cerrar en packs'
+                              ) : (
+                                <ChipsEmpaque packs={emp.packs} sueltas={emp.sueltas} />
+                              )}
+                            </summary>
+                            <div className="mt-2">
+                              <EmpaqueArmado
+                                key={JSON.stringify(emp.packs)}
+                                sedeId={Number(sede.id)}
+                                varianteId={vid}
+                                fisico={Number(c.armado_fisico)}
+                                tamanios={tam}
+                                packs={emp.packs}
+                              />
+                            </div>
+                          </details>
+                        )
+                      })()}
+                    </td>
+                    <td className="px-2 py-2 text-right tabular-nums">
+                      <span
+                        className={
+                          Number(c.armado_disponible) > 0 ? 'font-medium' : 'text-stone-400'
+                        }
+                      >
+                        {numero(Number(c.armado_disponible))}
+                      </span>
+                    </td>
+                    <td className="px-2 py-2 text-right tabular-nums text-stone-500">
+                      {Number(c.reservado) > 0 ? numero(Number(c.reservado)) : '—'}
+                    </td>
+                    <td className="px-2 py-2 text-right tabular-nums text-stone-600">
+                      {numero(Number(c.armable))}
+                    </td>
+                    <td className="px-4 py-2 text-xs text-stone-500">
+                      {c.insumo_limitante ?? '—'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </section>
 
@@ -411,60 +413,62 @@ export default async function Armado() {
             Todavía no registraste ningún armado.
           </p>
         ) : (
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-stone-100 text-left text-xs text-stone-500">
-                <th className="px-4 py-2 font-normal">Orden</th>
-                <th className="px-2 py-2 font-normal">Producto</th>
-                <th className="px-2 py-2 text-right font-normal">Armadas</th>
-                <th className="px-2 py-2 text-right font-normal">Rotas</th>
-                <th className="px-2 py-2 text-right font-normal">Costo unitario</th>
-                <th className="px-4 py-2 font-normal">Cuándo</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-stone-100">
-              {hechas.map((o) => (
-                <tr key={o.id} className={o.estado === 'cancelada' ? 'text-stone-400' : undefined}>
-                  <td className="px-4 py-2 whitespace-nowrap">
-                    {o.numero}
-                    <span
-                      className={`ml-2 rounded-full px-2 py-0.5 text-xs ${COLOR_ESTADO[o.estado]}`}
-                    >
-                      {o.estado}
-                    </span>
-                  </td>
-                  <td className="px-2 py-2">
-                    {o.producto}
-                    <span className="ml-2 text-xs text-stone-400">{o.sede}</span>
-                  </td>
-                  <td className="px-2 py-2 text-right tabular-nums">
-                    {numero(Number(o.cantidad_armada))}
-                  </td>
-                  <td className="px-2 py-2 text-right tabular-nums">
-                    {Number(o.rotas) > 0 ? (
-                      <span className="text-amber-700">
-                        {numero(Number(o.rotas))}
-                        {o.pct_merma != null && (
-                          <span className="ml-1 text-xs">({Number(o.pct_merma)}%)</span>
-                        )}
-                      </span>
-                    ) : (
-                      <span className="text-stone-300">—</span>
-                    )}
-                  </td>
-                  <td className="px-2 py-2 text-right tabular-nums text-stone-500">
-                    {o.costo_unitario ? pesosCosto(Number(o.costo_unitario)) : '—'}
-                  </td>
-                  <td className="px-4 py-2 whitespace-nowrap text-stone-500">
-                    {fecha(o.fecha_cierre ?? o.fecha)}
-                    {o.armado_por && (
-                      <span className="ml-2 text-xs text-stone-400">{o.armado_por}</span>
-                    )}
-                  </td>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-stone-100 text-left text-xs text-stone-500">
+                  <th className="px-4 py-2 font-normal">Orden</th>
+                  <th className="px-2 py-2 font-normal">Producto</th>
+                  <th className="px-2 py-2 text-right font-normal">Armadas</th>
+                  <th className="px-2 py-2 text-right font-normal">Rotas</th>
+                  <th className="px-2 py-2 text-right font-normal">Costo unitario</th>
+                  <th className="px-4 py-2 font-normal">Cuándo</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-stone-100">
+                {hechas.map((o) => (
+                  <tr key={o.id} className={o.estado === 'cancelada' ? 'text-stone-400' : undefined}>
+                    <td className="px-4 py-2 whitespace-nowrap">
+                      {o.numero}
+                      <span
+                        className={`ml-2 rounded-full px-2 py-0.5 text-xs ${COLOR_ESTADO[o.estado]}`}
+                      >
+                        {o.estado}
+                      </span>
+                    </td>
+                    <td className="px-2 py-2">
+                      {o.producto}
+                      <span className="ml-2 text-xs text-stone-400">{o.sede}</span>
+                    </td>
+                    <td className="px-2 py-2 text-right tabular-nums">
+                      {numero(Number(o.cantidad_armada))}
+                    </td>
+                    <td className="px-2 py-2 text-right tabular-nums">
+                      {Number(o.rotas) > 0 ? (
+                        <span className="text-amber-700">
+                          {numero(Number(o.rotas))}
+                          {o.pct_merma != null && (
+                            <span className="ml-1 text-xs">({Number(o.pct_merma)}%)</span>
+                          )}
+                        </span>
+                      ) : (
+                        <span className="text-stone-300">—</span>
+                      )}
+                    </td>
+                    <td className="px-2 py-2 text-right tabular-nums text-stone-500">
+                      {o.costo_unitario ? pesosCosto(Number(o.costo_unitario)) : '—'}
+                    </td>
+                    <td className="px-4 py-2 whitespace-nowrap text-stone-500">
+                      {fecha(o.fecha_cierre ?? o.fecha)}
+                      {o.armado_por && (
+                        <span className="ml-2 text-xs text-stone-400">{o.armado_por}</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </section>
     </div>

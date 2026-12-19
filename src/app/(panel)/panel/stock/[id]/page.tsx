@@ -207,57 +207,59 @@ export default async function FichaStock({
             Todavía no hay movimientos de este producto.
           </p>
         ) : (
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-stone-100 text-left text-xs text-stone-500">
-                <th className="px-4 py-2 font-normal">Cuándo</th>
-                <th className="px-2 py-2 font-normal">Qué pasó</th>
-                <th className="px-2 py-2 font-normal">Sede</th>
-                <th className="px-2 py-2 text-right font-normal">Cantidad</th>
-                <th className="px-4 py-2 text-right font-normal">Saldo</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-stone-100">
-              {movimientos.map((m) => {
-                const entra = ENTRADA.has(m.tipo)
-                return (
-                  <tr key={m.id}>
-                    <td className="px-4 py-2 align-top whitespace-nowrap text-stone-500">
-                      {fecha(m.fecha)}
-                      <span className="ml-2 text-xs text-stone-400">
-                        {haceCuanto(m.created_at)}
-                      </span>
-                    </td>
-                    <td className="px-2 py-2 align-top">
-                      <span className="font-medium">{m.tipo_texto ?? m.tipo}</span>
-                      {m.motivo && (
-                        <span className="block text-xs text-stone-500">{m.motivo}</span>
-                      )}
-                      {m.usuario && (
-                        <span className="block text-xs text-stone-400">{m.usuario}</span>
-                      )}
-                    </td>
-                    <td className="px-2 py-2 align-top text-stone-500">{m.sede}</td>
-                    <td
-                      className={[
-                        'px-2 py-2 align-top text-right tabular-nums',
-                        entra ? 'text-emerald-700' : 'text-stone-700',
-                      ].join(' ')}
-                    >
-                      {Number(m.cantidad) > 0 ? '+' : ''}
-                      {numero(Number(m.cantidad))}
-                    </td>
-                    <td className="px-4 py-2 align-top text-right tabular-nums text-stone-500">
-                      {numero(Number(m.cantidad_anterior))} →{' '}
-                      <strong className="font-medium text-stone-900">
-                        {numero(Number(m.cantidad_posterior))}
-                      </strong>
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-stone-100 text-left text-xs text-stone-500">
+                  <th className="px-4 py-2 font-normal">Cuándo</th>
+                  <th className="px-2 py-2 font-normal">Qué pasó</th>
+                  <th className="px-2 py-2 font-normal">Sede</th>
+                  <th className="px-2 py-2 text-right font-normal">Cantidad</th>
+                  <th className="px-4 py-2 text-right font-normal">Saldo</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-stone-100">
+                {movimientos.map((m) => {
+                  const entra = ENTRADA.has(m.tipo)
+                  return (
+                    <tr key={m.id}>
+                      <td className="px-4 py-2 align-top whitespace-nowrap text-stone-500">
+                        {fecha(m.fecha)}
+                        <span className="ml-2 text-xs text-stone-400">
+                          {haceCuanto(m.created_at)}
+                        </span>
+                      </td>
+                      <td className="px-2 py-2 align-top">
+                        <span className="font-medium">{m.tipo_texto ?? m.tipo}</span>
+                        {m.motivo && (
+                          <span className="block text-xs text-stone-500">{m.motivo}</span>
+                        )}
+                        {m.usuario && (
+                          <span className="block text-xs text-stone-400">{m.usuario}</span>
+                        )}
+                      </td>
+                      <td className="px-2 py-2 align-top text-stone-500">{m.sede}</td>
+                      <td
+                        className={[
+                          'px-2 py-2 align-top text-right tabular-nums',
+                          entra ? 'text-emerald-700' : 'text-stone-700',
+                        ].join(' ')}
+                      >
+                        {Number(m.cantidad) > 0 ? '+' : ''}
+                        {numero(Number(m.cantidad))}
+                      </td>
+                      <td className="px-4 py-2 align-top text-right tabular-nums text-stone-500">
+                        {numero(Number(m.cantidad_anterior))} →{' '}
+                        <strong className="font-medium text-stone-900">
+                          {numero(Number(m.cantidad_posterior))}
+                        </strong>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
         )}
       </section>
     </div>

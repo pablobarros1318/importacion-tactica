@@ -12,6 +12,7 @@ import {
 import { EditorItems, type OpcionSku, type Renglon } from '@/components/importaciones/editor-items'
 import { FormRecepcion, type ItemRecepcion } from '@/components/importaciones/form-recepcion'
 import { BotonEliminarImportacion } from '@/components/importaciones/boton-eliminar-importacion'
+import { CorregirCostos, type CostoRecibido } from '@/components/importaciones/corregir-costos'
 
 type ItemVista = {
   variante_id: number
@@ -93,6 +94,12 @@ export default async function DetalleImportacion({
     costo: String(Number(i.costo_unitario_origen)),
   }))
 
+  const costosRecibidos: CostoRecibido[] = items.map((i) => ({
+    sku: i.sku,
+    producto: i.producto,
+    costo: Number(i.costo_unitario_origen),
+  }))
+
   const paraRecibir: ItemRecepcion[] = items.map((i) => ({
     sku: i.sku,
     producto: i.producto,
@@ -171,72 +178,82 @@ export default async function DetalleImportacion({
 
         <div className="px-4 py-4">
           {recibida ? (
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-stone-100 text-left text-xs text-stone-500">
-                  <th className="py-2 font-normal">Producto</th>
-                  <th className="px-2 py-2 text-right font-normal">Llegaron</th>
-                  <th className="px-2 py-2 text-right font-normal">Rotas</th>
-                  <th className="px-2 py-2 text-right font-normal">Costo unitario</th>
-                  {dolarEntrada && (
-                    <>
-                      <th className="px-2 py-2 text-right font-normal">Al entrar</th>
-                      <th className="px-2 py-2 text-right font-normal">Hoy</th>
-                    </>
-                  )}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-stone-100">
-                {items.map((i) => (
-                  <tr key={i.sku}>
-                    <td className="py-2">
-                      {i.producto}
-                      <span className="ml-2 text-xs text-stone-400">{i.sku}</span>
-                    </td>
-                    <td className="px-2 py-2 text-right tabular-nums">
-                      {numero(Number(i.cantidad_recibida))}
-                    </td>
-                    <td className="px-2 py-2 text-right tabular-nums">
-                      {Number(i.cantidad_rota_recepcion) > 0 ? (
-                        <span className="text-amber-700">
-                          {numero(Number(i.cantidad_rota_recepcion))}
-                          {i.pct_rotura != null && (
-                            <span className="ml-1 text-xs">({Number(i.pct_rotura)}%)</span>
-                          )}
-                        </span>
-                      ) : (
-                        <span className="text-stone-300">—</span>
+            <div className="space-y-4">
+              <div className="-mx-4 overflow-x-auto px-4">
+                <table className="w-full min-w-[32rem] text-sm">
+                  <thead>
+                    <tr className="border-b border-stone-100 text-left text-xs text-stone-500">
+                      <th className="py-2 font-normal">Producto</th>
+                      <th className="px-2 py-2 text-right font-normal">Llegaron</th>
+                      <th className="px-2 py-2 text-right font-normal">Rotas</th>
+                      <th className="px-2 py-2 text-right font-normal">Costo unitario</th>
+                      {dolarEntrada && (
+                        <>
+                          <th className="px-2 py-2 text-right font-normal">Al entrar</th>
+                          <th className="px-2 py-2 text-right font-normal">Hoy</th>
+                        </>
                       )}
-                    </td>
-                    {dolarEntrada ? (
-                      <>
-                        <td className="px-2 py-2 text-right tabular-nums font-medium">
-                          {dolares(Number(i.costo_unitario_final) / dolarEntrada)}
-                        </td>
-                        <td className="px-2 py-2 text-right tabular-nums text-stone-500">
-                          {pesosCosto(Number(i.costo_unitario_final))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-stone-100">
+                    {items.map((i) => (
+                      <tr key={i.sku}>
+                        <td className="py-2">
+                          {i.producto}
+                          <span className="ml-2 text-xs text-stone-400">{i.sku}</span>
                         </td>
                         <td className="px-2 py-2 text-right tabular-nums">
-                          {dolar
-                            ? pesosCosto(
-                                Math.round(
-                                  (Number(i.costo_unitario_final) / dolarEntrada) *
-                                    dolar.venta *
-                                    10000,
-                                ) / 10000,
-                              )
-                            : '—'}
+                          {numero(Number(i.cantidad_recibida))}
                         </td>
-                      </>
-                    ) : (
-                      <td className="px-2 py-2 text-right tabular-nums font-medium">
-                        {pesosCosto(Number(i.costo_unitario_final))}
-                      </td>
-                    )}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                        <td className="px-2 py-2 text-right tabular-nums">
+                          {Number(i.cantidad_rota_recepcion) > 0 ? (
+                            <span className="text-amber-700">
+                              {numero(Number(i.cantidad_rota_recepcion))}
+                              {i.pct_rotura != null && (
+                                <span className="ml-1 text-xs">({Number(i.pct_rotura)}%)</span>
+                              )}
+                            </span>
+                          ) : (
+                            <span className="text-stone-300">—</span>
+                          )}
+                        </td>
+                        {dolarEntrada ? (
+                          <>
+                            <td className="px-2 py-2 text-right tabular-nums font-medium">
+                              {dolares(Number(i.costo_unitario_final) / dolarEntrada)}
+                            </td>
+                            <td className="px-2 py-2 text-right tabular-nums text-stone-500">
+                              {pesosCosto(Number(i.costo_unitario_final))}
+                            </td>
+                            <td className="px-2 py-2 text-right tabular-nums">
+                              {dolar
+                                ? pesosCosto(
+                                    Math.round(
+                                      (Number(i.costo_unitario_final) / dolarEntrada) *
+                                        dolar.venta *
+                                        10000,
+                                    ) / 10000,
+                                  )
+                                : '—'}
+                            </td>
+                          </>
+                        ) : (
+                          <td className="px-2 py-2 text-right tabular-nums font-medium">
+                            {pesosCosto(Number(i.costo_unitario_final))}
+                          </td>
+                        )}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <CorregirCostos
+                importacionId={impId}
+                items={costosRecibidos}
+                moneda={moneda === 'ARS' ? 'ARS' : 'USD'}
+                tipoCambio={moneda === 'ARS' ? 1 : Number(imp.tipo_cambio) || 1}
+              />
+            </div>
           ) : (
             <EditorItems
               importacionId={impId}

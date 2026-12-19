@@ -563,6 +563,8 @@ export function CatalogoCarrito({
 
 /** Cada cuánto corre una tarjeta la fila de los más vendidos. */
 const PASO_MS = 3500
+/** Cuánto tiene que estar todo quieto (sin tocar ni mover la página) para que corra. */
+const QUIETO_MS = 4000
 
 /**
  * Una fila de tarjetas que corre sola: los más vendidos (la primera de la
@@ -605,14 +607,31 @@ function CarruselFila({
     else el.scrollBy({ left: dir * paso, behavior: 'smooth' })
   }
 
+  // Cuándo fue lo último que hizo la persona: tocar la fila o mover la página.
+  // En el celular, si la fila se corre sola justo mientras se desliza la
+  // página (o mientras sigue de largo por la inercia del dedo), el navegador
+  // le pasa el gesto a la fila y el scroll vertical se traba. Por eso no se
+  // mueve hasta que todo lleve un rato quieto.
+  const ultimoGesto = useRef(0)
+  const tocando = useRef(false)
+
   useEffect(() => {
     if (quieto || items.length < 2) return
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const marcar = () => (ultimoGesto.current = Date.now())
+    window.addEventListener('scroll', marcar, { passive: true })
+    window.addEventListener('touchmove', marcar, { passive: true })
     const t = window.setInterval(() => {
       // Con la pestaña de fondo no tiene sentido moverla.
-      if (!document.hidden) correr(1)
+      if (document.hidden || tocando.current) return
+      if (Date.now() - ultimoGesto.current < QUIETO_MS) return
+      correr(1)
     }, PASO_MS)
-    return () => window.clearInterval(t)
+    return () => {
+      window.clearInterval(t)
+      window.removeEventListener('scroll', marcar)
+      window.removeEventListener('touchmove', marcar)
+    }
   }, [quieto, items.length])
 
   return (
@@ -625,8 +644,18 @@ function CarruselFila({
       onMouseLeave={() => setQuieto(false)}
       onFocus={() => setQuieto(true)}
       onBlur={() => setQuieto(false)}
-      onTouchStart={() => setQuieto(true)}
-      onTouchEnd={() => setQuieto(false)}
+      onTouchStart={() => {
+        tocando.current = true
+        ultimoGesto.current = Date.now()
+      }}
+      onTouchEnd={() => {
+        tocando.current = false
+        ultimoGesto.current = Date.now()
+      }}
+      onTouchCancel={() => {
+        tocando.current = false
+        ultimoGesto.current = Date.now()
+      }}
     >
       <Revelar className="mb-4 flex items-end gap-3 border-b border-arena pb-2.5">
         <div className="mr-auto">
@@ -660,7 +689,9 @@ function CarruselFila({
 
       <div
         ref={pista}
-        className="flex snap-x snap-mandatory gap-x-3 overflow-x-auto pb-2 [scrollbar-width:none] sm:gap-x-5 [&::-webkit-scrollbar]:hidden"
+        // overscroll-x-contain: al llegar al borde de la fila, el empujón no
+        // pasa a la página (que si no se corre de costado).
+        className="flex snap-x snap-mandatory gap-x-3 overflow-x-auto overscroll-x-contain pb-2 [scrollbar-width:none] sm:gap-x-5 [&::-webkit-scrollbar]:hidden"
       >
         {items.map((it, i) => (
           <div
