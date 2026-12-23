@@ -83,7 +83,7 @@ export const leerCatalogo = unstable_cache(
       // Si la vista todavía no existe, falla sola y el menú sale sin "Más vendidos".
       supabase.from('v_mas_vendidos').select('variante_id').order('puesto'),
       // Las fotos de grupo de cada subcategoría (supabase/fotos-categoria.sql).
-      supabase.from('imagenes_categoria').select('categoria_id, path').order('orden'),
+      supabase.from('imagenes_categoria').select('categoria_id, path, alt').order('orden').order('id'),
       // El mínimo por variante de cada línea (supabase/minimo-por-linea.sql).
       // Si la columna todavía no existe falla sola y queda el 10 de siempre.
       supabase.from('categorias').select('id, minimo_por_variante'),
@@ -139,7 +139,7 @@ export const leerCatalogo = unstable_cache(
   // La base de la que salió forma parte de la clave: cambiar de proyecto de
   // Supabase no puede servir el catálogo del anterior.
   // 'promos': la forma cambió al sumar las promociones; lo guardado antes no sirve.
-  [ETIQUETA, 'promos', 'novedades', process.env.NEXT_PUBLIC_SUPABASE_URL ?? ''],
+  [ETIQUETA, 'promos', 'novedades', 'fotos-con-nombre', process.env.NEXT_PUBLIC_SUPABASE_URL ?? ''],
   { tags: [ETIQUETA], revalidate: 60 },
 )
 

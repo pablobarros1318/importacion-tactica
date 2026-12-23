@@ -12,13 +12,24 @@ export function FormVariante({
   productoId,
   skuBase,
   atributos,
+  ordenSku,
+  existentes,
+  iniciales = {},
 }: {
   productoId: number
   skuBase: string
   atributos: string[]
+  /** El orden de los atributos adentro del SKU, que no es el de la jerarquía. */
+  ordenSku: string[]
+  /** Los valores ya usados de cada atributo: se sugieren para no escribir "5ml" y "5 ml". */
+  existentes: Record<string, string[]>
+  /** Los valores del nivel desde el que se agrega. */
+  iniciales?: Record<string, string>
 }) {
+  const skuDe = (vals: string[]) =>
+    sugerirSku(skuBase, ordenSku.map((a) => vals[atributos.indexOf(a)] ?? ''))
   const [estado, accion, pendiente] = useActionState(crearVariante, inicial)
-  const [valores, setValores] = useState<string[]>(atributos.map(() => ''))
+  const [valores, setValores] = useState<string[]>(atributos.map((a) => iniciales[a] ?? ''))
   const [sku, setSku] = useState('')
   const [skuTocado, setSkuTocado] = useState(false)
   const [clase, setClase] = useState<string>('simple')
@@ -28,7 +39,7 @@ export function FormVariante({
     nuevos[i] = v
     setValores(nuevos)
     // Mientras nadie escriba el SKU a mano, lo vamos sugiriendo.
-    if (!skuTocado) setSku(sugerirSku(skuBase, nuevos))
+    if (!skuTocado) setSku(skuDe(nuevos))
   }
 
   const ayuda = CLASES.find((c) => c.valor === clase)?.ayuda
@@ -48,9 +59,15 @@ export function FormVariante({
                 required
                 value={valores[i] ?? ''}
                 onChange={(e) => cambiarAtributo(i, e.target.value)}
-                placeholder="5 ml"
+                list={`valores-${i}`}
+                autoComplete="off"
                 className={campo}
               />
+              <datalist id={`valores-${i}`}>
+                {(existentes[a] ?? []).map((x) => (
+                  <option key={x} value={x} />
+                ))}
+              </datalist>
             </label>
           ))}
         </div>

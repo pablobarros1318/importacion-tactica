@@ -7,6 +7,7 @@ import {
   type EstadoABM,
 } from '@/app/(panel)/panel/catalogo/acciones'
 import { conSangria, rutaTexto, type NodoCategoria } from '@/lib/categorias'
+import { OrdenAtributos } from '@/components/catalogo/orden-atributos'
 import { ComboBusqueda } from '@/components/combo-busqueda'
 
 const inicial: EstadoABM = {}
@@ -94,21 +95,17 @@ export function FormProducto({
           />
         </label>
 
-        <label className="text-sm sm:col-span-2">
+        <div className="text-sm sm:col-span-2">
           <span className="mb-1 block font-medium">
             ¿Qué distingue a las variantes?
           </span>
-          <input
-            name="atributo_variante"
-            placeholder="capacidad"
-            defaultValue={v('atributo_variante', producto?.atributo_variante)}
-            className={campo}
-          />
+          <OrdenAtributos inicial={v('atributo_variante', producto?.atributo_variante)} />
           <span className="mt-1 block text-xs text-stone-500">
-            El nombre del atributo, no su valor: <em>capacidad</em>, no <em>5 ml</em>. Si
-            son varios, separalos con coma: <em>capacidad, color de tapa</em>.
+            El nombre del atributo, no su valor: <em>capacidad</em>, no <em>5 ml</em>. El
+            orden es la jerarquía: adentro de cada valor del primero van los del segundo, y
+            así. Con ese orden se elige en la tienda y se ponen los precios por nivel.
           </span>
-        </label>
+        </div>
 
         <label className="text-sm">
           <span className="mb-1 block font-medium">Categoría</span>

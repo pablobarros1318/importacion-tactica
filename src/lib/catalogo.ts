@@ -21,17 +21,39 @@ export function aSlug(texto: string): string {
     .replace(/^-|-$/g, '')
 }
 
+const paraSku = (v: string) =>
+  v
+    .toUpperCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^A-Z0-9]+/g, '')
+
+/**
+ * En qué orden van los atributos adentro del SKU, mirando los que ya existen.
+ *
+ * El orden de los atributos del producto es la jerarquía de la tienda y se
+ * puede cambiar cuando sea; los códigos no tienen que cambiar con él. Se busca
+ * una variante cuyo SKU tenga todos sus valores y se copia esa posición. Si no
+ * hay ninguna, queda el orden del producto.
+ */
+export function ordenEnSku(
+  skuBase: string,
+  atributos: string[],
+  ejemplos: { sku: string; atributos: Record<string, string> | null }[],
+): string[] {
+  for (const e of ejemplos) {
+    if (!e.sku.startsWith(`${skuBase}-`)) continue
+    const partes = e.sku.slice(skuBase.length + 1).split('-')
+    const lugar = new Map(atributos.map((a) => [a, partes.indexOf(paraSku(e.atributos?.[a] ?? ''))]))
+    if ([...lugar.values()].some((i) => i < 0) || new Set(lugar.values()).size < atributos.length) continue
+    return [...atributos].sort((a, b) => lugar.get(a)! - lugar.get(b)!)
+  }
+  return atributos
+}
+
 /** Sugiere el SKU de una variante: 'JER' + '5 ml' → 'JER-5ML' */
 export function sugerirSku(skuBase: string, valores: string[]): string {
-  const partes = valores
-    .map((v) =>
-      v
-        .toUpperCase()
-        .normalize('NFD')
-        .replace(/[̀-ͯ]/g, '')
-        .replace(/[^A-Z0-9]+/g, ''),
-    )
-    .filter(Boolean)
+  const partes = valores.map(paraSku).filter(Boolean)
   return [skuBase.toUpperCase(), ...partes].join('-')
 }
 

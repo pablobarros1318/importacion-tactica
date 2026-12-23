@@ -6,7 +6,8 @@ import { catalogoCambio, stockCambio } from '@/lib/catalogo-publico'
 import { createClient } from '@/lib/supabase/server'
 import { requireAdmin } from '@/lib/auth'
 import { aNumero } from '@/lib/format'
-import { aSlug } from '@/lib/catalogo'
+import { aSlug, listaAtributos } from '@/lib/catalogo'
+import { precioHeredado, type EscalaPrecio } from '@/lib/arbol-variantes'
 import { BUCKET } from '@/lib/imagenes'
 
 export type EstadoABM = {
@@ -201,7 +202,7 @@ export async function crearVariante(
   }
 
   const supabase = await createClient()
-  const { error } = await supabase.from('variantes').insert({
+  const { data: creada, error } = await supabase.from('variantes').insert({
     producto_id,
     sku,
     nombre_corto: nombre_corto || null,
@@ -210,17 +211,73 @@ export async function crearVariante(
     es_compuesto: clase === 'armado',
     peso_gr: peso ? Number(peso) : null,
     codigo_barras: codigo_barras || null,
-  })
+  }).select('id').single<{ id: number }>()
 
   if (error) {
     loguear('crearVariante', error)
     return { error: mensajeDeBase(error.message), valores }
   }
 
+  const heredo =
+    clase !== 'insumo' && (await heredarPrecio(supabase, producto_id, creada.id, atributos))
+
   catalogoCambio()
   revalidatePath(`/panel/catalogo/${producto_id}`)
   revalidatePath('/panel/catalogo')
-  return { ok: 'Variante agregada.' }
+  revalidatePath('/panel/precios')
+  return {
+    ok: heredo
+      ? 'Variante agregada, con el precio de su nivel.'
+      : 'Variante agregada. Falta ponerle precio.',
+  }
+}
+
+/**
+ * Le pone a una variante recién creada el precio de su nivel, si el nivel
+ * tiene uno solo. Si algo falla, la variante queda creada y sin precio, que es
+ * como quedaba siempre.
+ */
+async function heredarPrecio(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  productoId: number,
+  varianteId: number,
+  atributos: Record<string, string>,
+): Promise<boolean> {
+  const [prod, vars] = await Promise.all([
+    supabase.from('productos').select('atributo_variante').eq('id', productoId).maybeSingle(),
+    supabase
+      .from('variantes')
+      .select('id, atributos')
+      .eq('producto_id', productoId)
+      .eq('activo', true)
+      .eq('es_insumo', false)
+      .neq('id', varianteId),
+  ])
+  const hermanas = (vars.data ?? []) as { id: number; atributos: Record<string, string> | null }[]
+  if (hermanas.length === 0) return false
+
+  const { data: precios } = await supabase
+    .from('precios')
+    .select('variante_id, cantidad_desde, precio_unitario')
+    .in('variante_id', hermanas.map((h) => h.id))
+  const escalasDe = (id: number): EscalaPrecio[] =>
+    (precios ?? [])
+      .filter((p) => Number(p.variante_id) === Number(id))
+      .map((p) => ({ desde: Number(p.cantidad_desde), precio: Number(p.precio_unitario) }))
+
+  const escalas = precioHeredado(
+    hermanas.map((h) => ({ id: Number(h.id), atributos: h.atributos, escalas: escalasDe(h.id) })),
+    listaAtributos(prod.data?.atributo_variante as string | null | undefined),
+    atributos,
+  )
+  if (!escalas) return false
+
+  const { error } = await supabase.rpc('fn_guardar_precios', {
+    p_variante_id: varianteId,
+    p_escalas: escalas.map((e) => ({ cantidad_desde: e.desde, precio_unitario: e.precio })),
+  })
+  if (error) loguear('heredarPrecio', error)
+  return !error
 }
 
 /**
@@ -706,55 +763,56 @@ export async function guardarReceta(
 
 /* --------------------------------------------------------------- precios -- */
 
-export async function guardarPrecios(
-  _prev: EstadoABM,
-  formData: FormData,
+/**
+ * Los mismos escalones para todas las variantes de un nivel. Van en una sola
+ * transacción (`fn_guardar_precios_varias`): se guardan todas o ninguna.
+ */
+export async function guardarPreciosNivel(
+  varianteIds: number[],
+  escalas: { desde: string; precio: string }[],
 ): Promise<EstadoABM> {
   await requireAdmin()
 
-  const variante_id = Number(formData.get('variante_id'))
-  const producto_id = Number(formData.get('producto_id'))
-  const desdes = formData.getAll('precio_desde').map(String)
-  const montos = formData.getAll('precio_monto').map(String)
-
-  const escalas = desdes
-    .map((d, i) => ({
-      cantidad_desde: aNumero(d || 0),
-      precio_unitario: aNumero(montos[i]),
-      cargado: (montos[i] ?? '').trim() !== '',
-    }))
-    .filter((x) => x.cantidad_desde >= 1 && x.cargado && Number.isFinite(x.precio_unitario))
-    .map(({ cantidad_desde, precio_unitario }) => ({ cantidad_desde, precio_unitario }))
-
-  if (escalas.length === 0) {
-    return {
-      error:
-        'Cargá al menos un escalón con su cantidad y su precio. El más bajo ' +
-        'define la cantidad mínima de venta.',
-    }
+  // Es una acción pública del servidor: lo que llega no se da por bueno.
+  if (!Array.isArray(varianteIds) || !Array.isArray(escalas)) return { error: 'Datos inválidos.' }
+  const ids = [...new Set(varianteIds.map(Number))]
+  if (ids.length === 0 || ids.some((x) => !Number.isInteger(x) || x <= 0)) {
+    return { error: 'Elegí al menos una variante.' }
   }
-  const repetido = escalas.find(
-    (x, i) => escalas.findIndex((y) => y.cantidad_desde === x.cantidad_desde) !== i,
-  )
-  if (repetido) {
-    return { error: `Hay dos escalones que arrancan en ${repetido.cantidad_desde}.` }
+
+  const filas = escalas.filter((e) => String(e.desde).trim() || String(e.precio).trim())
+  if (filas.length === 0) return { error: 'Cargá al menos un escalón con su cantidad y su precio.' }
+  const limpias = filas.map((e) => ({
+    cantidad_desde: aNumero(e.desde),
+    precio_unitario: aNumero(e.precio),
+  }))
+  // A diferencia de una variante sola, acá un escalón a medio llenar no se
+  // descarta en silencio: se borraría de todas a la vez.
+  if (limpias.some((x) => !(x.cantidad_desde >= 1) || !(x.precio_unitario > 0))) {
+    return { error: 'Hay un escalón incompleto: completalo o quitalo.' }
+  }
+  if (new Set(limpias.map((x) => x.cantidad_desde)).size !== limpias.length) {
+    return { error: 'Hay dos escalones que arrancan en la misma cantidad.' }
   }
 
   const supabase = await createClient()
-  const { error } = await supabase.rpc('fn_guardar_precios', {
-    p_variante_id: variante_id,
-    p_escalas: escalas,
+  const { data, error } = await supabase.rpc('fn_guardar_precios_varias', {
+    p_variante_ids: ids,
+    p_escalas: limpias,
   })
-
   if (error) {
-    loguear('guardarPrecios', error)
+    loguear('guardarPreciosNivel', error)
+    if (error.code === 'PGRST202') {
+      return { error: 'Falta correr supabase/precios-por-nivel.sql en el editor SQL de Supabase.' }
+    }
     return { error: error.message }
   }
 
   catalogoCambio()
-  revalidatePath(`/panel/catalogo/${producto_id}`)
+  revalidatePath('/panel/catalogo', 'layout')
   revalidatePath('/panel/precios')
-  return { ok: 'Precios guardados.' }
+  const n = Number(data) || ids.length
+  return { ok: `Precio guardado en ${n} ${n === 1 ? 'variante' : 'variantes'}.` }
 }
 
 /* ------------------------------------------------------------ categorías -- */

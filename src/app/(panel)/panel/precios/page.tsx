@@ -5,6 +5,8 @@ import { pesos, numero, pesosCosto, dolares, fecha } from '@/lib/format'
 import { obtenerDolar, obtenerMargenMinimo, costosEnDolares } from '@/lib/dolar'
 import { BarraDolar } from '@/components/precios/barra-dolar'
 import { ordenarPor } from '@/lib/orden'
+import { listaAtributos } from '@/lib/catalogo'
+import { PreciosArbol } from '@/components/precios/precios-arbol'
 import { BuscadorEnVivo } from '@/components/buscador-en-vivo'
 
 export const metadata = { title: 'Precios' }
@@ -36,7 +38,7 @@ export default async function Precios({
   // márgenes antes de leerlos.
   const dolar = await obtenerDolar()
 
-  const [preciosRes, catalogoRes, margenRes, costos, margenMinimo] = await Promise.all([
+  const [preciosRes, catalogoRes, margenRes, costos, margenMinimo, variantesRes, productosRes] = await Promise.all([
     supabase.from('v_precios_vigentes').select('*').order('sku').order('cantidad_desde'),
     supabase
       .from('v_catalogo_admin')
@@ -46,6 +48,8 @@ export default async function Precios({
     supabase.from('v_margen_hoy').select('sku, cantidad_desde, costo_hoy, margen_hoy_pct'),
     costosEnDolares(),
     obtenerMargenMinimo(),
+    supabase.from('variantes').select('id, atributos, unidad, costo_actual'),
+    supabase.from('productos').select('id, atributo_variante'),
   ])
 
   if (preciosRes.error) console.error('[precios]', preciosRes.error.message)
@@ -118,6 +122,62 @@ export default async function Precios({
   const sinPrecio = catalogo.filter((c) => Number(c.escalas_de_precio) === 0).filter(coincide)
   const porSku = [...new Set(visibles.map((f) => f.sku))]
 
+  // Un árbol por producto. Se busca y se filtra por PRODUCTO: si una variante
+  // coincide va el producto entero, porque un nivel a medias mentiría sobre a
+  // cuántas les cambia el precio.
+  const extra = new Map(
+    (
+      (variantesRes.data ?? []) as {
+        id: number
+        atributos: Record<string, string> | null
+        unidad: string | null
+        costo_actual: number | null
+      }[]
+    ).map((v) => [Number(v.id), v]),
+  )
+  const ordenDe = new Map(
+    ((productosRes.data ?? []) as { id: number; atributo_variante: string | null }[]).map((p) => [
+      Number(p.id),
+      listaAtributos(p.atributo_variante),
+    ]),
+  )
+  const escalasDe = new Map<string, { desde: number; precio: number }[]>()
+  for (const f of filas) {
+    const e = { desde: Number(f.cantidad_desde), precio: Number(f.precio_unitario) }
+    const ya = escalasDe.get(f.sku)
+    if (ya) ya.push(e)
+    else escalasDe.set(f.sku, [e])
+  }
+  const porUnidad = ordenarPor(
+    // Lo que va en paquetes tiene su precio en el paquete.
+    catalogo.filter((c) => (extra.get(Number(c.variante_id))?.unidad ?? 'unidad') === 'unidad'),
+    (c) => c.producto,
+    (c) => c.sku,
+  )
+  const mostrados = new Set(
+    porUnidad
+      .filter((c) => coincide(c) && (!soloBajos || skusBajos.includes(c.sku)))
+      .map((c) => Number(c.producto_id)),
+  )
+  const arboles = [...mostrados].map((id) => {
+    const suyas = porUnidad.filter((c) => Number(c.producto_id) === id)
+    return {
+      id,
+      nombre: suyas[0].producto,
+      variantes: suyas.map((c) => {
+        const v = extra.get(Number(c.variante_id))
+        return {
+          id: Number(c.variante_id),
+          sku: c.sku,
+          nombre: c.nombre_corto ?? c.sku,
+          atributos: v?.atributos ?? null,
+          escalas: escalasDe.get(c.sku) ?? [],
+          costo: costoPorSku.get(c.sku)?.costo_hoy ?? Number(v?.costo_actual ?? 0),
+        }
+      }),
+    }
+  })
+
   /*
    * El margen se mide sobre el COSTO: con $81,30 de costo y $478 de venta da
    * 487,9%, que es como se piensa al poner el precio. El otro modo de contarlo
@@ -135,8 +195,8 @@ export default async function Precios({
         <h1 className="text-xl font-semibold tracking-tight">Precios</h1>
         <p className="mt-1 text-sm text-stone-500">
           Precio de venta por rangos de cantidad. El margen va medido sobre el
-          costo: 100% es venderlo al doble de lo que salió. Se editan desde la
-          ficha de cada producto.
+          costo: 100% es venderlo al doble de lo que salió. El precio que ponés en
+          un nivel lo toma todo lo de abajo.
         </p>
       </div>
 
@@ -159,8 +219,8 @@ export default async function Precios({
                   {skusBajos.length === 1 ? 'producto' : 'productos'}
                 </strong>{' '}
                 no {skusBajos.length === 1 ? 'llega' : 'llegan'} al {pct(margenMinimo)}% con el
-                costo de hoy. Los precios no se cambiaron: remarcalos desde la ficha si
-                hace falta.
+                costo de hoy. Los precios no se cambiaron: remarcalos acá abajo si hace
+                falta.
               </>
             )}
           </p>
@@ -213,14 +273,28 @@ export default async function Precios({
         </section>
       )}
 
-      {porSku.length === 0 ? (
+      {arboles.map((a) => (
+        <section key={a.id} className="overflow-hidden rounded-lg border border-stone-200 bg-white">
+          <PreciosArbol
+            nombre={a.nombre}
+            atributos={ordenDe.get(a.id) ?? []}
+            variantes={a.variantes}
+            margenMinimo={margenMinimo}
+          />
+        </section>
+      ))}
+
+      {porSku.length === 0 ? (arboles.length > 0 ? null : (
         <p className="rounded-lg border border-dashed border-stone-300 bg-white px-6 py-16 text-center text-sm text-stone-400">
           {busqueda
             ? `Nada coincide con "${q.trim()}".`
             : 'Todavía no hay precios cargados.'}
         </p>
-      ) : (
-        <div className="overflow-x-auto rounded-lg border border-stone-200 bg-white">
+      )) : (
+        <details open={soloBajos || undefined} className="overflow-x-auto rounded-lg border border-stone-200 bg-white">
+          <summary className="cursor-pointer px-4 py-3 text-sm font-medium">
+            Costo y margen, variante por variante
+          </summary>
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-stone-100 text-left text-xs text-stone-500">
@@ -321,7 +395,7 @@ export default async function Precios({
               })}
             </tbody>
           </table>
-        </div>
+        </details>
       )}
     </div>
   )

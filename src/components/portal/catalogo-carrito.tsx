@@ -24,6 +24,7 @@ import {
   precioPorUnidad,
   type Unidad,
 } from '@/lib/unidades'
+import { valoresDe } from '@/lib/arbol-variantes'
 import { Monograma } from '@/components/marca'
 import { useCesta } from '@/components/portal/use-cesta'
 import { FichaProducto } from '@/components/portal/ficha-producto'
@@ -235,7 +236,7 @@ export function CatalogoCarrito({
           const suyas = todas.filter((f) => f.rama.includes(l.id))
           const conFoto = [...suyas].sort((a, b) => Number(b.hayStock) - Number(a.hayStock))
           const foto =
-            fotosCategoria[l.id]?.[0] ??
+            fotosCategoria[l.id]?.[0]?.path ??
             conFoto.find((f) => f.fotosGrupo.length > 0)?.fotosGrupo[0] ??
             conFoto.find((f) => f.portada.foto)?.portada.foto ??
             null
@@ -891,7 +892,13 @@ function Tarjeta({
     }),
   )
 
-  const opciones = (ficha.atributo ?? '').trim().toLowerCase() || 'opciones'
+  // Lo primero que se elige adentro (los tamaños de Pastel), para saberlo sin
+  // entrar. Con un solo nivel sólo si es la capacidad: los colores ya se ven.
+  const primero = ficha.niveles[0]
+  const adentro =
+    primero && (ficha.niveles.length > 1 || primero.toLowerCase() === 'capacidad')
+      ? valoresDe(ficha.variantes, primero).filter(Boolean).join(' · ')
+      : ''
   // El mínimo que se lee bajo el precio. Con una variante, el suyo; con
   // varias, el más bajo entre las que se venden sueltas (las de paquete
   // tienen su propio tamaño y no un mínimo).
@@ -996,7 +1003,7 @@ function Tarjeta({
             ya es el botón. */}
         {!una && (
           <span className="absolute inset-x-2 bottom-2 hidden translate-y-2 rounded-full bg-crema-hueso/95 py-2 text-center text-xs font-medium text-tinta opacity-0 shadow transition group-hover:translate-y-0 group-hover:opacity-100 sm:block">
-            Ver {numero(ficha.variantes.length)} {opciones}
+            Ver {numero(ficha.variantes.length)} opciones
           </span>
         )}
       </button>
@@ -1049,6 +1056,8 @@ function Tarjeta({
             )}
           </div>
         </div>
+
+        {adentro && <p className="text-xs tabular-nums text-tinta-suave">{adentro}</p>}
 
         <div>
           {/* El precio por mayor, destacado: es de lo que vive el negocio y

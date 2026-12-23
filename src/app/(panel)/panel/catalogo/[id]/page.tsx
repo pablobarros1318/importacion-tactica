@@ -1,10 +1,12 @@
+import type { ReactNode } from 'react'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { requireAdmin } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
 import { pesos, numero, pesosCosto, dolares } from '@/lib/format'
-import { costosEnDolares, obtenerDolar } from '@/lib/dolar'
-import { listaAtributos } from '@/lib/catalogo'
+import { costosEnDolares, obtenerDolar, obtenerMargenMinimo } from '@/lib/dolar'
+import { listaAtributos, ordenEnSku } from '@/lib/catalogo'
+import { armarArbol, valorAtributo, valoresDe, type Nodo } from '@/lib/arbol-variantes'
 import { FormProducto, type Opcion, type ProductoEditable } from '@/components/catalogo/form-producto'
 import { FormVariante } from '@/components/catalogo/form-variante'
 import { CambiarSkuBase } from '@/components/catalogo/cambiar-sku-base'
@@ -14,7 +16,8 @@ import { CambiarClase } from '@/components/catalogo/cambiar-clase'
 import { CambiarUnidad } from '@/components/catalogo/cambiar-unidad'
 import { SubcategoriaVariante } from '@/components/catalogo/subcategoria-variante'
 import { EditorReceta, type OpcionInsumo } from '@/components/catalogo/editor-receta'
-import { EditorPrecios } from '@/components/catalogo/editor-precios'
+import { Arbol, RamaArbol } from '@/components/arbol'
+import { PreciosArbol } from '@/components/precios/precios-arbol'
 import { EditorPresentaciones } from '@/components/catalogo/editor-presentaciones'
 import { EditorPacksArmado } from '@/components/catalogo/editor-packs-armado'
 import { EditorCosto, type Desglose } from '@/components/catalogo/editor-costo'
@@ -83,7 +86,11 @@ export default async function DetalleProducto({
   ])
 
   // El costo en dólares y su equivalente con el dólar de hoy.
-  const [enDolares, dolar] = await Promise.all([costosEnDolares(), obtenerDolar()])
+  const [enDolares, dolar, margenMinimo] = await Promise.all([
+    costosEnDolares(),
+    obtenerDolar(),
+    obtenerMargenMinimo(),
+  ])
 
   const producto = prodRes.data as (ProductoEditable & { descripcion_corta: string | null }) | null
   if (!producto) notFound()
@@ -205,9 +212,37 @@ export default async function DetalleProducto({
 
   const elegidos = Object.fromEntries(filtros.map((f) => [f.clave, leer(f.clave)]))
   const hayFiltro = filtros.some((f) => elegidos[f.clave])
-  const visibles = variantes.filter((v) =>
+  const filtradas = variantes.filter((v) =>
     filtros.every((f) => !elegidos[f.clave] || f.cumple(v, elegidos[f.clave])),
   )
+  const raiz = armarArbol(filtradas, atributos)
+
+  // Los precios por nivel: sólo lo que se vende por unidad (lo que va en
+  // paquetes tiene su precio en el paquete).
+  const conPrecio = variantes
+    .filter((v) => v.activo && !v.es_insumo && (v.unidad ?? 'unidad') === 'unidad')
+    .map((v) => ({
+      id: Number(v.id),
+      sku: v.sku,
+      nombre: v.nombre_corto ?? v.sku,
+      atributos: v.atributos,
+      costo: enDolares.get(v.id)?.costo_hoy ?? Number(v.costo_actual),
+      escalas: precios
+        .filter((p) => Number(p.variante_id) === Number(v.id))
+        .map((p) => ({ desde: Number(p.cantidad_desde), precio: Number(p.precio_unitario) })),
+    }))
+
+  // Para el alta: los valores que ya existen y, si se llegó desde un nivel
+  // ("Agregar acá"), los de ese nivel (`n0`, `n1`… en la URL).
+  const ordenSku = ordenEnSku(producto.sku_base, atributos, variantes)
+  const existentes = Object.fromEntries(
+    atributos.map((a) => [a, valoresDe(variantes, a).filter(Boolean)]),
+  )
+  const iniciales = Object.fromEntries(atributos.map((a, i) => [a, leer(`n${i}`)]))
+  const agregarEn = (camino: string[]) =>
+    `/panel/catalogo/${productoId}?${new URLSearchParams(
+      camino.map((x, i): [string, string] => [`n${i}`, x]),
+    )}#agregar`
   const conFiltro = (clave: string, valor: string) => {
     const q = new URLSearchParams()
     for (const f of filtros) {
@@ -221,155 +256,23 @@ export default async function DetalleProducto({
   const skuDe = (r: FilaReceta) =>
     Array.isArray(r.variantes) ? (r.variantes[0]?.sku ?? '') : (r.variantes?.sku ?? '')
 
-  return (
-    <div className="space-y-6">
-      <div>
-        <Link
-          href="/panel/catalogo"
-          className="text-sm text-stone-500 underline-offset-4 hover:text-stone-900 hover:underline"
-        >
-          ← Volver al catálogo
-        </Link>
-        <h1 className="mt-2 text-xl font-semibold tracking-tight">{producto.nombre}</h1>
-        <p className="mt-1 text-sm text-stone-500">
-          {producto.sku_base} · {variantes.length}{' '}
-          {variantes.length === 1 ? 'variante' : 'variantes'}
-        </p>
-      </div>
-
-      {nuevo && (
-        <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
-          Producto creado. Ahora agregale las variantes: son los SKUs que se stockean y se venden.
-        </p>
-      )}
-
-      <section className="rounded-lg border border-stone-200 bg-white">
-        <div className="flex flex-wrap items-center gap-3 border-b border-stone-100 px-4 py-3">
-          <h2 className="font-medium">Datos del producto</h2>
-          <div className="ml-auto">
-            <BotonEliminar
-              tipo="producto"
-              id={productoId}
-              nombre={producto.nombre}
-              motivo={motivoProducto}
-            />
-          </div>
-        </div>
-        <div className="px-4 py-4">
-          <FormProducto producto={producto} categorias={(cats.data ?? []) as Opcion[]} />
-          <div className="mt-4 border-t border-stone-100 pt-3">
-            <CambiarSkuBase
-              productoId={productoId}
-              skuBase={producto.sku_base}
-              skus={variantes.map((v) => v.sku)}
-            />
-          </div>
-        </div>
-      </section>
-
-      {/* Las fotos generales se cargan por subcategoría, en Catálogo ›
-          Categorías › Fotos de grupo. Acá sólo quedan, para poder quitarlas,
-          las que se habían subido al producto antes de ese cambio. */}
-      {fotosDelProducto.length > 0 && (
-        <section className="rounded-lg border border-stone-200 bg-white">
-          <div className="border-b border-stone-100 px-4 py-3">
-            <h2 className="font-medium">Fotos viejas del producto</h2>
-            <p className="mt-0.5 text-xs text-stone-500">
-              Las fotos generales ahora van en{' '}
-              <Link href="/panel/catalogo/categorias" className="underline underline-offset-2">
-                Categorías › Fotos de grupo
-              </Link>
-              . Éstas se siguen usando de reserva para las variantes sin foto propia
-              hasta que las borres.
-            </p>
-          </div>
-          <div className="px-4 py-4">
-            <EditorFotos
-              productoId={productoId}
-              sku={producto.sku_base}
-              fotos={fotosDelProducto}
-              sinSubir
-            />
-          </div>
-        </section>
-      )}
-
-      {/* Los filtros, en su propio bloque arriba de las variantes: el ancla
-          `#variantes` cae acá, así al elegir uno se siguen viendo los filtros. */}
-      {filtros.length > 0 && (
-        <section
-          id="variantes"
-          aria-label="Filtros de variantes"
-          className="scroll-mt-4 rounded-lg border border-stone-300 bg-stone-50"
-        >
-          <div className="flex flex-wrap items-center gap-3 border-b border-stone-200 px-4 py-2.5">
-            <h2 className="text-xs font-semibold uppercase tracking-[0.14em] text-stone-700">
-              Filtros de variantes
-            </h2>
-            <span className="text-xs text-stone-500">
-              {hayFiltro
-                ? `Mostrando ${numero(visibles.length)} de ${numero(variantes.length)}`
-                : `${numero(variantes.length)} variantes`}
-            </span>
-            {hayFiltro && (
-              <Link
-                href={`/panel/catalogo/${productoId}#variantes`}
-                scroll={false}
-                className="ml-auto text-xs text-stone-500 underline underline-offset-2 hover:text-stone-900"
-              >
-                Quitar filtros
-              </Link>
-            )}
-          </div>
-          <div className="space-y-2 px-4 py-3">
-            {filtros.map((f) => (
-              <div key={f.clave} className="flex flex-wrap items-center gap-1.5">
-                <span className="w-28 shrink-0 text-xs capitalize text-stone-500">{f.titulo}</span>
-                {[{ valor: '', etiqueta: 'Todas' }, ...f.opciones].map((o) => {
-                  const activo = elegidos[f.clave] === o.valor
-                  return (
-                    <Link
-                      key={o.valor || 'todas'}
-                      href={conFiltro(f.clave, o.valor)}
-                      scroll={false}
-                      aria-current={activo ? 'true' : undefined}
-                      className={[
-                        'rounded-full border px-2.5 py-0.5 text-xs transition',
-                        activo
-                          ? 'border-stone-900 bg-stone-900 text-white'
-                          : 'border-stone-200 bg-white text-stone-600 hover:border-stone-400',
-                      ].join(' ')}
-                    >
-                      {o.etiqueta}
-                    </Link>
-                  )
-                })}
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-
-      <section className="rounded-lg border border-stone-200 bg-white">
-        <div className="border-b border-stone-100 px-4 py-3">
-          <h2 className="font-medium">Variantes</h2>
-          <p className="mt-0.5 text-xs text-stone-500">
-            Cada variante es un SKU con su propio stock, precio y — si es armada — su receta.
-          </p>
-        </div>
-
-        {variantes.length === 0 ? (
-          <p className="py-8 text-center text-sm text-stone-400">
-            Todavía no tiene variantes.
-          </p>
-        ) : visibles.length === 0 ? (
-          <p className="py-8 text-center text-sm text-stone-400">
-            Ninguna variante tiene esa combinación.
-          </p>
-        ) : (
-          <div className="divide-y divide-stone-100">
-            {visibles.map((v) => {
+  const renglon = (v: Variante) => {
               const clase = v.es_insumo ? 'insumo' : v.es_compuesto ? 'armado' : 'simple'
+              const ultimo = atributos[atributos.length - 1]
+              const valor = ultimo ? valorAtributo(v.atributos, ultimo) : ''
+              const stock = Number(stockDe.get(v.id) ?? 0)
+              // Lo que falta cargar se avisa en el renglón: plegado no se vería.
+              const falta = [
+                v.es_compuesto && !recetas.some((r) => Number(r.compuesto_id) === v.id) && 'receta',
+                !v.es_insumo &&
+                  (v.unidad ?? 'unidad') === 'unidad' &&
+                  !precios.some((p) => Number(p.variante_id) === v.id) &&
+                  'precio',
+                !v.es_insumo &&
+                  (v.unidad ?? 'unidad') !== 'unidad' &&
+                  presentacionesDe(v.id).length === 0 &&
+                  'paquetes',
+              ].filter(Boolean)
               const receta = recetas
                 .filter((r) => Number(r.compuesto_id) === v.id)
                 .map((r) => ({
@@ -377,20 +280,31 @@ export default async function DetalleProducto({
                   cantidad: String(r.cantidad),
                   merma: String(r.merma_esperada_pct),
                 }))
-              const escalas = precios
-                .filter((p) => Number(p.variante_id) === v.id)
-                .map((p) => ({
-                  desde: String(Number(p.cantidad_desde)),
-                  precio: String(Number(p.precio_unitario)),
-                }))
-
               return (
-                <div key={v.id} className="px-4 py-3">
-                  <div className="flex flex-wrap items-center gap-3">
-                    <span className={v.activo ? 'font-medium' : 'font-medium text-stone-400 line-through'}>
-                      {v.nombre_corto ?? v.sku}
+                <RamaArbol
+                  key={v.id}
+                  clave={`v${v.id}`}
+                  esHoja
+                  titulo={
+                    <span className={v.activo ? '' : 'text-stone-400 line-through'}>
+                      {valor || (v.nombre_corto ?? v.sku)}
                     </span>
-                    <span className="text-xs text-stone-400">{v.sku}</span>
+                  }
+                  detalle={
+                    <>
+                      {valor && v.nombre_corto && <span>{v.nombre_corto}</span>}
+                      <span className="text-stone-400">{v.sku}</span>
+                      <span className={stock > 0 ? '' : 'text-stone-400'}>
+                        {stock > 0 ? `stock ${numero(stock)}` : 'sin stock'}
+                      </span>
+                      {falta.length > 0 && (
+                        <span className="text-amber-700">falta {falta.join(' y ')}</span>
+                      )}
+                    </>
+                  }
+                >
+                  <div className="px-2 pb-4 pt-2">
+                  <div className="flex flex-wrap items-center gap-3">
                     <span className="rounded-full bg-stone-100 px-2 py-0.5 text-xs text-stone-600">
                       {clase}
                     </span>
@@ -432,6 +346,9 @@ export default async function DetalleProducto({
                         sku={v.sku}
                       />
                       <EditarAtributos
+                        // Los campos van por posición: si cambia el orden, se rearman.
+                        key={atributos.join('|')}
+                        ordenSku={ordenSku}
                         varianteId={v.id}
                         productoId={productoId}
                         atributosProducto={atributos}
@@ -606,40 +523,220 @@ export default async function DetalleProducto({
                       </details>
                     )}
 
-                    {!v.es_insumo && v.unidad === 'unidad' && (
-                      <details open={escalas.length === 0} className="rounded-md bg-stone-50 px-3 py-2">
-                        <summary className="cursor-pointer text-sm font-medium">
-                          Precios{' '}
-                          <span className="font-normal text-stone-500">
-                            {escalas.length
-                              ? `· ${numero(escalas.length)} escalones`
-                              : '· falta cargarlos'}
-                          </span>
-                        </summary>
-                        <div className="mt-3">
-                          <EditorPrecios
-                            varianteId={v.id}
-                            productoId={productoId}
-                            escalas={escalas}
-                            costo={enDolares.get(v.id)?.costo_hoy ?? Number(v.costo_actual)}
-                          />
-                        </div>
-                      </details>
-                    )}
                   </div>
-                </div>
+                  </div>
+                </RamaArbol>
               )
-            })}
+  }
+
+  // Cada nivel es una rama y cada variante una hoja que se abre para editarla.
+  // Al filtrar se abren solas: lo que se buscó tiene que quedar a la vista.
+  const rama = (n: Nodo<Variante>): ReactNode => (
+    <RamaArbol
+      key={n.clave}
+      clave={n.clave}
+      inicial={hayFiltro}
+      titulo={<span className="font-medium">{n.titulo}</span>}
+      detalle={`${numero(n.variantes.length)} ${n.variantes.length === 1 ? 'variante' : 'variantes'}`}
+      acciones={
+        <Link
+          href={agregarEn(n.camino)}
+          className="text-xs text-stone-500 underline-offset-4 hover:text-stone-900 hover:underline"
+        >
+          + Agregar acá
+        </Link>
+      }
+    >
+      {n.hijos.length > 0 ? n.hijos.map(rama) : n.variantes.map(renglon)}
+    </RamaArbol>
+  )
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <Link
+          href="/panel/catalogo"
+          className="text-sm text-stone-500 underline-offset-4 hover:text-stone-900 hover:underline"
+        >
+          ← Volver al catálogo
+        </Link>
+        <h1 className="mt-2 text-xl font-semibold tracking-tight">{producto.nombre}</h1>
+        <p className="mt-1 text-sm text-stone-500">
+          {producto.sku_base} · {variantes.length}{' '}
+          {variantes.length === 1 ? 'variante' : 'variantes'}
+        </p>
+      </div>
+
+      {nuevo && (
+        <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
+          Producto creado. Ahora agregale las variantes: son los SKUs que se stockean y se venden.
+        </p>
+      )}
+
+      <section className="rounded-lg border border-stone-200 bg-white">
+        <div className="flex flex-wrap items-center gap-3 border-b border-stone-100 px-4 py-3">
+          <h2 className="font-medium">Datos del producto</h2>
+          <div className="ml-auto">
+            <BotonEliminar
+              tipo="producto"
+              id={productoId}
+              nombre={producto.nombre}
+              motivo={motivoProducto}
+            />
+          </div>
+        </div>
+        <div className="px-4 py-4">
+          <FormProducto producto={producto} categorias={(cats.data ?? []) as Opcion[]} />
+          <div className="mt-4 border-t border-stone-100 pt-3">
+            <CambiarSkuBase
+              productoId={productoId}
+              skuBase={producto.sku_base}
+              skus={variantes.map((v) => v.sku)}
+            />
+          </div>
+        </div>
+      </section>
+
+      {/* Las fotos generales se cargan por subcategoría, en Catálogo ›
+          Categorías › Fotos de grupo. Acá sólo quedan, para poder quitarlas,
+          las que se habían subido al producto antes de ese cambio. */}
+      {fotosDelProducto.length > 0 && (
+        <section className="rounded-lg border border-stone-200 bg-white">
+          <div className="border-b border-stone-100 px-4 py-3">
+            <h2 className="font-medium">Fotos viejas del producto</h2>
+            <p className="mt-0.5 text-xs text-stone-500">
+              Las fotos generales ahora van en{' '}
+              <Link href="/panel/catalogo/categorias" className="underline underline-offset-2">
+                Categorías › Fotos de grupo
+              </Link>
+              . Éstas se siguen usando de reserva para las variantes sin foto propia
+              hasta que las borres.
+            </p>
+          </div>
+          <div className="px-4 py-4">
+            <EditorFotos
+              productoId={productoId}
+              sku={producto.sku_base}
+              fotos={fotosDelProducto}
+              sinSubir
+            />
+          </div>
+        </section>
+      )}
+
+      {/* Los filtros, en su propio bloque arriba de las variantes: el ancla
+          `#variantes` cae acá, así al elegir uno se siguen viendo los filtros. */}
+      {filtros.length > 0 && (
+        <section
+          id="variantes"
+          aria-label="Filtros de variantes"
+          className="scroll-mt-4 rounded-lg border border-stone-300 bg-stone-50"
+        >
+          <div className="flex flex-wrap items-center gap-3 border-b border-stone-200 px-4 py-2.5">
+            <h2 className="text-xs font-semibold uppercase tracking-[0.14em] text-stone-700">
+              Filtros de variantes
+            </h2>
+            <span className="text-xs text-stone-500">
+              {hayFiltro
+                ? `Mostrando ${numero(filtradas.length)} de ${numero(variantes.length)}`
+                : `${numero(variantes.length)} variantes`}
+            </span>
+            {hayFiltro && (
+              <Link
+                href={`/panel/catalogo/${productoId}#variantes`}
+                scroll={false}
+                className="ml-auto text-xs text-stone-500 underline underline-offset-2 hover:text-stone-900"
+              >
+                Quitar filtros
+              </Link>
+            )}
+          </div>
+          <div className="space-y-2 px-4 py-3">
+            {filtros.map((f) => (
+              <div key={f.clave} className="flex flex-wrap items-center gap-1.5">
+                <span className="w-28 shrink-0 text-xs capitalize text-stone-500">{f.titulo}</span>
+                {[{ valor: '', etiqueta: 'Todas' }, ...f.opciones].map((o) => {
+                  const activo = elegidos[f.clave] === o.valor
+                  return (
+                    <Link
+                      key={o.valor || 'todas'}
+                      href={conFiltro(f.clave, o.valor)}
+                      scroll={false}
+                      aria-current={activo ? 'true' : undefined}
+                      className={[
+                        'rounded-full border px-2.5 py-0.5 text-xs transition',
+                        activo
+                          ? 'border-stone-900 bg-stone-900 text-white'
+                          : 'border-stone-200 bg-white text-stone-600 hover:border-stone-400',
+                      ].join(' ')}
+                    >
+                      {o.etiqueta}
+                    </Link>
+                  )
+                })}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {conPrecio.length > 0 && (
+        <section className="overflow-hidden rounded-lg border border-stone-200 bg-white">
+          <div className="border-b border-stone-100 px-4 py-3">
+            <h2 className="font-medium">Precios</h2>
+            <p className="mt-0.5 text-xs text-stone-500">
+              El precio que ponés en un nivel lo toma todo lo de abajo. Una variante puede
+              tener el suyo.
+            </p>
+          </div>
+          <PreciosArbol
+            nombre={producto.nombre}
+            atributos={atributos}
+            variantes={conPrecio}
+            margenMinimo={margenMinimo}
+          />
+        </section>
+      )}
+
+      <section className="rounded-lg border border-stone-200 bg-white">
+        <div className="border-b border-stone-100 px-4 py-3">
+          <h2 className="font-medium">Variantes</h2>
+          <p className="mt-0.5 text-xs text-stone-500">
+            Cada variante es un SKU con su propio stock y — si es armada — su receta.
+          </p>
+        </div>
+
+        {variantes.length === 0 ? (
+          <p className="py-8 text-center text-sm text-stone-400">
+            Todavía no tiene variantes.
+          </p>
+        ) : filtradas.length === 0 ? (
+          <p className="py-8 text-center text-sm text-stone-400">
+            Ninguna variante tiene esa combinación.
+          </p>
+        ) : (
+          <div>
+            {/* Con otro filtro el árbol arranca de nuevo, abierto. */}
+            <Arbol key={JSON.stringify(elegidos)}>
+              {raiz.hijos.length > 0 ? raiz.hijos.map(rama) : raiz.variantes.map(renglon)}
+            </Arbol>
           </div>
         )}
       </section>
 
-      <section className="rounded-lg border border-stone-200 bg-white">
+      <section id="agregar" className="scroll-mt-4 rounded-lg border border-stone-200 bg-white">
         <div className="border-b border-stone-100 px-4 py-3">
           <h2 className="font-medium">Agregar una variante</h2>
+          <p className="mt-0.5 text-xs text-stone-500">
+            Si su nivel ya tiene un precio, entra con ése.
+          </p>
         </div>
         <div className="px-4 py-4">
           <FormVariante
+            key={JSON.stringify([atributos, iniciales])}
+            ordenSku={ordenSku}
+            existentes={existentes}
+            iniciales={iniciales}
             productoId={productoId}
             skuBase={producto.sku_base}
             atributos={atributos}

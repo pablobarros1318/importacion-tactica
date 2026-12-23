@@ -19,6 +19,7 @@ import {
   type Ficha,
   type Producto,
 } from '@/lib/vidriera'
+import { valorAtributo, valoresDe } from '@/lib/arbol-variantes'
 import { Monograma } from '@/components/marca'
 import { ContadorCantidad } from '@/components/portal/contador-cantidad'
 import { ConsultarIngreso } from '@/components/portal/consultar-ingreso'
@@ -55,14 +56,67 @@ export function FichaProducto({
   const v = ficha.variantes.find((x) => x.sku === activa) ?? ficha.portada
   const grupos = bloques(ficha)
 
+  // La jerarquía del producto: se elige nivel por nivel (tamaño) y abajo queda
+  // sólo lo que cuelga de ahí (sus colores). Dónde se está parado lo dice la
+  // variante que se mira, así la foto, el precio y la lista no se contradicen.
+  const selectores = ficha.niveles.slice(0, -1)
+  const ultimo = ficha.niveles[ficha.niveles.length - 1]
+  const hastaNivel = (n: number) =>
+    ficha.variantes.filter((x) =>
+      selectores
+        .slice(0, n)
+        .every((a) => valorAtributo(x.atributos, a) === valorAtributo(v.atributos, a)),
+    )
+  const aLaVista = hastaNivel(selectores.length)
+  // La capacidad se elige siempre en recuadros, también cuando es lo único que
+  // cambia (los Básicos de tapa negra).
+  const ultimoEsCapacidad = esCapacidad(ultimo)
+  const enRecuadros = ultimo && ultimoEsCapacidad ? [...selectores, ultimo] : selectores
+  /** "Azul" si alcanza para distinguirla acá; si no, el nombre de siempre. */
+  const etiqueta = (x: Producto) => {
+    const valor = ultimo ? valorAtributo(x.atributos, ultimo) : ''
+    const repetido = aLaVista.some((y) => y !== x && valorAtributo(y.atributos, ultimo ?? '') === valor)
+    return valor && !repetido ? valor : etiquetaCorta(x, ficha.nombre)
+  }
+
   // Las fotos de grupo (todos los colores juntos) van primero: es lo que se ve
   // al entrar. Al elegir una variante pasa a su foto puntual. Si se llegó a
   // una variante en particular, se abre directo en ella.
-  const fotosGrupo = ficha.fotosGrupo.map(urlDeFoto).filter((u): u is string => !!u)
-  const [fotoGrupo, setFotoGrupo] = useState<string | null>(inicial ? null : (fotosGrupo[0] ?? null))
+  //
+  // Si el nombre de una foto dice un solo tamaño ("color 5ml"), es de ése y con
+  // otro tamaño elegido no va. Las que no dicen ninguno, o dicen varios, valen
+  // para todos.
+  const capacidad = enRecuadros.find(esCapacidad)
+  const fotosGrupo = ficha.fotosGrupo
+    .filter((path) => {
+      if (!capacidad) return true
+      const nombra = valoresDe(ficha.variantes, capacidad).filter((x) =>
+        nombraMedida(ficha.nombresFotos[path] ?? '', x),
+      )
+      return nombra.length !== 1 || nombra[0] === valorAtributo(v.atributos, capacidad)
+    })
+    .map(urlDeFoto)
+    .filter((u): u is string => !!u)
+  const [elegida, setFotoGrupo] = useState<string | null>(inicial ? null : (fotosGrupo[0] ?? null))
+  // Al cambiar de tamaño, la portada pasa a la de ese tamaño.
+  const fotoGrupo = elegida && !fotosGrupo.includes(elegida) ? (fotosGrupo[0] ?? null) : elegida
   const elegir = (sku: string) => {
     setActiva(sku)
     setFotoGrupo(null)
+  }
+  /** Pararse en una opción de un nivel: la usan los recuadros y el selector de abajo. */
+  const elegirOpcion = (a: string, x: string, suyas: Producto[]) => {
+    // Es la variante misma: se muestra su foto.
+    if (!selectores.includes(a)) return elegir(suyas[0].sku)
+    if (valorAtributo(v.atributos, a) === x) return
+    // Si se puede, el mismo color en el otro tamaño.
+    const mismo = suyas.find(
+      (y) =>
+        y.hay_stock &&
+        !!ultimo &&
+        valorAtributo(y.atributos, ultimo) === valorAtributo(v.atributos, ultimo),
+    )
+    setActiva((mismo ?? suyas.find((y) => y.hay_stock) ?? suyas[0]).sku)
   }
   // Sin foto propia (ni vieja del producto), la variante se muestra con la de
   // grupo de su subcategoría antes que con un cuadro vacío.
@@ -108,39 +162,40 @@ export function FichaProducto({
             )}
           </div>
 
-          {/* Las fotos de grupo, aparte de las variantes: mirarlas no elige
-              ninguna, sólo cambia la foto grande. */}
-          {fotosGrupo.length > 0 && (
-            <ul className="mt-3 flex flex-wrap gap-2" aria-label="Fotos de la línea">
+          {/* Con más de una foto de portada se pasan con los puntos de abajo. Al elegir una variante desaparecen. */}
+          {fotoGrupo && fotosGrupo.length > 1 && (
+            <div className="mt-1 flex justify-center">
               {fotosGrupo.map((u, i) => (
-                <li key={u}>
-                  <button
-                    type="button"
-                    onClick={() => setFotoGrupo(u)}
-                    aria-pressed={fotoGrupo === u}
-                    aria-label={`Foto de grupo ${i + 1}`}
+                <button
+                  key={u}
+                  type="button"
+                  onClick={() => setFotoGrupo(u)}
+                  aria-pressed={fotoGrupo === u}
+                  aria-label={`Foto ${i + 1} de ${fotosGrupo.length}`}
+                  className="p-2"
+                >
+                  <span
                     className={[
-                      'block h-14 w-14 overflow-hidden rounded-lg border bg-crema-suave transition',
-                      fotoGrupo === u ? 'border-oro ring-1 ring-oro' : 'border-arena hover:border-oro-claro',
+                      'block h-2 w-2 rounded-full transition',
+                      fotoGrupo === u ? 'bg-tinta' : 'bg-tinta/30',
                     ].join(' ')}
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={u} alt="" className="h-full w-full bg-white object-contain" />
-                  </button>
-                </li>
+                  />
+                </button>
               ))}
-            </ul>
+            </div>
           )}
 
           {/* Las miniaturas son el "pasar de una variante a otra": se toca una
               y cambia la foto, el precio y los escalones, sin recargar nada y
-              sin perder de vista los casilleros de abajo. */}
-          {ficha.variantes.length > 1 && (
+              sin perder de vista los casilleros de abajo. Sólo variantes: la
+              foto de portada acá se leía como un color más. Si lo que cambia
+              es la capacidad, se elige en los recuadros y no se repite. */}
+          {aLaVista.length > 1 && !ultimoEsCapacidad && (
             <ul className="mt-3 flex flex-wrap gap-2">
-              {ficha.variantes.map((x) => {
+              {aLaVista.map((x) => {
                 const mini = urlDeFoto(x.foto)
                 const puestas = cesta.carrito[x.sku]?.paquetes ?? 0
-                const corta = etiquetaCorta(x, ficha.nombre)
+                const corta = etiqueta(x)
                 const marco = [
                   'relative block overflow-hidden rounded-lg border transition',
                   x.sku === activa && !fotoGrupo
@@ -206,7 +261,9 @@ export function FichaProducto({
           <div>
             <h2 className="titulo text-2xl text-tinta">{ficha.nombre}</h2>
             <p className="mt-0.5 text-sm text-tinta-suave">
-              {etiquetaCorta(v, ficha.nombre)}
+              {[...selectores.map((a) => valorAtributo(v.atributos, a)), etiqueta(v)]
+                .filter(Boolean)
+                .join(' · ')}
               <span className="ml-2 text-[11px] uppercase tracking-wider text-tinta-suave/70">
                 {v.sku}
               </span>
@@ -218,6 +275,31 @@ export function FichaProducto({
               {ficha.descripcion}
             </p>
           )}
+
+          {enRecuadros.map((a, i) => {
+            const opciones = hastaNivel(i)
+            const valores = valoresDe(opciones, a)
+            return (
+              <div key={a} role="group" aria-label={a} className="py-1">
+                <p className="mb-2 text-xs font-medium text-tinta-suave first-letter:uppercase">{a}</p>
+                <div className="flex flex-wrap gap-2.5">
+                  {valores.map((x) => {
+                    const suyas = opciones.filter((y) => valorAtributo(y.atributos, a) === x)
+                    return (
+                      <Recuadro
+                        key={x}
+                        valor={x}
+                        suyas={suyas}
+                        cesta={cesta}
+                        activo={valorAtributo(v.atributos, a) === x}
+                        elegir={() => elegirOpcion(a, x, suyas)}
+                      />
+                    )
+                  })}
+                </div>
+              </div>
+            )
+          })}
 
           <div>
             <p className="text-2xl font-semibold tabular-nums text-tinta">
@@ -270,10 +352,56 @@ export function FichaProducto({
             : 'Cuántos llevás'}
         </h3>
 
+        {/* Los mismos niveles de los recuadros, en chico: para cargar cantidades
+            de varios tamaños sin tener que volver a subir. */}
+        {selectores.map((a, i) => {
+          const opciones = hastaNivel(i)
+          const valores = valoresDe(opciones, a)
+          if (valores.length < 2) return null
+          return (
+            <div key={a} role="group" aria-label={`${a}, junto a las cantidades`} className="flex flex-wrap items-center gap-2">
+              <span className="mr-1 text-xs text-tinta-suave first-letter:uppercase">{a}</span>
+              {valores.map((x) => {
+                const suyas = opciones.filter((y) => valorAtributo(y.atributos, a) === x)
+                const activo = valorAtributo(v.atributos, a) === x
+                const puestas = suyas.filter((y) => (cesta.carrito[y.sku]?.paquetes ?? 0) > 0).length
+                return (
+                  <button
+                    key={x}
+                    type="button"
+                    aria-pressed={activo}
+                    onClick={() => elegirOpcion(a, x, suyas)}
+                    className={[
+                      'rounded-lg border px-3 py-1 text-sm tabular-nums transition',
+                      activo
+                        ? 'border-oro bg-oro-palido/60 font-medium text-tinta ring-1 ring-oro'
+                        : 'border-arena bg-crema-hueso text-tinta-suave hover:border-oro-claro hover:text-tinta',
+                    ].join(' ')}
+                  >
+                    {x || 'Otros'}
+                    {puestas > 0 && (
+                      <span
+                        title={`${numero(puestas)} en el carrito`}
+                        className="ml-1.5 rounded-full bg-tinta px-1.5 text-[10px] text-crema-hueso"
+                      >
+                        {numero(puestas)}
+                      </span>
+                    )}
+                  </button>
+                )
+              })}
+            </div>
+          )
+        })}
+
         {grupos.map((g) => {
           const primera = g.variantes[0]
           const total = cesta.delGrupo(primera)
-          const cerca = g.agrupa ? proximoEscalon(primera, total) : null
+          const enVista = g.variantes.filter((x) => aLaVista.includes(x))
+          if (enVista.length === 0) return null
+          // Con el precio de lo que se está mirando: cada tamaño tiene el suyo.
+          const guia = enVista.includes(v) ? v : enVista[0]
+          const cerca = g.agrupa ? proximoEscalon(guia, total) : null
           const minGrupo = Math.max(...g.variantes.map((x) => cesta.minimoDe(x)))
           const falta = g.agrupa && total > 0 && total < minGrupo ? minGrupo - total : 0
 
@@ -284,10 +412,16 @@ export function FichaProducto({
               className="overflow-hidden rounded-xl border border-arena"
             >
               <header className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-arena bg-crema-suave px-3 py-2">
-                <h4 className="text-sm font-medium text-tinta">{g.nombre}</h4>
+                <h4 className="text-sm font-medium text-tinta">
+                  {[g.nombre, ...selectores.map((a) => valorAtributo(v.atributos, a))]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </h4>
                 {g.agrupa && g.variantes.length > 1 ? (
                   <span className="text-xs text-tinta-suave">
-                    las cantidades se suman entre sí · al menos{' '}
+                    las cantidades se suman entre sí
+                    {selectores.length > 0 && `, también cambiando de ${selectores.join(' o de ').toLowerCase()}`} ·
+                    al menos{' '}
                     {numero(Math.min(...g.variantes.map((x) => cesta.minimoVariante(x))))} de
                     cada una
                   </span>
@@ -331,11 +465,15 @@ export function FichaProducto({
               )}
 
               <ul className="divide-y divide-arena">
-                {g.variantes.map((x) => (
+                {enVista.map((x) => (
                   <Renglon
                     key={x.sku}
                     p={x}
-                    producto={ficha.nombre}
+                    nombre={etiqueta(x)}
+                    // De qué es: la línea y, si se eligió arriba, el tamaño.
+                    descripcion={[ficha.nombre, ...selectores.map((a) => valorAtributo(x.atributos, a))]
+                      .filter(Boolean)
+                      .join(' · ')}
                     cesta={cesta}
                     // Cuando el bloque no suma, el aviso del escalón no puede
                     // ir en el encabezado —cada color tiene el suyo—, así que
@@ -351,6 +489,83 @@ export function FichaProducto({
         })}
       </div>
     </div>
+  )
+}
+
+/** Si un texto nombra una medida: "color 5ml" nombra "5 ml", pero no "15 ml". */
+function nombraMedida(texto: string, medida: string): boolean {
+  const junto = (t: string) => t.toLowerCase().replace(/\s+/g, '')
+  const m = junto(medida)
+  if (!m) return false
+  const t = junto(texto)
+  for (let i = t.indexOf(m); i >= 0; i = t.indexOf(m, i + 1)) {
+    if (!/[\d.,]/.test(t[i - 1] ?? '')) return true
+  }
+  return false
+}
+
+const esCapacidad = (atributo: string | undefined) => atributo?.trim().toLowerCase() === 'capacidad'
+
+/**
+ * Una opción de un nivel —10x15cm, 5 ml, Facetado— para elegir de un vistazo:
+ * el valor y desde cuánto sale.
+ */
+function Recuadro({
+  valor,
+  suyas,
+  cesta,
+  activo,
+  elegir,
+}: {
+  valor: string
+  /** Las variantes que cuelgan de esta opción. */
+  suyas: Producto[]
+  cesta: Cesta
+  activo: boolean
+  elegir: () => void
+}) {
+  const hay = suyas.some((y) => y.hay_stock)
+  // Cuántas de acá ya están en el carrito, para no perderlas al cambiar.
+  const puestas = suyas.filter((y) => (cesta.carrito[y.sku]?.paquetes ?? 0) > 0).length
+  // El mismo precio que se ve al elegirla: el de lo que ya suma el grupo o, con
+  // el carrito vacío, el del mínimo.
+  const precios = suyas
+    .filter((y) => (y.presentaciones ?? []).length === 0)
+    .map((y) => (cesta.delGrupo(y) > 0 ? cesta.precioDe(y) : precioSegunGrupo(y, cesta.minimoDe(y))))
+  const barato = Math.min(...precios)
+
+  return (
+    <button
+      type="button"
+      data-nivel={valor}
+      aria-pressed={activo}
+      onClick={elegir}
+      className={[
+        'relative flex min-w-24 flex-col items-center gap-1 rounded-xl border px-3 py-2.5 transition',
+        activo
+          ? 'border-oro bg-oro-palido/60 ring-1 ring-oro'
+          : 'border-arena bg-crema-hueso hover:border-oro-claro',
+      ].join(' ')}
+    >
+      <span className={`text-base font-semibold tabular-nums ${hay ? 'text-tinta' : 'text-tinta-suave'}`}>
+        {valor || 'Otros'}
+      </span>
+      {precios.length > 0 && (
+        <span className="text-[11px] tabular-nums text-tinta-suave">
+          {Math.max(...precios) > barato && 'desde '}
+          {precioPorUnidad(barato, suyas[0].unidad)}
+        </span>
+      )}
+      {!hay && <span className="text-[11px] text-tinta-suave">sin stock</span>}
+      {puestas > 0 && (
+        <span
+          title={`${numero(puestas)} en el carrito`}
+          className="absolute -right-1.5 -top-1.5 rounded-full bg-tinta px-1.5 text-[11px] font-medium text-crema-hueso tabular-nums"
+        >
+          {numero(puestas)}
+        </span>
+      )}
+    </button>
   )
 }
 
@@ -390,15 +605,18 @@ function Escalones({ p, enGrupo }: { p: Producto; enGrupo: number }) {
 /** Un color con su casillero. */
 function Renglon({
   p,
-  producto,
+  nombre,
+  descripcion,
   cesta,
   solo,
   activa,
   mirar,
 }: {
   p: Producto
-  /** El nombre del producto, para no repetirlo en cada renglón. */
-  producto: string
+  /** Lo que la distingue de las otras de la lista: el color. */
+  nombre: string
+  /** De qué producto y línea es, para que el renglón se entienda solo. */
+  descripcion: string
   cesta: Cesta
   /** Si esta variante llega sola al escalón, sin sumar con sus hermanas. */
   solo: boolean
@@ -448,11 +666,16 @@ function Renglon({
           onClick={mirar}
           className="block text-left text-sm font-medium text-tinta hover:underline hover:decoration-oro hover:underline-offset-4"
         >
-          {etiquetaCorta(p, producto)}
+          {nombre}
         </button>
-        <p className="text-[11px] uppercase tracking-wider text-tinta-suave/70">
-          {p.sku}
-          {!p.hay_stock && <span className="ml-2 normal-case tracking-normal">sin stock</span>}
+        {/* Sin el SKU: es un código interno, al cliente no le dice nada. */}
+        <p className="text-xs text-tinta-suave">
+          {descripcion !== nombre && descripcion}
+          {!p.hay_stock && (
+            <span className="ml-2 whitespace-nowrap rounded-full bg-crema-suave px-2 text-[11px]">
+              sin stock
+            </span>
+          )}
         </p>
         {solo && cerca && (
           <p className="mt-0.5 text-[11px] text-oro-oscuro">
@@ -491,7 +714,7 @@ function Renglon({
         {!p.hay_stock ? (
           // Sin stock no se pide: se pregunta cuándo entra.
           <ConsultarIngreso
-            nombre={etiquetaCorta(p, producto)}
+            nombre={p.nombre_corto ?? `${p.producto} ${nombre}`}
             sku={p.sku}
             className="rounded-lg px-2 py-1.5 text-xs"
           />

@@ -25,6 +25,7 @@ export function EditarAtributos({
   valores,
   sku,
   skuBase,
+  ordenSku,
 }: {
   varianteId: number
   productoId: number
@@ -32,6 +33,8 @@ export function EditarAtributos({
   valores: Record<string, string>
   sku: string
   skuBase: string
+  /** El orden de los atributos adentro del SKU, que no es el de la jerarquía. */
+  ordenSku: string[]
 }) {
   const [abierto, setAbierto] = useState(false)
   const [estado, accion, pendiente] = useActionState(editarAtributosVariante, inicial)
@@ -49,7 +52,7 @@ export function EditarAtributos({
     const nuevos = [...vals]
     nuevos[i] = v
     setVals(nuevos)
-    if (!skuTocado) setSkuNuevo(sugerirSku(skuBase, nuevos))
+    if (!skuTocado) setSkuNuevo(sugerirSku(skuBase, ordenSku.map((a) => nuevos[atributosProducto.indexOf(a)] ?? '')))
   }
 
   if (!abierto) {
