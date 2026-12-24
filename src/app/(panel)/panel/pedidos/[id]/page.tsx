@@ -875,6 +875,7 @@ export default async function DetallePedido({
                   precio: Number(i.precio_unitario),
                   subtotal: Number(i.subtotal),
                   promo: Boolean(i.promocion_id),
+                  manual: i.variante_id == null && !i.promocion_id,
                 }))}
                 cobrado={
                   aCuenta && ctaPedido

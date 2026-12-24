@@ -631,39 +631,48 @@ export async function sacarDeCuenta(
   return { ok: 'Sacado de la cuenta. Vuelve a faltar el cobro.' }
 }
 
-/** A cuánto se vendió cada producto. No mueve lo cobrado ni la lista de precios. */
+/** A cuánto se vendió cada producto, y lo que faltó en el detalle. No mueve lo cobrado ni la lista de precios. */
 export async function corregirPrecios(
   _prev: EstadoPed,
   formData: FormData,
 ): Promise<EstadoPed> {
   await requireAdmin()
   const pedido_id = Number(formData.get('pedido_id'))
+  const { manuales, error: errManuales } = leerManuales(formData)
+  if (errManuales) return { error: errManuales }
   let precios: { item_id: number; precio_unitario: number }[]
+  let quitar: number[]
   try {
     const crudo = JSON.parse(String(formData.get('precios') ?? '[]')) as Record<string, unknown>[]
     precios = crudo.map((x) => ({
       item_id: Number(x.item_id),
       precio_unitario: Number(x.precio_unitario),
     }))
+    quitar = (JSON.parse(String(formData.get('quitar') ?? '[]')) as unknown[]).map(Number)
   } catch {
     return { error: 'No se pudieron leer los precios. Probá de nuevo.' }
   }
-  if (precios.length === 0) return { error: 'No cambiaste ningún precio.' }
+  const cambiaRenglones = manuales.length > 0 || quitar.length > 0
+  if (precios.length === 0 && !cambiaRenglones) return { error: 'No cambiaste nada.' }
   if (precios.some((x) => !(x.item_id > 0) || !(x.precio_unitario > 0))) {
     return { error: 'Cada precio tiene que ser un número mayor a cero.' }
   }
 
   const supabase = await createClient()
-  const { error } = await supabase.rpc('fn_corregir_precios_pedido', {
-    p_pedido_id: pedido_id,
-    p_precios: precios,
-  })
+  const datos = { p_pedido_id: pedido_id, p_precios: precios }
+  const { error } = cambiaRenglones
+    ? await supabase.rpc('fn_corregir_detalle_pedido', {
+        ...datos,
+        p_agregar: manuales,
+        p_quitar: quitar,
+      })
+    : await supabase.rpc('fn_corregir_precios_pedido', datos)
   if (error) {
     loguear('corregirPrecios', error)
     return {
       error:
         error.code === 'PGRST202'
-          ? 'Falta correr supabase/corregir-precios-pedido.sql en Supabase.'
+          ? `Falta correr supabase/corregir-${cambiaRenglones ? 'detalle' : 'precios'}-pedido.sql en Supabase.`
           : error.message,
     }
   }
@@ -672,7 +681,7 @@ export async function corregirPrecios(
   revalidatePath('/panel/pedidos')
   revalidatePath('/panel/reportes', 'layout')
   revalidatePath('/panel/cuentas', 'layout')
-  return { ok: 'Precios corregidos.' }
+  return { ok: 'Detalle corregido.' }
 }
 
 /** Arreglar lo cobrado cuando el pedido ya salió y no se puede anular el pago. */
