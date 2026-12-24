@@ -30,6 +30,7 @@ import {
   type PagoPedido,
 } from '@/components/pedidos/acciones-pedido'
 import { BotonEliminarPedido } from '@/components/pedidos/boton-eliminar-pedido'
+import { FormPrecios } from '@/components/pedidos/form-precios'
 import { ElegirPacks } from '@/components/pedidos/elegir-packs'
 import { packsDeJson } from '@/lib/packs'
 import { ChipsEmpaque } from '@/components/stock/chips-empaque'
@@ -75,6 +76,7 @@ type Pedido = {
 }
 
 type Item = {
+  id: number
   sku: string
   producto: string
   cantidad: number
@@ -844,6 +846,33 @@ export default async function DetallePedido({
                   )}
                 </tbody>
               </table>
+            </div>
+          )}
+          {p.estado !== 'cancelado' && items.length > 0 && (
+            <div className="mt-4 border-t border-stone-100 pt-3">
+              <FormPrecios
+                // Al guardar cambia la clave y el formulario se cierra solo.
+                key={items.map((i) => `${i.id}:${i.precio_unitario}`).join()}
+                pedidoId={pedidoId}
+                items={items.map((i) => ({
+                  id: Number(i.id),
+                  sku: i.sku,
+                  producto: i.producto,
+                  cantidad: Number(i.cantidad),
+                  precio: Number(i.precio_unitario),
+                  subtotal: Number(i.subtotal),
+                  promo: Boolean(i.promocion_id),
+                }))}
+                cobrado={
+                  aCuenta && ctaPedido
+                    ? Number(ctaPedido.monto) + yaPagado
+                    : pagado
+                      ? Number(p.total_cobrado)
+                      : null
+                }
+                aCuenta={aCuenta}
+                pendiente={editable}
+              />
             </div>
           )}
         </div>
