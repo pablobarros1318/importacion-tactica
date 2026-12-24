@@ -67,6 +67,9 @@ export type RenglonPromo = {
   eleccion: Record<string, Record<string, string>>
 }
 
+/** Algo que todavía no está en el catálogo: se escribe todo a mano. */
+export type RenglonManual = { nombre: string; cantidad: string; precio: string }
+
 /** Lo mismo que lee el servidor; vacío o inválido → 0. */
 function aPrecio(t: string | undefined): number {
   const n = aPesos(t)
@@ -113,6 +116,7 @@ export function FormPedido({
   ofertas,
   promociones = [],
   promosIniciales = [],
+  manualesIniciales = [],
 }: {
   pedidoId?: number
   clientes?: OpcionCliente[]
@@ -131,6 +135,8 @@ export function FormPedido({
   promociones?: PromoPanel[]
   /** Las promos que el pedido ya tiene. */
   promosIniciales?: RenglonPromo[]
+  /** Lo que el pedido ya tiene fuera de catálogo. */
+  manualesIniciales?: RenglonManual[]
 }) {
   const esNuevo = !pedidoId
   const [estado, accion, pendiente] = useActionState(
@@ -163,9 +169,19 @@ export function FormPedido({
   const faltaPrecio = (v: Vendible | undefined) =>
     !!precios && !!v && !v.insumo && !precioPorSku.has(v.sku)
   const [filas, setFilas] = useState<Renglon[]>(
-    items.length ? items : promosIniciales.length ? [] : [{ sku: '', cantidad: '' }],
+    items.length
+      ? items
+      : promosIniciales.length || manualesIniciales.length
+        ? []
+        : [{ sku: '', cantidad: '' }],
   )
   const [promos, setPromos] = useState<RenglonPromo[]>(promosIniciales)
+  const [manuales, setManuales] = useState<RenglonManual[]>(manualesIniciales)
+  const cambiarManual = (i: number, k: keyof RenglonManual, v: string) =>
+    setManuales((x) => x.map((y, j) => (j === i ? { ...y, [k]: v } : y)))
+  const subtotalManual = (r: RenglonManual) => (aNumero(r.cantidad) || 0) * aPrecio(r.precio)
+  /** Hay algo más que renglones del catálogo: uno vacío no traba. */
+  const hayOtros = promos.length > 0 || manuales.length > 0
   const promoDe = (id: string) => promociones.find((x) => String(x.id) === id)
   /** Lo que se manda: sólo las promos elegidas, con números. */
   const promosParaLaBase = promos
@@ -228,7 +244,9 @@ export function FormPedido({
   }
 
   const total =
-    filas.reduce((a, f) => a + (Number(f.cantidad) || 0) * precioFila(f), 0) + totalPromos
+    filas.reduce((a, f) => a + (Number(f.cantidad) || 0) * precioFila(f), 0) +
+    totalPromos +
+    manuales.reduce((a, r) => a + subtotalManual(r), 0)
   const totalIncompleto = filas.some(
     (f) => (Number(f.cantidad) || 0) > 0 && faltaPrecio(datoDe(f.sku)),
   )
@@ -240,6 +258,7 @@ export function FormPedido({
       {pedidoId && <input type="hidden" name="pedido_id" value={pedidoId} />}
       <input type="hidden" name="sede_id" value={sedeId} />
       <input type="hidden" name="promos" value={JSON.stringify(promosParaLaBase)} />
+      <input type="hidden" name="manuales" value={JSON.stringify(manuales)} />
 
       {esNuevo && clientes && (
         <div className="grid gap-3 sm:grid-cols-2">
@@ -354,8 +373,8 @@ export function FormPedido({
                 <ComboBusqueda
                   name="item_sku"
                   etiqueta="Buscar el producto por nombre o SKU"
-                  // Con promociones cargadas, un renglón vacío no traba: se ignora.
-                  requerido={promos.length === 0 || f.cantidad !== ''}
+                  // Con promociones o algo a mano, un renglón vacío no traba: se ignora.
+                  requerido={!hayOtros || f.cantidad !== ''}
                   valorInicial={f.sku}
                   alElegir={(v) => cambiar(i, 'sku', v)}
                   opciones={vendibles.map((v) => ({
@@ -379,7 +398,7 @@ export function FormPedido({
                   inputMode="decimal"
                   name="item_cantidad"
                   min="1"
-                  required={promos.length === 0 || f.sku !== ''}
+                  required={!hayOtros || f.sku !== ''}
                   value={f.cantidad}
                   onChange={(e) => cambiar(i, 'cantidad', e.target.value)}
                   className={campo}
@@ -468,10 +487,10 @@ export function FormPedido({
                 type="button"
                 onClick={() =>
                   setFilas((x) =>
-                    x.length === 1 && promos.length === 0 ? x : x.filter((_, j) => j !== i),
+                    x.length === 1 && !hayOtros ? x : x.filter((_, j) => j !== i),
                   )
                 }
-                disabled={filas.length === 1 && promos.length === 0}
+                disabled={filas.length === 1 && !hayOtros}
                 aria-label="Quitar renglón"
                 className="mb-0.5 rounded-md px-2 py-1.5 text-sm text-stone-500 hover:bg-stone-100 disabled:opacity-30"
               >
@@ -480,6 +499,57 @@ export function FormPedido({
             </div>
           )
         })}
+
+        {manuales.map((r, i) => (
+          <div
+            key={`manual-${i}`}
+            className="flex flex-wrap items-end gap-2 rounded-md border border-dashed border-stone-300 px-3 py-2"
+          >
+            <label className="min-w-0 flex-1 text-sm">
+              <span className="mb-1 block text-xs text-stone-500">Producto fuera de catálogo</span>
+              <input
+                required
+                value={r.nombre}
+                onChange={(e) => cambiarManual(i, 'nombre', e.target.value)}
+                placeholder="Nombre del producto, como lo va a leer el cliente"
+                className={campo}
+              />
+            </label>
+            <label className="w-24 text-sm">
+              <span className="mb-1 block text-xs text-stone-500">Cantidad</span>
+              <CampoDecimal
+                required
+                value={r.cantidad}
+                onChange={(v) => cambiarManual(i, 'cantidad', v)}
+                className={campo}
+              />
+            </label>
+            <label className="w-28 text-sm">
+              <span className="mb-1 block text-xs text-stone-500">Precio c/u</span>
+              <CampoDecimal
+                required
+                placeholder="$ c/u"
+                value={r.precio}
+                onChange={(v) => cambiarManual(i, 'precio', v)}
+                className={campo}
+              />
+            </label>
+            <span className="mb-2 w-32 text-xs">
+              {subtotalManual(r) > 0 && (
+                <span className="tabular-nums text-stone-600">{pesos(subtotalManual(r))}</span>
+              )}
+              <span className="block text-stone-400">no mueve stock</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => setManuales((x) => x.filter((_, j) => j !== i))}
+              aria-label="Quitar producto fuera de catálogo"
+              className="mb-0.5 rounded-md px-2 py-1.5 text-sm text-stone-500 hover:bg-stone-100"
+            >
+              ✕
+            </button>
+          </div>
+        ))}
 
         {promos.map((r, i) => (
           <FilaPromo
@@ -501,6 +571,17 @@ export function FormPedido({
           >
             + Agregar producto
           </button>
+          <button
+            type="button"
+            onClick={() => {
+              setManuales((x) => [...x, { nombre: '', cantidad: '', precio: '' }])
+              // El renglón vacío del arranque sobra si sólo se carga a mano.
+              setFilas((f) => f.filter((x) => x.sku || x.cantidad))
+            }}
+            className="text-sm text-stone-600 underline underline-offset-4 hover:text-stone-900"
+          >
+            + Agregar uno fuera de catálogo
+          </button>
           {promociones.length > 0 && (
             <button
               type="button"
@@ -519,8 +600,8 @@ export function FormPedido({
             <span className="text-sm">
               Total <strong className="tabular-nums">{pesos(total)}</strong>
               <span className="ml-2 text-xs text-stone-500">
-                {hayInsumos
-                  ? 'con el precio del catálogo y el de los insumos que escribiste'
+                {hayInsumos || manuales.length > 0
+                  ? 'con el precio del catálogo y los que escribiste'
                   : 'con el precio por cantidad del catálogo'}
               </span>
             </span>

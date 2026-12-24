@@ -77,6 +77,8 @@ type Pedido = {
 
 type Item = {
   id: number
+  /** Null: se escribió a mano, no está en el catálogo. */
+  variante_id: number | null
   sku: string
   producto: string
   cantidad: number
@@ -340,7 +342,7 @@ export default async function DetallePedido({
   // renglón salía en blanco: no se veía qué había pedido el cliente. Se agrega
   // con los precios de la vidriera.
   const enLista = new Set(vendibles.map((v) => v.sku))
-  const sinLista = editable ? items.filter((i) => !i.promocion_id && !enLista.has(i.sku)) : []
+  const sinLista = editable ? items.filter((i) => !i.promocion_id && i.variante_id != null && !enLista.has(i.sku)) : []
   if (sinLista.length > 0) {
     const { data } = await supabase
       .from('v_vidriera')
@@ -374,11 +376,19 @@ export default async function DetallePedido({
   // Un insumo vuelve con el precio que se le escribió: si se mandara vacío al
   // guardar, la base buscaría una lista que no tiene.
   const renglones: Renglon[] = items
-    .filter((i) => !i.promocion_id)
+    .filter((i) => !i.promocion_id && i.variante_id != null)
     .map((i) => ({
       sku: i.sku,
       cantidad: String(Number(i.cantidad)),
       ...(esInsumo.has(i.sku) ? { precio: String(Number(i.precio_unitario)).replace('.', ',') } : {}),
+    }))
+
+  const manualesIniciales = items
+    .filter((i) => !i.promocion_id && i.variante_id == null)
+    .map((i) => ({
+      nombre: i.producto,
+      cantidad: String(Number(i.cantidad)).replace('.', ','),
+      precio: String(Number(i.precio_unitario)).replace('.', ','),
     }))
 
   // Las promos vuelven como se cargaron: cuál, cuántas veces y qué se eligió.
@@ -732,6 +742,7 @@ export default async function DetallePedido({
               ofertas={ofertas}
               promociones={promociones ?? []}
               promosIniciales={promosIniciales}
+              manualesIniciales={manualesIniciales}
             />
           ) : (
             <div className="overflow-x-auto">
@@ -788,7 +799,9 @@ export default async function DetallePedido({
                         {numero(Number(i.cantidad))}
                       </td>
                       <td className="px-2 py-2 text-xs">
-                        {i.situacion === 'listo' ? (
+                        {i.variante_id == null ? (
+                          <span className="text-stone-500">fuera de catálogo</span>
+                        ) : i.situacion === 'listo' ? (
                           <span className="text-emerald-700">sale del stock</span>
                         ) : i.situacion === 'hay_que_armar' ? (
                           <span className="text-amber-700">

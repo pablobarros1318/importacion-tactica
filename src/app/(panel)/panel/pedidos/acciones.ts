@@ -71,6 +71,47 @@ function leerPromos(formData: FormData) {
   }
 }
 
+/**
+ * Lo que todavía no está en el catálogo (`manuales`, JSON): nombre, cantidad y
+ * precio a mano. Los renglones vacíos se ignoran; uno a medias es un error.
+ */
+function leerManuales(formData: FormData) {
+  let crudo: Record<string, unknown>[] = []
+  try {
+    const x = JSON.parse(String(formData.get('manuales') ?? '[]'))
+    if (Array.isArray(x)) crudo = x
+  } catch {
+    return { manuales: [], error: 'No se pudieron leer los productos fuera de catálogo.' }
+  }
+  const manuales = crudo
+    .map((x) => ({
+      nombre: String(x?.nombre ?? '').trim(),
+      cantidad: String(x?.cantidad ?? '').trim(),
+      precio: String(x?.precio ?? '').trim(),
+    }))
+    .filter((x) => x.nombre || x.cantidad || x.precio)
+    .map((x) => ({
+      manual: true,
+      nombre: x.nombre,
+      cantidad: aNumero(x.cantidad),
+      precio_unitario: aPesos(x.precio),
+    }))
+  const malo = manuales.find((x) => !x.nombre || !(x.cantidad > 0) || !(x.precio_unitario > 0))
+  return {
+    manuales,
+    error: malo
+      ? `Completá nombre, cantidad y precio de ${malo.nombre || 'el producto fuera de catálogo'}.`
+      : null,
+  }
+}
+
+/** Con la base sin actualizar, el renglón a mano se busca como si fuera un SKU. */
+function errorDeItems(message: string, hayManuales: boolean): string {
+  return hayManuales && message.startsWith('No existe el producto')
+    ? 'Falta correr supabase/productos-fuera-de-catalogo.sql en Supabase.'
+    : message
+}
+
 /** Un precio escrito que no se entiende no puede llegar a la base como NaN. */
 function precioInvalido(items: ReturnType<typeof leerItems>) {
   const malo = items.find(
@@ -112,6 +153,7 @@ export async function crearPedido(
   const envio = leerEnvioPedido(formData)
   const items = leerItems(formData)
   const promos = leerPromos(formData)
+  const { manuales, error: errManuales } = leerManuales(formData)
   const fecha = String(formData.get('fecha') ?? '') || hoyLocal()
   const valores = {
     observaciones: String(formData.get('observaciones') ?? ''),
@@ -120,10 +162,11 @@ export async function crearPedido(
   }
 
   if (!cliente_id) return { error: 'Elegí el cliente.', valores }
-  if (items.length === 0 && promos.length === 0)
+  if (items.length === 0 && promos.length === 0 && manuales.length === 0)
     return { error: 'Cargá al menos un producto o una promoción.', valores }
   const errPrecio = precioInvalido(items)
   if (errPrecio) return { error: errPrecio, valores }
+  if (errManuales) return { error: errManuales, valores }
   const errFecha = fechaInvalida(fecha)
   if (errFecha) return { error: errFecha, valores }
   if (metodo_entrega === 'envio') {
@@ -143,7 +186,7 @@ export async function crearPedido(
   const datos = {
     p_cliente_id: cliente_id,
     p_sede_id: sede_id,
-    p_items: [...items, ...promos],
+    p_items: [...items, ...promos, ...manuales],
     p_canal: String(formData.get('canal') ?? 'web'),
     p_observaciones: String(formData.get('observaciones') ?? '').trim() || null,
     p_usuario_id: perfil.id,
@@ -164,6 +207,7 @@ export async function crearPedido(
 
   if (error) {
     loguear('crearPedido', error)
+    error.message = errorDeItems(error.message, manuales.length > 0)
     return {
       error:
         metodo_entrega !== 'envio'
@@ -273,20 +317,22 @@ export async function guardarItems(
   const pedido_id = Number(formData.get('pedido_id'))
   const items = leerItems(formData)
   const promos = leerPromos(formData)
-  if (items.length === 0 && promos.length === 0)
+  const { manuales, error: errManuales } = leerManuales(formData)
+  if (items.length === 0 && promos.length === 0 && manuales.length === 0)
     return { error: 'Cargá al menos un producto o una promoción.' }
   const errPrecio = precioInvalido(items)
   if (errPrecio) return { error: errPrecio }
+  if (errManuales) return { error: errManuales }
 
   const supabase = await createClient()
   const { data, error } = await supabase.rpc('fn_guardar_items_pedido', {
     p_pedido_id: pedido_id,
-    p_items: [...items, ...promos],
+    p_items: [...items, ...promos, ...manuales],
   })
 
   if (error) {
     loguear('guardarItems', error)
-    return { error: error.message }
+    return { error: errorDeItems(error.message, manuales.length > 0) }
   }
 
   revalidatePath(`/panel/pedidos/${pedido_id}`)
