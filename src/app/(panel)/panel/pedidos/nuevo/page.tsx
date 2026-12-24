@@ -51,7 +51,7 @@ export default async function NuevoPedido() {
   // llegan después, mientras se elige el cliente.
   const precios = leerPreciosParaVender(supabase, Number(sede?.id ?? 0))
 
-  const [cliRes, vendRes, insumos, ofertas] = await Promise.all([
+  const [cliRes, vendRes, insumos, ofertas, promos] = await Promise.all([
     supabase
       .from('v_clientes')
       .select('id, nombre_contacto, whatsapp, direccion, sucursal_correo, ciudad, provincia, codigo_postal')
@@ -60,6 +60,7 @@ export default async function NuevoPedido() {
     supabase.from('v_para_vender').select(COLUMNAS_LISTA).eq('sede_id', sede?.id ?? 0).order('producto'),
     insumosParaVender(supabase, Number(sede?.id ?? 0)),
     ofertasVigentesPorSku(supabase),
+    leerPromocionesPanel(supabase),
   ])
 
   const clientes: OpcionCliente[] = (
@@ -96,7 +97,7 @@ export default async function NuevoPedido() {
     ),
     ...ordenarPor(insumos, (v) => v.producto, (v) => v.sku),
   ]
-  const promociones = (await leerPromocionesPanel(supabase)) ?? []
+  const promociones = promos ?? []
 
   return (
     <div className="max-w-4xl space-y-6">

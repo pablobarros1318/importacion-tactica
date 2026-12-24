@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { requireAdmin } from '@/lib/auth'
+import { GiradorDeEnlace } from '@/components/girador'
 import { createClient } from '@/lib/supabase/server'
 import { numero, pesos, fecha, haceCuanto } from '@/lib/format'
 
@@ -96,9 +97,10 @@ export default async function Pedidos({
         </div>
         <Link
           href="/panel/pedidos/nuevo"
-          className="rounded-md bg-stone-900 px-4 py-2 text-sm font-medium text-white hover:bg-stone-800"
+          className="inline-flex items-center gap-2 rounded-md bg-stone-900 px-4 py-2 text-sm font-medium text-white hover:bg-stone-800"
         >
           Nuevo pedido
+          <GiradorDeEnlace />
         </Link>
       </div>
 
