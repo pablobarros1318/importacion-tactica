@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useMemo, useState } from 'react'
 import { crearPedido, guardarItems, type EstadoPed } from '@/app/(panel)/panel/pedidos/acciones'
-import { pesos, numero, aNumero } from '@/lib/format'
+import { pesos, numero, aNumero, hoyLocal } from '@/lib/format'
 import { contar, precioEnPedido, type ConPrecio } from '@/lib/grupos-precio'
 import type { OfertaDeProducto } from '@/lib/ofertas'
 import { ComboBusqueda } from '@/components/combo-busqueda'
@@ -194,6 +194,7 @@ export function FormPedido({
   }
   const [entrega, setEntrega] = useState('retiro')
   const [clienteId, setClienteId] = useState('')
+  const [fecha, setFecha] = useState(hoyLocal)
 
   // El domicilio del cliente se completa solo, pero queda editable: puede
   // querer que se lo manden al trabajo esta vez.
@@ -236,7 +237,7 @@ export function FormPedido({
       <input type="hidden" name="promos" value={JSON.stringify(promosParaLaBase)} />
 
       {esNuevo && clientes && (
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-2">
           <label className="text-sm">
             <span className="mb-1 block font-medium">Cliente</span>
             <ComboBusqueda
@@ -275,8 +276,21 @@ export function FormPedido({
             </select>
           </label>
 
+          <label className="text-sm">
+            <span className="mb-1 block font-medium">Fecha del pedido</span>
+            <input
+              type="date"
+              name="fecha"
+              required
+              max={hoyLocal()}
+              value={fecha}
+              onChange={(e) => setFecha(e.target.value)}
+              className={campo}
+            />
+          </label>
+
           {entrega === 'envio' && (
-            <div className="sm:col-span-3">
+            <div className="sm:col-span-2">
               <CamposEnvioPedido
                 // La `key` rehace los campos cuando cambia el cliente elegido;
                 // sin eso quedarían los datos del cliente anterior.

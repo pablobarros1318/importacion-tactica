@@ -47,6 +47,7 @@ export default async function Pedidos({
   const { data, error } = await supabase
     .from('v_pedidos')
     .select('*')
+    .order('created_at', { ascending: false })
     .order('id', { ascending: false })
     .limit(100)
 

@@ -74,6 +74,14 @@ const FECHA = new Intl.DateTimeFormat('es-AR', {
   year: 'numeric',
 })
 
+/** Para las fechas sin hora: `new Date('2026-08-01')` es medianoche en UTC. */
+const FECHA_SOLA = new Intl.DateTimeFormat('es-AR', {
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+  timeZone: 'UTC',
+})
+
 const FECHA_HORA = new Intl.DateTimeFormat('es-AR', {
   day: '2-digit',
   month: '2-digit',
@@ -133,7 +141,7 @@ export const cantidadesLegibles = (mensaje: string): string =>
   )
 
 export const fecha = (iso: string | null | undefined) =>
-  iso ? FECHA.format(new Date(iso)) : '—'
+  iso ? (iso.length === 10 ? FECHA_SOLA : FECHA).format(new Date(iso)) : '—'
 
 export const fechaHora = (iso: string | null | undefined) =>
   iso ? FECHA_HORA.format(new Date(iso)) : '—'

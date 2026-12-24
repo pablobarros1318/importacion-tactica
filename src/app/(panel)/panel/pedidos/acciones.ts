@@ -6,7 +6,7 @@ import { redirect } from 'next/navigation'
 import { after } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { requireAdmin } from '@/lib/auth'
-import { aNumero, cantidadesLegibles } from '@/lib/format'
+import { aNumero, cantidadesLegibles, fecha as fechaLegible, hoyLocal } from '@/lib/format'
 import { getOrigen } from '@/lib/url'
 import { esProveedor } from '@/lib/envios'
 import { correoConfigurado } from '@/lib/correo'
@@ -79,6 +79,20 @@ function precioInvalido(items: ReturnType<typeof leerItems>) {
   return malo ? `Revisá el precio de ${malo.sku}: tiene que ser un número mayor a cero.` : null
 }
 
+/** Devuelve el problema con la fecha elegida, o null si sirve. */
+function fechaInvalida(fecha: string): string | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return 'Elegí la fecha del pedido.'
+  if (fecha > hoyLocal()) return 'La fecha del pedido no puede ser futura.'
+  return null
+}
+
+/** PGRST202: la función no existe, o sea que la base quedó atrás de la app. */
+function errorDeFecha(error: { code: string; message: string }): string {
+  return error.code === 'PGRST202'
+    ? 'Para usar otra fecha falta correr supabase/fecha-pedido.sql en Supabase.'
+    : error.message
+}
+
 export async function crearPedido(
   _prev: EstadoPed,
   formData: FormData,
@@ -91,6 +105,7 @@ export async function crearPedido(
   const envio = leerEnvioPedido(formData)
   const items = leerItems(formData)
   const promos = leerPromos(formData)
+  const fecha = String(formData.get('fecha') ?? '') || hoyLocal()
   const valores = {
     observaciones: String(formData.get('observaciones') ?? ''),
     ...envio,
@@ -101,13 +116,15 @@ export async function crearPedido(
     return { error: 'Cargá al menos un producto o una promoción.', valores }
   const errPrecio = precioInvalido(items)
   if (errPrecio) return { error: errPrecio, valores }
+  const errFecha = fechaInvalida(fecha)
+  if (errFecha) return { error: errFecha, valores }
   if (metodo_entrega === 'envio') {
     const falta = validarEnvioPedido(envio)
     if (falta) return { error: falta, valores }
   }
 
   const supabase = await createClient()
-  const { data, error } = await supabase.rpc('fn_crear_pedido_con_envio', {
+  const datos = {
     p_cliente_id: cliente_id,
     p_sede_id: sede_id,
     p_items: [...items, ...promos],
@@ -116,11 +133,15 @@ export async function crearPedido(
     p_envio: metodo_entrega === 'envio' ? envio : null,
     p_observaciones: String(formData.get('observaciones') ?? '').trim() || null,
     p_usuario_id: perfil.id,
-  })
+  }
+  const { data, error } =
+    fecha === hoyLocal()
+      ? await supabase.rpc('fn_crear_pedido_con_envio', datos)
+      : await supabase.rpc('fn_crear_pedido_con_fecha', { ...datos, p_fecha: fecha })
 
   if (error) {
     loguear('crearPedido', error)
-    return { error: error.message, valores }
+    return { error: fecha === hoyLocal() ? error.message : errorDeFecha(error), valores }
   }
 
   revalidatePath('/panel/pedidos')
@@ -131,6 +152,34 @@ export async function crearPedido(
     .maybeSingle<{ id: number }>()
 
   redirect(`/panel/pedidos/${fila?.id ?? ''}?nuevo=1`)
+}
+
+/** Corregir el día del pedido. No toca precios, stock, pagos ni la entrega. */
+export async function cambiarFecha(
+  _prev: EstadoPed,
+  formData: FormData,
+): Promise<EstadoPed> {
+  await requireAdmin()
+  const pedido_id = Number(formData.get('pedido_id'))
+  const fecha = String(formData.get('fecha') ?? '')
+  const errFecha = fechaInvalida(fecha)
+  if (errFecha) return { error: errFecha }
+
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('fn_cambiar_fecha_pedido', {
+    p_pedido_id: pedido_id,
+    p_fecha: fecha,
+  })
+  if (error) {
+    loguear('cambiarFecha', error)
+    return { error: errorDeFecha(error) }
+  }
+
+  revalidatePath(`/panel/pedidos/${pedido_id}`)
+  revalidatePath('/panel/pedidos')
+  revalidatePath('/panel/cuentas', 'layout')
+  revalidatePath('/panel')
+  return { ok: `Fecha cambiada al ${fechaLegible(fecha)}.` }
 }
 
 export async function guardarItems(

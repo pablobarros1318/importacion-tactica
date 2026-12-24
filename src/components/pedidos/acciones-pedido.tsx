@@ -3,6 +3,7 @@
 import { useActionState, useState } from 'react'
 import {
   cambiarEstado,
+  cambiarFecha,
   agregarPago,
   quitarPago,
   corregirCobro,
@@ -15,7 +16,7 @@ import {
   sacarDeCuenta,
   type EstadoPed,
 } from '@/app/(panel)/panel/pedidos/acciones'
-import { pesos, aNumero, fechaHora } from '@/lib/format'
+import { pesos, aNumero, fechaHora, hoyLocal } from '@/lib/format'
 import { PROVEEDORES_ENVIO } from '@/lib/envios'
 import { CampoDecimal } from '@/components/campo-decimal'
 
@@ -1167,6 +1168,63 @@ export function FormSeguimiento({
           Cerrar
         </button>
       </div>
+    </form>
+  )
+}
+
+/** El día del pedido, para los que se cargan después. Cerrado hasta que hace falta. */
+export function FormFecha({ pedidoId, fecha }: { pedidoId: number; fecha: string }) {
+  const [res, accion, pendiente] = useActionState(cambiarFecha, inicial)
+  const [abierto, setAbierto] = useState(false)
+  const [valor, setValor] = useState(fecha)
+
+  if (!abierto) {
+    return (
+      <button
+        type="button"
+        onClick={() => setAbierto(true)}
+        className="mt-1 text-xs text-stone-500 underline underline-offset-4 hover:text-stone-900"
+      >
+        Cambiar la fecha
+      </button>
+    )
+  }
+
+  return (
+    <form action={accion} className="mt-2 flex flex-wrap items-center gap-2">
+      <input type="hidden" name="pedido_id" value={pedidoId} />
+      <input
+        type="date"
+        name="fecha"
+        required
+        max={hoyLocal()}
+        value={valor}
+        onChange={(e) => setValor(e.target.value)}
+        aria-label="Fecha del pedido"
+        className="rounded-md border border-stone-300 px-2.5 py-1.5 text-sm outline-none focus:border-stone-900"
+      />
+      <button
+        type="submit"
+        disabled={pendiente || valor === fecha}
+        className="rounded-md border border-stone-300 px-3 py-1.5 text-sm font-medium hover:bg-stone-50 disabled:opacity-60"
+      >
+        {pendiente ? 'Guardando…' : 'Guardar'}
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          setValor(fecha)
+          setAbierto(false)
+        }}
+        className="px-2 py-1.5 text-sm text-stone-500 hover:text-stone-900"
+      >
+        Cancelar
+      </button>
+      {res.error && (
+        <p role="alert" className="w-full text-sm text-red-700">
+          {res.error}
+        </p>
+      )}
     </form>
   )
 }

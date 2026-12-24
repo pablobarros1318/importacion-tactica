@@ -19,6 +19,7 @@ import {
   FormDarACuenta,
   BotonSacarDeCuenta,
   BotonArmados,
+  FormFecha,
   FormSede,
   FormSeguimiento,
   FormCostoEnvio,
@@ -53,7 +54,8 @@ type Pedido = {
   stock_reservado: boolean
   observaciones: string | null
   motivo_cancelacion: string | null
-  created_at: string
+  /** El día del pedido en Argentina, 'YYYY-MM-DD'. */
+  fecha: string
   entregado_at: string | null
   cliente_id: number
   cliente: string
@@ -370,8 +372,9 @@ export default async function DetallePedido({
         <p className="mt-1 text-sm text-stone-500">
           {p.cliente} · {p.sede} · {p.canal} ·{' '}
           {p.metodo_entrega === 'envio' ? `correo a ${p.direccion_envio}` : 'retira'} ·{' '}
-          {fecha(p.created_at.slice(0, 10))}
+          {fecha(p.fecha)}
         </p>
+        <FormFecha key={p.fecha} pedidoId={pedidoId} fecha={p.fecha} />
         {p.observaciones && (
           <p className="mt-1 text-sm text-stone-600">{p.observaciones}</p>
         )}
