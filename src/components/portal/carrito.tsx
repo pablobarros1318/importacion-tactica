@@ -9,11 +9,12 @@ import { Destello, Monograma } from '@/components/marca'
 import { ContadorCantidad } from '@/components/portal/contador-cantidad'
 import { EstimacionEnvio, type DestinoEnvio } from '@/components/portal/estimacion-envio'
 import { ponerPromo, useCesta, type LineaPromo } from '@/components/portal/use-cesta'
+import { CartelOferta, PrecioTachado } from '@/components/portal/precio-oferta'
 import { ElegirPromo } from '@/components/portal/promociones'
 import { vaciarCarrito } from '@/lib/carrito'
 import { pesos } from '@/lib/format'
 import { armarEnvio, type Renglon } from '@/lib/peso-envio'
-import { grupoDe, proximoEscalon } from '@/lib/grupos-precio'
+import { conQuienSuma } from '@/lib/grupos-precio'
 import { urlDeFoto } from '@/lib/imagenes'
 import { cantidad as enUnidad, esGranel, precioPorUnidad } from '@/lib/unidades'
 import { fichas, type Categoria, type FotosCategoria, type Producto } from '@/lib/vidriera'
@@ -171,9 +172,9 @@ export function Carrito({
             {lineas.map((l) => {
               const foto = urlDeFoto(l.p.foto) ?? urlDeFoto(fotoDeGrupo.get(l.p.sku))
               const nombre = l.p.nombre_corto ?? l.p.producto
-              const grupo = grupoDe(l.p)
+              const grupo = conQuienSuma(l.p)
               const cerca =
-                l.pres || avisados.has(grupo) ? null : proximoEscalon(l.p, cesta.delGrupo(l.p))
+                l.pres || avisados.has(grupo) ? null : cesta.proximo(l.p)
               if (!l.pres) avisados.add(grupo)
 
               return (
@@ -198,12 +199,18 @@ export function Carrito({
                       <div className="min-w-0">
                         <p className="text-sm font-medium text-tinta">{nombre}</p>
                         <p className="mt-0.5 text-xs text-tinta-suave">
+                          {l.visto && <PrecioTachado visto={l.visto} unidad={l.p.unidad} />}
                           {l.pres
                             ? `Paquete de ${enUnidad(Number(l.pres.contenido), l.p.unidad)} · ${pesos(l.precio)}`
                             : `${precioPorUnidad(l.precio, l.p.unidad)}${
                                 esGranel(l.p.unidad) ? '' : ' c/u'
                               }`}
                         </p>
+                        {l.visto?.enOferta && l.p.oferta && (
+                          <p className="mt-1">
+                            <CartelOferta oferta={l.p.oferta} />
+                          </p>
+                        )}
                       </div>
                       <p className="shrink-0 text-sm font-semibold tabular-nums text-tinta">
                         {pesos(l.subtotal)}
@@ -227,7 +234,11 @@ export function Carrito({
                     {cerca && (
                       <p className="mt-2 text-xs text-oro-oscuro">
                         Con {enUnidad(cerca.faltan, l.p.unidad)} más
-                        {l.p.agrupa_cantidades && l.p.hermanas_de_grupo > 1 ? ' de esta línea' : ''}{' '}
+                        {l.p.oferta
+                          ? ' de esta promoción'
+                          : l.p.agrupa_cantidades && l.p.hermanas_de_grupo > 1
+                            ? ' de esta línea'
+                            : ''}{' '}
                         te queda a {precioPorUnidad(cerca.precio, l.p.unidad)}.
                       </p>
                     )}

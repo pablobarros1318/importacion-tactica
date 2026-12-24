@@ -6,12 +6,14 @@ import { ordenarPor } from '@/lib/orden'
 import { leerPromocionesPanel, type PromoPanel } from '@/lib/promociones-panel'
 import { FormPromocion, type VarianteElegible } from '@/components/promociones/form-promocion'
 import { leerNovedadesPanel, SeccionNovedades } from '@/components/promociones/seccion-novedades'
+import { SeccionOfertas } from '@/components/promociones/seccion-ofertas'
+import { leerOfertasPanel } from '@/lib/ofertas-panel'
 import { borrarPromocion, cambiarActiva } from './acciones'
 
 export const metadata = { title: 'Promociones y novedades' }
 
 /** En qué está una promo, dicho como se lee: prendida no alcanza si ya venció. */
-function situacion(p: PromoPanel): { texto: string; clase: string } {
+function situacion(p: Pick<PromoPanel, 'activa' | 'desde' | 'hasta'>): { texto: string; clase: string } {
   const ahora = Date.now()
   if (!p.activa) return { texto: 'Apagada', clase: 'bg-stone-100 text-stone-600' }
   if (p.desde && new Date(p.desde).getTime() > ahora)
@@ -43,15 +45,17 @@ export default async function Promociones({
     editar?: string
     nueva?: string
     creada?: string
+    oferta?: string
+    ofertaGuardada?: string
     novedad?: string
     novedadCreada?: string
   }>
 }) {
   await requireAdmin()
-  const { editar, nueva, creada, novedad, novedadCreada } = await searchParams
+  const { editar, nueva, creada, oferta, ofertaGuardada, novedad, novedadCreada } = await searchParams
   const supabase = await createClient()
 
-  const [promos, catRes, novedades] = await Promise.all([
+  const [promos, catRes, novedades, ofertas] = await Promise.all([
     leerPromocionesPanel(supabase),
     supabase
       .from('v_catalogo_admin')
@@ -59,6 +63,7 @@ export default async function Promociones({
       .neq('clase', 'insumo')
       .eq('activo', true),
     leerNovedadesPanel(supabase),
+    leerOfertasPanel(supabase),
   ])
 
   if (promos === null) {
@@ -92,11 +97,21 @@ export default async function Promociones({
 
   return (
     <div className="max-w-5xl space-y-6">
+      <h1 className="text-xl font-semibold tracking-tight">Promociones</h1>
+
+      <SeccionOfertas
+        ofertas={ofertas}
+        variantes={variantes}
+        editar={oferta}
+        guardada={ofertaGuardada === '1'}
+        situacion={situacion}
+      />
+
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight">Promociones</h1>
+          <h2 className="text-lg font-semibold tracking-tight">Packs y combos</h2>
           <p className="mt-1 max-w-2xl text-sm text-stone-500">
-            Ofertas, liquidaciones y combos con precio fijo por paquete. No cambian el precio de
+            Uno o varios productos juntos, con precio fijo por paquete. No cambian el precio de
             lista de los productos: cuando la apagás, todo vuelve a lo de siempre.
           </p>
         </div>
@@ -105,7 +120,7 @@ export default async function Promociones({
             href="/panel/promociones?nueva=1"
             className="rounded-md bg-stone-900 px-4 py-2 text-sm font-medium text-white hover:bg-stone-800"
           >
-            + Nueva promoción
+            + Nuevo pack o combo
           </Link>
         )}
       </div>
@@ -122,7 +137,7 @@ export default async function Promociones({
       {conForm && (
         <section className="rounded-lg border border-stone-200 bg-white px-4 py-4">
           <div className="mb-4 flex items-center justify-between gap-3">
-            <h2 className="font-medium">{editando ? `Editar: ${editando.nombre}` : 'Nueva promoción'}</h2>
+            <h2 className="font-medium">{editando ? `Editar: ${editando.nombre}` : 'Nuevo pack o combo'}</h2>
             <Link
               href="/panel/promociones"
               className="text-sm text-stone-500 underline-offset-4 hover:text-stone-900 hover:underline"
@@ -136,7 +151,7 @@ export default async function Promociones({
 
       {promos.length === 0 ? (
         <p className="rounded-lg border border-dashed border-stone-300 bg-white px-6 py-12 text-center text-sm text-stone-500">
-          Todavía no hay promociones. Creá la primera con «Nueva promoción».
+          Todavía no hay packs ni combos. Creá el primero con «Nuevo pack o combo».
         </p>
       ) : (
         <ul className="divide-y divide-stone-100 rounded-lg border border-stone-200 bg-white">

@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { pesos, numero } from '@/lib/format'
 import { urlDeFoto } from '@/lib/imagenes'
-import { precioSegunGrupo, proximoEscalon } from '@/lib/grupos-precio'
+import { conQuienSuma } from '@/lib/grupos-precio'
 import {
   cantidad as enUnidad,
   cantidadLarga,
@@ -16,12 +16,14 @@ import {
   comoCadaUno,
   etiquetaCorta,
   type Cesta,
+  type Escala,
   type Ficha,
   type Producto,
 } from '@/lib/vidriera'
 import { valorAtributo, valoresDe } from '@/lib/arbol-variantes'
 import { Monograma } from '@/components/marca'
 import { ContadorCantidad } from '@/components/portal/contador-cantidad'
+import { CartelOferta, PrecioTachado } from '@/components/portal/precio-oferta'
 import { ConsultarIngreso } from '@/components/portal/consultar-ingreso'
 
 /**
@@ -124,7 +126,7 @@ export function FichaProducto({
   const enPaquetes = (v.presentaciones ?? []).length > 0
   const pres = cesta.presentacionDe(v)
   const minimo = cesta.minimoDe(v)
-  const enGrupo = cesta.delGrupo(v)
+  const visto = cesta.visible(v)
 
   return (
     // El SKU que se está mirando queda anotado en el nodo: es lo que cambian
@@ -302,17 +304,20 @@ export function FichaProducto({
           })}
 
           <div>
+            {v.oferta && (
+              <p className="mb-1.5">
+                <CartelOferta oferta={v.oferta} />
+              </p>
+            )}
             <p className="text-2xl font-semibold tabular-nums text-tinta">
+              {!enPaquetes && <PrecioTachado visto={visto} unidad={v.unidad} />}
               {enPaquetes
                 ? pesos(Number(pres?.precio ?? 0))
                 : /* Con el carrito vacío se muestra el precio del mínimo, que
                      es lo que va a pagar quien pida lo menos posible. Mostrar
                      el de una unidad sería anunciar un precio que nadie puede
                      conseguir. */
-                  precioPorUnidad(
-                    enGrupo > 0 ? cesta.precioDe(v) : precioSegunGrupo(v, minimo),
-                    v.unidad,
-                  )}
+                  precioPorUnidad(visto.precio, v.unidad)}
               {!enPaquetes && (
                 <span className="ml-1 text-sm font-normal text-tinta-suave">
                   {esGranel(v.unidad) ? `el ${v.unidad === 'gramo' ? 'gramo' : 'ml'}` : 'c/u'}
@@ -331,7 +336,7 @@ export function FichaProducto({
             )}
           </div>
 
-          <Escalones p={v} enGrupo={enGrupo} />
+          <Escalones p={v} cesta={cesta} />
 
           <p
             className={[
@@ -401,7 +406,12 @@ export function FichaProducto({
           if (enVista.length === 0) return null
           // Con el precio de lo que se está mirando: cada tamaño tiene el suyo.
           const guia = enVista.includes(v) ? v : enVista[0]
-          const cerca = g.agrupa ? proximoEscalon(guia, total) : null
+          // Si algunas están en promoción y otras no, cuentan aparte para el
+          // precio: el aviso baja a cada renglón.
+          const juntas = new Set(g.variantes.map(conQuienSuma)).size === 1
+          // En promoción suman entre sí aunque su línea no sume.
+          const suman = juntas && (g.agrupa || !!primera.oferta)
+          const cerca = suman ? cesta.proximo(guia) : null
           const minGrupo = Math.max(...g.variantes.map((x) => cesta.minimoDe(x)))
           const falta = g.agrupa && total > 0 && total < minGrupo ? minGrupo - total : 0
 
@@ -424,9 +434,11 @@ export function FichaProducto({
                     al menos{' '}
                     {numero(Math.min(...g.variantes.map((x) => cesta.minimoVariante(x))))} de
                     cada una
+                    {!juntas && ' · para el precio, las que están en promoción cuentan aparte'}
                   </span>
                 ) : (
-                  !g.agrupa && (
+                  !g.agrupa &&
+                  !suman && (
                     <span className="text-xs text-tinta-suave">
                       cada uno cuenta por separado
                     </span>
@@ -478,7 +490,7 @@ export function FichaProducto({
                     // Cuando el bloque no suma, el aviso del escalón no puede
                     // ir en el encabezado —cada color tiene el suyo—, así que
                     // baja al renglón.
-                    solo={!g.agrupa}
+                    solo={!suman}
                     activa={x.sku === activa}
                     mirar={() => elegir(x.sku)}
                   />
@@ -531,7 +543,7 @@ function Recuadro({
   // el carrito vacío, el del mínimo.
   const precios = suyas
     .filter((y) => (y.presentaciones ?? []).length === 0)
-    .map((y) => (cesta.delGrupo(y) > 0 ? cesta.precioDe(y) : precioSegunGrupo(y, cesta.minimoDe(y))))
+    .map((y) => cesta.visible(y).precio)
   const barato = Math.min(...precios)
 
   return (
@@ -570,11 +582,48 @@ function Recuadro({
 }
 
 /** Los escalones de precio, marcando el que se está pagando. */
-function Escalones({ p, enGrupo }: { p: Producto; enGrupo: number }) {
-  const escalas = p.escalas ?? []
-  if ((p.presentaciones ?? []).length > 0 || escalas.length < 2) return null
-  const granel = esGranel(p.unidad)
+function Escalones({ p, cesta }: { p: Producto; cesta: Cesta }) {
+  if ((p.presentaciones ?? []).length > 0) return null
+  const { enOferta } = cesta.visible(p)
+  // Los de lista se marcan sólo si son los que se están pagando.
+  const paraLista = enOferta ? 0 : p.oferta ? cesta.delGrupo(p) : cesta.cuentaPara(p)
 
+  return (
+    <div className="space-y-1.5">
+      {p.oferta && (
+        <div>
+          <p className="mb-1 text-xs font-medium text-red-700">Precios en promoción</p>
+          <Tramos
+            escalas={p.oferta.escalas}
+            unidad={p.unidad}
+            enGrupo={enOferta ? cesta.cuentaPara(p) : 0}
+          />
+          <p className="mt-1 text-[11px] text-tinta-suave">
+            Suma con los productos de esta promoción; no cuenta para el escalón de precio de los
+            demás.
+          </p>
+        </div>
+      )}
+      {(p.escalas ?? []).length > 1 && (
+        <div>
+          {p.oferta && <p className="mb-1 text-xs text-tinta-suave">Precios de lista</p>}
+          <Tramos escalas={p.escalas ?? []} unidad={p.unidad} enGrupo={paraLista} />
+        </div>
+      )}
+    </div>
+  )
+}
+
+function Tramos({
+  escalas,
+  unidad,
+  enGrupo,
+}: {
+  escalas: Escala[]
+  unidad: Producto['unidad']
+  enGrupo: number
+}) {
+  const granel = esGranel(unidad)
   return (
     <ul className="flex flex-wrap gap-1.5">
       {escalas.map((e) => {
@@ -593,8 +642,8 @@ function Escalones({ p, enGrupo }: { p: Producto; enGrupo: number }) {
                 : 'border-arena text-tinta-suave',
             ].join(' ')}
           >
-            {granel ? enUnidad(Number(e.desde), p.unidad) : numero(Number(e.desde))}+{' '}
-            {precioPorUnidad(Number(e.precio), p.unidad)}
+            {granel ? enUnidad(Number(e.desde), unidad) : numero(Number(e.desde))}+{' '}
+            {precioPorUnidad(Number(e.precio), unidad)}
           </li>
         )
       })}
@@ -628,9 +677,10 @@ function Renglon({
   const enPaquetes = paquetes.length > 0
   const pres = cesta.presentacionDe(p)
   const foto = urlDeFoto(p.foto)
-  const precio = enPaquetes ? Number(pres?.precio ?? 0) : cesta.precioDe(p)
+  const visto = cesta.visible(p)
+  const precio = enPaquetes ? Number(pres?.precio ?? 0) : visto.precio
   const subtotal = precio * enCarrito
-  const cerca = enPaquetes ? null : proximoEscalon(p, cesta.delGrupo(p))
+  const cerca = enPaquetes ? null : cesta.proximo(p)
 
   return (
     <li
@@ -686,6 +736,7 @@ function Renglon({
       </div>
 
       <p className="w-24 text-right text-sm tabular-nums text-tinta">
+        {!enPaquetes && <PrecioTachado visto={visto} unidad={p.unidad} />}
         {enPaquetes ? pesos(precio) : precioPorUnidad(precio, p.unidad)}
       </p>
 

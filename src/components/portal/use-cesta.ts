@@ -20,11 +20,14 @@ import {
 } from '@/lib/promociones'
 import { numero } from '@/lib/format'
 import {
-  cantidadesPorGrupo,
+  cantidadQueCuenta,
+  contar,
   faltaParaElMinimo,
   grupoDe,
   minimoDeVariante,
-  precioSegunGrupo,
+  precioEnPedido,
+  precioSolo,
+  proximoEnPedido,
 } from '@/lib/grupos-precio'
 import { cantidadLarga, esGranel, normalizar } from '@/lib/unidades'
 import type { Categoria, Cesta, Presentacion, Producto } from '@/lib/vidriera'
@@ -184,14 +187,20 @@ export function useCesta(
    * El escalón no lo decide el renglón sino el grupo entero: 3 de un color y 5
    * de otro son 8 del mismo decant de 5 ml. Quién va con quién lo dice la base
    * en `grupo_precio`, que ya viene resuelto en cada renglón de la vidriera.
+   *
+   * Lo que está en oferta se cuenta aparte: ver `contar`.
    */
-  const porGrupo = useMemo(
-    () => cantidadesPorGrupo(sueltos, productos),
+  const cuenta = useMemo(
+    () => contar(sueltos, productos),
     [sueltos, productos],
   )
 
-  const delGrupo = (p: Producto) => porGrupo.get(grupoDe(p)) ?? 0
-  const precioDe = (p: Producto) => precioSegunGrupo(p, delGrupo(p))
+  const delGrupo = (p: Producto) => cuenta.linea.get(grupoDe(p)) ?? 0
+  const cuentaPara = (p: Producto) => cantidadQueCuenta(p, cuenta)
+  const precioDe = (p: Producto) => precioEnPedido(p, cuenta).precio
+  const visible = (p: Producto) =>
+    cuentaPara(p) > 0 ? precioEnPedido(p, cuenta) : precioSolo(p, minimoDe(p))
+  const proximo = (p: Producto) => proximoEnPedido(p, cuenta)
 
   const cesta: Cesta = {
     carrito,
@@ -200,6 +209,9 @@ export function useCesta(
     poner,
     delGrupo,
     precioDe,
+    visible,
+    cuentaPara,
+    proximo,
     presentacionDe,
     minimoDe,
     minimoVariante,
@@ -222,25 +234,28 @@ export function useCesta(
               paquetes: r.paquetes,
               cantidad: r.paquetes * Number(pres.contenido),
               precio: Number(pres.precio),
+              visto: null,
               subtotal: r.paquetes * Number(pres.precio),
             }
           }
 
           // Se calcula acá adentro y no con `precioDe` para que la dependencia
-          // de `porGrupo` quede a la vista: si no, el memo se quedaría con
+          // de `cuenta` quede a la vista: si no, el memo se quedaría con
           // precios viejos cuando cambia otro renglón del mismo grupo.
-          const precio = precioSegunGrupo(p, porGrupo.get(grupoDe(p)) ?? 0)
+          const visto = precioEnPedido(p, cuenta)
+          const precio = visto.precio
           return {
             p,
             pres: null,
             paquetes: r.paquetes,
             cantidad: r.paquetes,
             precio,
+            visto,
             subtotal: precio * r.paquetes,
           }
         })
         .filter((x): x is NonNullable<typeof x> => x !== null),
-    [carrito, productos, porGrupo],
+    [carrito, productos, cuenta],
   )
 
   const total =

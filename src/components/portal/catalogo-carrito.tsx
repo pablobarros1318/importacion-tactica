@@ -4,15 +4,11 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { pesos, numero } from '@/lib/format'
 import { urlDeFoto } from '@/lib/imagenes'
-import {
-  precioSegunGrupo,
-  proximoEscalon,
-} from '@/lib/grupos-precio'
+import { conQuienSuma, precioSolo, type PrecioVisto } from '@/lib/grupos-precio'
 import {
   bloques,
   comoElegir,
   fichas,
-  grupoDeVariante,
   type Cesta,
   type Ficha,
   type FotosCategoria,
@@ -29,6 +25,7 @@ import { Monograma } from '@/components/marca'
 import { useCesta } from '@/components/portal/use-cesta'
 import { FichaProducto } from '@/components/portal/ficha-producto'
 import { ContadorCantidad } from '@/components/portal/contador-cantidad'
+import { CartelOferta, PrecioTachado } from '@/components/portal/precio-oferta'
 import { ConsultarIngreso } from '@/components/portal/consultar-ingreso'
 import { MAS_VENDIDOS, MenuRubros, RUBRO_PROMOS, lineasDe } from '@/components/portal/menu-rubros'
 import { Revelar, retrasoDe, useRevelar } from '@/components/portal/revelar'
@@ -53,11 +50,14 @@ type Orden = 'destacados' | 'precio-asc' | 'precio-desc' | 'nombre'
  * usa el mismo, para que el orden coincida con lo que se lee.
  */
 function arranques(ficha: Ficha, minimoDe: (p: Producto) => number): number[] {
-  return ficha.variantes.map((x) =>
-    (x.presentaciones ?? []).length > 0
-      ? Number((x.presentaciones ?? [])[0]?.precio ?? 0)
-      : precioSegunGrupo(x, minimoDe(x)),
-  )
+  return ficha.variantes.map((x) => arranque(x, minimoDe).precio)
+}
+
+function arranque(x: Producto, minimoDe: (p: Producto) => number): PrecioVisto {
+  const paquete = (x.presentaciones ?? [])[0]
+  if (!paquete) return precioSolo(x, minimoDe(x))
+  const precio = Number(paquete.precio ?? 0)
+  return { precio, lista: precio, enOferta: false }
 }
 
 /**
@@ -114,6 +114,12 @@ export function CatalogoCarrito({
     () => promociones.map((p) => verPromocion(p, productos)).filter((v) => v.armable),
     [promociones, productos],
   )
+  // Los productos con escalones promocionales prendidos, en sus tarjetas.
+  const enOferta = useMemo(
+    () => fichas(productos.filter((p) => p.oferta), fotosCategoria),
+    [productos, fotosCategoria],
+  )
+  const hayPromos = promos.length > 0 || enOferta.length > 0
   const { minimoDe } = cesta
   // La categoría elegida. `null` es "todo", `MAS_VENDIDOS` es la lista de
   // los más vendidos y `RUBRO_PROMOS` las promociones. Guardamos la hoja: el camino hasta ella se reconstruye solo.
@@ -191,21 +197,23 @@ export function CatalogoCarrito({
     [mirando, todas],
   )
 
-  // Las otras tarjetas de su línea: las que tienen alguna variante en el mismo
-  // grupo de precio que ésta. Sólo si el grupo suma (`agrupa_cantidades`): si
+  // Las otras tarjetas con las que suma para el precio: las de su línea o, si
+  // está en oferta, las de la misma oferta. Sólo si el grupo suma (`agrupa_cantidades`): si
   // cada una cuenta sola, ofrecer "combinarlos" sería prometer un precio que
   // la base no va a cobrar. Las que tienen stock primero.
   const combinables = useMemo(() => {
     if (!ficha) return []
     const grupos = new Set(
-      ficha.variantes.filter((v) => v.agrupa_cantidades).map(grupoDeVariante),
+      ficha.variantes.filter((v) => v.oferta || v.agrupa_cantidades).map(conQuienSuma),
     )
     if (grupos.size === 0) return []
     return todas
       .filter(
         (f) =>
           f.clave !== ficha.clave &&
-          f.variantes.some((v) => v.agrupa_cantidades && grupos.has(grupoDeVariante(v))),
+          f.variantes.some(
+            (v) => (v.oferta || v.agrupa_cantidades) && grupos.has(conQuienSuma(v)),
+          ),
       )
       .sort((a, b) => Number(b.hayStock) - Number(a.hayStock))
   }, [ficha, todas])
@@ -245,6 +253,26 @@ export function CatalogoCarrito({
         .filter((l) => l.cuantas > 0),
     [categorias, todas, fotosCategoria],
   )
+
+  /** Abre la ficha del producto, ya parada en esta variante. */
+  const abrirVariante = (sku: string) => {
+    const pieza = todas.find((t) => t.variantes.some((x) => x.sku === sku))
+    if (!pieza) return
+    setAbrirEn(sku)
+    setMirando(pieza.clave)
+    irALaTienda()
+  }
+
+  const tarjetasEnOferta = (desde = 0) =>
+    enOferta.map((f, i) => (
+      <Tarjeta
+        key={`oferta-${f.clave}`}
+        ficha={f}
+        cesta={cesta}
+        orden={desde + i}
+        entrar={() => abrirVariante(f.portada.sku)}
+      />
+    ))
 
   /** Baja hasta la tienda: la fila de más vendidos y los anuncios quedan arriba. */
   const irALaTienda = (id = 'grilla') =>
@@ -294,21 +322,24 @@ export function CatalogoCarrito({
       {/* La primera fila, lo primero que se ve al pasar la portada. Si hay
           promociones, son ellas, con el banner de novedades pegado abajo (lo
           que las anuncia). Si no hay, los más vendidos, como siempre. */}
-      {promos.length > 0 ? (
+      {hayPromos ? (
         <>
           <CarruselFila
             id="promociones"
             antetitulo="Ofertas y combos"
             titulo="Promociones"
-            bajada="Precio especial por paquete, mientras duren"
+            bajada="Precios especiales, mientras duren"
             verTodos={() => {
               setRubro(RUBRO_PROMOS)
               setMirando(null)
               irALaTienda('productos')
             }}
-            items={promos.map((v, i) => (
-              <TarjetaPromo key={v.promo.id} vista={v} orden={i} elegir={() => setEligiendo(v)} />
-            ))}
+            items={[
+              ...promos.map((v, i) => (
+                <TarjetaPromo key={v.promo.id} vista={v} orden={i} elegir={() => setEligiendo(v)} />
+              )),
+              ...tarjetasEnOferta(promos.length),
+            ]}
           />
           {eligiendo && <ElegirPromo vista={eligiendo} cerrar={() => setEligiendo(null)} />}
           {novedades}
@@ -331,15 +362,7 @@ export function CatalogoCarrito({
                 ficha={f}
                 cesta={cesta}
                 orden={i}
-                entrar={() => {
-                  // Abre la ficha del producto, ya parada en esta variante.
-                  const sku = f.variantes[0].sku
-                  const piezas = todas.filter((t) => t.variantes.some((x) => x.sku === sku))
-                  if (piezas.length === 0) return
-                  setAbrirEn(sku)
-                  setMirando(piezas[0].clave)
-                  irALaTienda()
-                }}
+                entrar={() => abrirVariante(f.variantes[0].sku)}
               />
             ))}
           />
@@ -367,7 +390,7 @@ export function CatalogoCarrito({
           categorias={categorias}
           fichas={todas}
           hayMasVendidos={masVendidos.length > 0}
-          hayPromos={promos.length > 0}
+          hayPromos={hayPromos}
           rubro={rubro}
           elegir={(v) => {
             setRubro(v)
@@ -387,16 +410,23 @@ export function CatalogoCarrito({
                 <div className="mb-5 border-b border-arena pb-3">
                   <h2 className="titulo text-2xl text-tinta">Promociones</h2>
                   <p className="text-xs text-tinta-suave">
-                    {numero(promos.length)} {promos.length === 1 ? 'promoción' : 'promociones'} ·
-                    precio especial por paquete
+                    Precios especiales, mientras duren
                   </p>
                 </div>
-                {promos.length === 0 ? (
+                {!hayPromos && (
                   <p className="rounded-lg border border-dashed border-arena px-6 py-16 text-center text-sm text-tinta-suave">
                     Hoy no hay promociones. Volvé pronto.
                   </p>
-                ) : (
-                  <GrillaPromociones vistas={promos} />
+                )}
+                {promos.length > 0 && <GrillaPromociones vistas={promos} />}
+                {enOferta.length > 0 && (
+                  <div
+                    className={`grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 sm:gap-x-5 sm:gap-y-8 lg:grid-cols-4 xl:grid-cols-5 ${
+                      promos.length > 0 ? 'mt-8' : ''
+                    }`}
+                  >
+                    {tarjetasEnOferta()}
+                  </div>
                 )}
               </>
             ) : ficha ? (
@@ -417,8 +447,9 @@ export function CatalogoCarrito({
                   <section data-combinables className="mt-12 border-t border-arena pt-8">
                     <h3 className="titulo text-xl text-tinta">También podés combinarlos con</h3>
                     <p className="mt-1 text-sm text-tinta-suave">
-                      Son de la misma línea: las cantidades suman juntas para el mínimo y
-                      para el escalón de precio.
+                      {ficha.variantes.some((v) => v.oferta)
+                        ? 'Las cantidades suman juntas para llegar al mejor precio.'
+                        : 'Son de la misma línea: las cantidades suman juntas para el mínimo y para el escalón de precio.'}
                     </p>
                     <div className="mt-5 grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 sm:gap-x-5 sm:gap-y-8 lg:grid-cols-4 xl:grid-cols-5">
                       {combinables.map((f, i) => (
@@ -867,8 +898,15 @@ function Tarjeta({
   const unidad: Unidad = p.unidad
   // El precio por unidad que muestra la tarjeta (el de lo que ya hay en el
   // carrito, si hay; si no, el de arranque).
-  const precioVisible = una && cesta.delGrupo(una) > 0 ? cesta.precioDe(una) : barato
-  const cerca = una && !enPaquetes ? proximoEscalon(una, cesta.delGrupo(una)) : null
+  const visto =
+    una && !enPaquetes
+      ? cesta.visible(una)
+      : (ficha.variantes
+          .map((x) => arranque(x, cesta.minimoDe))
+          .find((x) => x.precio === barato) ?? { precio: barato, lista: barato, enOferta: false })
+  const precioVisible = visto.precio
+  const oferta = ficha.variantes.find((x) => x.oferta)?.oferta ?? null
+  const cerca = una && !enPaquetes ? cesta.proximo(una) : null
 
   // El mejor escalón que ofrece el producto. Es lo único que dice por qué
   // conviene entrar: sin esto la grilla sería una lista de precios de a uno y
@@ -880,14 +918,16 @@ function Tarjeta({
   // precio es por paquete y sus escalones —si los tiene— por unidad.
   const sueltas = ficha.variantes.filter((x) => (x.presentaciones ?? []).length === 0)
   const mejor = sueltas
-    .flatMap((x) => x.escalas ?? [])
+    .flatMap((x) => [...(x.escalas ?? []), ...(x.oferta?.escalas ?? [])])
     .filter((e) => Number(e.precio) < caro)
     .sort((a, b) => Number(a.precio) - Number(b.precio))[0]
   const ahorro = Math.max(
     0,
     ...sueltas.map((x) => {
-      const desde = precioSegunGrupo(x, cesta.minimoDe(x))
-      const tope = Math.min(...(x.escalas ?? []).map((e) => Number(e.precio)))
+      const desde = precioSolo(x, cesta.minimoDe(x)).lista
+      const tope = Math.min(
+        ...[...(x.escalas ?? []), ...(x.oferta?.escalas ?? [])].map((e) => Number(e.precio)),
+      )
       return desde > 0 && Number.isFinite(tope) ? Math.round((1 - tope / desde) * 100) : 0
     }),
   )
@@ -985,6 +1025,7 @@ function Tarjeta({
               Sin stock
             </span>
           )}
+          {oferta && <CartelOferta oferta={oferta} />}
           {ahorro >= 5 && (
             <span className="rounded-full bg-oro px-2.5 py-0.5 text-[11px] font-semibold text-tinta">
               hasta −{ahorro}%
@@ -1035,6 +1076,7 @@ function Tarjeta({
               {!una && caro > barato && (
                 <span className="mr-1 text-[11px] font-normal text-tinta-suave">desde</span>
               )}
+              <PrecioTachado visto={visto} unidad={unidad} />
               {enPaquetes && una
                 ? pesos(Number(pres?.precio ?? 0))
                 : precioPorUnidad(precioVisible, unidad)}

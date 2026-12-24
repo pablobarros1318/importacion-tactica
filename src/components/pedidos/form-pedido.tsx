@@ -3,7 +3,8 @@
 import { useActionState, useEffect, useMemo, useState } from 'react'
 import { crearPedido, guardarItems, type EstadoPed } from '@/app/(panel)/panel/pedidos/acciones'
 import { pesos, numero, aNumero } from '@/lib/format'
-import { cantidadesPorGrupo, precioSegunGrupo } from '@/lib/grupos-precio'
+import { contar, precioEnPedido, type ConPrecio } from '@/lib/grupos-precio'
+import type { OfertaDeProducto } from '@/lib/ofertas'
 import { ComboBusqueda } from '@/components/combo-busqueda'
 import { CamposEnvioPedido } from '@/components/clientes/campos-cliente'
 import type { PromoPanel } from '@/lib/promociones-panel'
@@ -35,6 +36,8 @@ export type Vendible = {
   minimo_compra: number
   /** La subcategoría que agrupa las cantidades para el escalón de precio. */
   grupo_precio: string | null
+  /** La oferta vigente en la que está: se aplica sola. */
+  oferta?: OfertaDeProducto | null
   /**
    * Un insumo vendido suelto: no tiene lista de precios, el precio se escribe
    * en el renglón. Sólo pasa en el panel, cuando a alguien le falta algo.
@@ -69,19 +72,22 @@ function aPrecio(t: string | undefined): number {
 }
 
 /**
- * El precio del tramo que corresponde a la cantidad de TODA la línea.
+ * Lo que hace falta de un vendible para ponerle precio con `precioEnPedido`.
  *
  * Es la misma cuenta que hace la base: el escalón lo decide lo que suman
  * juntas las variantes de la misma subcategoría, y cada una cobra el precio de
  * su propia lista en ese escalón. Si esta pantalla lo calculara por renglón,
- * mostraría un total y la base guardaría otro.
+ * mostraría un total y la base guardaría otro. Lo que está en oferta tiene sus
+ * propios escalones (ver `contar`).
  */
-function precioDe(v: Vendible | undefined, cantidadDelGrupo: number): number {
-  if (!v) return 0
-  return precioSegunGrupo(
-    { sku: v.sku, escalas: v.escalas, precio_desde: v.precio_unidad, grupo_precio: v.grupo_precio },
-    cantidadDelGrupo,
-  )
+function conPrecio(v: Vendible): ConPrecio {
+  return {
+    sku: v.sku,
+    escalas: v.escalas,
+    precio_desde: v.precio_unidad,
+    grupo_precio: v.grupo_precio,
+    oferta: v.oferta,
+  }
 }
 
 /**
@@ -102,6 +108,7 @@ export function FormPedido({
   sedeId,
   sedeNombre,
   items = [],
+  ofertas,
   promociones = [],
   promosIniciales = [],
 }: {
@@ -116,6 +123,8 @@ export function FormPedido({
   sedeId: number
   sedeNombre: string
   items?: Renglon[]
+  /** SKU → su oferta vigente. */
+  ofertas?: Record<string, OfertaDeProducto>
   /** Todas las promociones (prendidas o no): desde el panel se puede cargar cualquiera. */
   promociones?: PromoPanel[]
   /** Las promos que el pedido ya tiene. */
@@ -145,8 +154,8 @@ export function FormPedido({
     [llegados],
   )
   const vendibles = useMemo(
-    () => lista.map((v) => ({ ...v, ...precioPorSku.get(v.sku) })),
-    [lista, precioPorSku],
+    () => lista.map((v) => ({ ...v, ...precioPorSku.get(v.sku), oferta: ofertas?.[v.sku] })),
+    [lista, precioPorSku, ofertas],
   )
   /** Un producto de lista cuyo precio no está en pantalla (todavía, o falló). */
   const faltaPrecio = (v: Vendible | undefined) =>
@@ -195,29 +204,22 @@ export function FormPedido({
 
   const datoDe = (sku: string) => vendibles.find((v) => v.sku === sku)
 
-  /** Lo que suma cada línea entre todos los renglones cargados. */
-  const porGrupo = cantidadesPorGrupo(
+  /** Lo que suma cada línea, y cada oferta, entre todos los renglones cargados. */
+  const cuenta = contar(
     filas
       .filter((f) => f.sku)
       .map((f) => ({ sku: f.sku, cantidad: Number(f.cantidad) || 0 })),
-    vendibles.map((v) => ({
-      sku: v.sku,
-      escalas: v.escalas,
-      precio_desde: v.precio_unidad,
-      grupo_precio: v.grupo_precio,
-    })),
+    vendibles.map(conPrecio),
   )
 
-  const delGrupo = (sku: string) => {
-    const v = datoDe(sku)
-    if (!v) return 0
-    return porGrupo.get(v.grupo_precio ?? `sku:${v.sku}`) ?? 0
-  }
+  /** El precio de lista y el de la oferta, si se está aplicando. */
+  const vistoDe = (d: Vendible | undefined) =>
+    d && !d.insumo && !faltaPrecio(d) ? precioEnPedido(conPrecio(d), cuenta) : null
 
   /** El precio por unidad del renglón: escrito si es insumo, de lista si no. */
   const precioFila = (f: Renglon) => {
     const d = datoDe(f.sku)
-    return d?.insumo ? aPrecio(f.precio) : precioDe(d, delGrupo(f.sku))
+    return d?.insumo ? aPrecio(f.precio) : (vistoDe(d)?.precio ?? 0)
   }
 
   const total =
@@ -301,6 +303,7 @@ export function FormPedido({
           // Lo que se puede cubrir hoy: lo armado más lo que dan los insumos.
           const alcanza = d ? Number(d.listas) + Number(d.se_pueden_armar) : 0
           const precio = precioFila(f)
+          const visto = vistoDe(d)
           const faltaStock = d?.insumo ? n > Number(d.vendible) : false
           const bajoCosto = d?.insumo && d.costo != null && precio > 0 && precio < d.costo
           // El mínimo se avisa pero no traba: desde el panel se puede vender
@@ -381,7 +384,13 @@ export function FormPedido({
                     {precio > 0 && (
                       <>
                         <span className="tabular-nums text-stone-600">{pesos(n * precio)}</span>
-                        <span className="ml-1 text-stone-400">({pesos(precio)} c/u)</span>
+                        <span className="ml-1 text-stone-400">
+                          ({visto?.enOferta && <s className="mr-1">{pesos(visto.lista)}</s>}
+                          {pesos(precio)} c/u)
+                        </span>
+                        {visto?.enOferta && (
+                          <span className="ml-1 font-medium text-red-700">promo</span>
+                        )}
                       </>
                     )}
                     {d.insumo && d.costo != null && (

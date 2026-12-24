@@ -6,6 +6,7 @@ import { FormPedido, type OpcionCliente, type Vendible } from '@/components/pedi
 import { ordenarPor } from '@/lib/orden'
 import { insumosParaVender } from '@/lib/insumos-a-vender'
 import { COLUMNAS_LISTA, leerPreciosParaVender } from '@/lib/para-vender'
+import { ofertasVigentesPorSku } from '@/lib/ofertas-panel'
 import { leerPromocionesPanel } from '@/lib/promociones-panel'
 
 export const metadata = { title: 'Nuevo pedido' }
@@ -50,7 +51,7 @@ export default async function NuevoPedido() {
   // llegan después, mientras se elige el cliente.
   const precios = leerPreciosParaVender(supabase, Number(sede?.id ?? 0))
 
-  const [cliRes, vendRes, insumos] = await Promise.all([
+  const [cliRes, vendRes, insumos, ofertas] = await Promise.all([
     supabase
       .from('v_clientes')
       .select('id, nombre_contacto, whatsapp, direccion, sucursal_correo, ciudad, provincia, codigo_postal')
@@ -58,6 +59,7 @@ export default async function NuevoPedido() {
       .order('nombre_contacto'),
     supabase.from('v_para_vender').select(COLUMNAS_LISTA).eq('sede_id', sede?.id ?? 0).order('producto'),
     insumosParaVender(supabase, Number(sede?.id ?? 0)),
+    ofertasVigentesPorSku(supabase),
   ])
 
   const clientes: OpcionCliente[] = (
@@ -128,6 +130,7 @@ export default async function NuevoPedido() {
             precios={precios}
             sedeId={Number(sede?.id ?? 0)}
             sedeNombre={sede?.nombre ?? ''}
+            ofertas={ofertas}
             promociones={promociones}
           />
         </div>

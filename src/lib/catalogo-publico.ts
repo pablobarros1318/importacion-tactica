@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js'
 import { revalidateTag, unstable_cache, updateTag } from 'next/cache'
 import { normalizarCategorias, normalizarRama } from '@/lib/categorias'
 import { lineaDelGrupo } from '@/lib/grupos-precio'
+import { normalizarOfertas, ofertaPorVariante } from '@/lib/ofertas'
 import { ordenarPor } from '@/lib/orden'
 import { normalizarPromociones, type Promocion } from '@/lib/promociones'
 import { NOVEDADES, type Anuncio } from '@/lib/anuncios'
@@ -69,7 +70,7 @@ export const leerCatalogo = unstable_cache(
       auth: { persistSession: false, autoRefreshToken: false },
     })
 
-    const [catRes, rubrosRes, masRes, fotosRes, minimosRes, promosRes, novRes] = await Promise.all([
+    const [catRes, rubrosRes, masRes, fotosRes, minimosRes, promosRes, novRes, ofertasRes] = await Promise.all([
       supabase.from('v_vidriera').select(COLUMNAS_VIDRIERA).order('producto'),
       // La tabla y no `v_categorias_publicas`: esa vista cuenta los productos
       // de cada rama recorriendo la vidriera, y con 108 variantes ya pasaba
@@ -93,6 +94,9 @@ export const leerCatalogo = unstable_cache(
       // El banner de novedades (supabase/novedades.sql): la política deja ver
       // sólo las prendidas y en fecha.
       supabase.from('novedades').select(COLUMNAS_NOVEDAD).order('orden').order('id'),
+      // Los escalones promocionales (supabase/ofertas.sql). Si la vista todavía
+      // no existe, falla sola y todo sale a precio de lista.
+      supabase.from('v_ofertas_publicas').select('*'),
     ])
     const error = catRes.error ?? rubrosRes.error
     if (error) throw new Error(`[catalogo] ${error.message}`)
@@ -107,10 +111,16 @@ export const leerCatalogo = unstable_cache(
     for (const p of filas) {
       if (p.grupo_precio != null) porGrupo.set(p.grupo_precio, (porGrupo.get(p.grupo_precio) ?? 0) + 1)
     }
+    const ofertas = ofertaPorVariante(ofertasRes.error ? [] : normalizarOfertas(ofertasRes.data))
     const productos = filas.map((fila): Producto => {
       const p = {
         ...fila,
         hermanas_de_grupo: fila.grupo_precio == null ? 1 : (porGrupo.get(fila.grupo_precio) ?? 1),
+        // Lo que se vende en paquetes tiene precio propio: no entra en ofertas.
+        oferta:
+          (fila.presentaciones ?? []).length > 0
+            ? null
+            : (ofertas.get(Number(fila.variante_id)) ?? null),
       } as Producto
       const linea = lineaDelGrupo(p)
       const minimo = linea == null ? undefined : minimoDeLinea.get(linea)
@@ -139,7 +149,7 @@ export const leerCatalogo = unstable_cache(
   // La base de la que salió forma parte de la clave: cambiar de proyecto de
   // Supabase no puede servir el catálogo del anterior.
   // 'promos': la forma cambió al sumar las promociones; lo guardado antes no sirve.
-  [ETIQUETA, 'promos', 'novedades', 'fotos-con-nombre', process.env.NEXT_PUBLIC_SUPABASE_URL ?? ''],
+  [ETIQUETA, 'ofertas', 'promos', 'novedades', 'fotos-con-nombre', process.env.NEXT_PUBLIC_SUPABASE_URL ?? ''],
   { tags: [ETIQUETA], revalidate: 60 },
 )
 

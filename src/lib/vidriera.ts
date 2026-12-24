@@ -11,6 +11,8 @@
  * puede usar desde el servidor y desde el navegador por igual.
  */
 
+import type { PrecioVisto, ProximoEscalon } from '@/lib/grupos-precio'
+import type { OfertaDeProducto } from '@/lib/ofertas'
 import type { RenglonCarrito } from '@/lib/carrito'
 import { normalizarRama } from '@/lib/categorias'
 import type { Unidad } from '@/lib/unidades'
@@ -76,6 +78,8 @@ export type Producto = {
   escalas: Escala[] | null
   /** La subcategoría que agrupa las cantidades para el escalón de precio. */
   grupo_precio: string | null
+  /** La oferta prendida en la que está. La pega `leerCatalogo` (`src/lib/ofertas.ts`). */
+  oferta?: OfertaDeProducto | null
   /** Si ese grupo suma entre variantes o cada una cuenta sola. */
   agrupa_cantidades: boolean
   /** Cuántas variantes publicadas hay en el grupo, ésta incluida. */
@@ -261,11 +265,6 @@ export function comoCadaUno(f: Ficha): string {
   return a ? `cada ${a.toLowerCase()}` : 'cada uno'
 }
 
-/** El grupo de precio de una variante, con un valor propio si no trajo ninguno. */
-export function grupoDeVariante(p: Producto): string {
-  return p.grupo_precio ?? `sku:${p.sku}`
-}
-
 /**
  * Un bloque de la ficha: las variantes que suman entre sí, juntas.
  *
@@ -321,6 +320,15 @@ export type Cesta = {
   delGrupo: (p: Producto) => number
   /** El precio de ESTA variante, según lo que sume todo su grupo. */
   precioDe: (p: Producto) => number
+  /**
+   * El precio para mostrar, con el de lista para tachar si está en oferta: el
+   * de lo que ya suma en el carrito o, si no suma nada, el de pedir el mínimo.
+   */
+  visible: (p: Producto) => PrecioVisto
+  /** Lo que cuenta para el escalón de esta variante (no es lo del mínimo). */
+  cuentaPara: (p: Producto) => number
+  /** El escalón que sigue, si está a mano. */
+  proximo: (p: Producto) => ProximoEscalon | null
   /** El paquete elegido, o el más chico si todavía no eligió. */
   presentacionDe: (p: Producto) => Presentacion | null
   /** El mínimo de compra ya normalizado a la unidad de la variante. */
