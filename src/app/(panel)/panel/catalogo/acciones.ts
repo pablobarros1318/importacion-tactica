@@ -5,7 +5,7 @@ import { revalidatePath } from 'next/cache'
 import { catalogoCambio, stockCambio } from '@/lib/catalogo-publico'
 import { createClient } from '@/lib/supabase/server'
 import { requireAdmin } from '@/lib/auth'
-import { aNumero } from '@/lib/format'
+import { aNumero, aPesos } from '@/lib/format'
 import { aSlug, listaAtributos } from '@/lib/catalogo'
 import { precioHeredado, type EscalaPrecio } from '@/lib/arbol-variantes'
 import { BUCKET } from '@/lib/imagenes'
@@ -438,7 +438,7 @@ export async function guardarPresentaciones(
   const items = contenidos
     .map((c, i) => ({
       contenido: aNumero(c),
-      precio: aNumero(precios[i] ?? ''),
+      precio: aPesos(precios[i] ?? ''),
       nombre: (nombres[i] ?? '').trim() || null,
     }))
     // Un renglón vacío es alguien que agregó una fila y no la usó: se ignora
@@ -784,7 +784,7 @@ export async function guardarPreciosNivel(
   if (filas.length === 0) return { error: 'Cargá al menos un escalón con su cantidad y su precio.' }
   const limpias = filas.map((e) => ({
     cantidad_desde: aNumero(e.desde),
-    precio_unitario: aNumero(e.precio),
+    precio_unitario: aPesos(e.precio),
   }))
   // A diferencia de una variante sola, acá un escalón a medio llenar no se
   // descarta en silencio: se borraría de todas a la vez.

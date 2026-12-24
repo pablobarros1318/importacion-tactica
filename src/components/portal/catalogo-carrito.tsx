@@ -39,6 +39,7 @@ import type { PromoVista } from '@/lib/promociones'
 // ya los importaban de este archivo.
 export type { Producto, Categoria, Escala, Presentacion } from '@/lib/vidriera'
 import type { Producto, Categoria } from '@/lib/vidriera'
+import { paraBuscar } from '@/lib/buscar'
 
 type Orden = 'destacados' | 'precio-asc' | 'precio-desc' | 'nombre'
 
@@ -141,16 +142,16 @@ export function CatalogoCarrito({
       }),
     )
 
-  const texto = busqueda.trim().toLowerCase()
+  const texto = paraBuscar(busqueda)
   const visibles = useMemo(() => {
     const filtradas = productos
       .filter((p) => !soloStock || p.hay_stock)
       .filter(
         (p) =>
           !texto ||
-          (p.nombre_corto ?? '').toLowerCase().includes(texto) ||
-          p.producto.toLowerCase().includes(texto) ||
-          p.sku.toLowerCase().includes(texto),
+          paraBuscar(p.nombre_corto).includes(texto) ||
+          paraBuscar(p.producto).includes(texto) ||
+          paraBuscar(p.sku).includes(texto),
       )
 
     return (

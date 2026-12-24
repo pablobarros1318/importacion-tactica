@@ -2,9 +2,11 @@
 
 import { useActionState, useEffect, useMemo, useState } from 'react'
 import { crearPedido, guardarItems, type EstadoPed } from '@/app/(panel)/panel/pedidos/acciones'
-import { pesos, numero, aNumero, hoyLocal } from '@/lib/format'
+import { pesos, numero, aNumero, hoyLocal, aPesos } from '@/lib/format'
 import { contar, precioEnPedido, type ConPrecio } from '@/lib/grupos-precio'
 import type { OfertaDeProducto } from '@/lib/ofertas'
+import { coberturaEnvio } from '@/lib/envios'
+import { CampoDecimal } from '@/components/campo-decimal'
 import { ComboBusqueda } from '@/components/combo-busqueda'
 import { CamposEnvioPedido } from '@/components/clientes/campos-cliente'
 import type { PromoPanel } from '@/lib/promociones-panel'
@@ -67,7 +69,7 @@ export type RenglonPromo = {
 
 /** Lo mismo que lee el servidor; vacío o inválido → 0. */
 function aPrecio(t: string | undefined): number {
-  const n = aNumero(t)
+  const n = aPesos(t)
   return Number.isFinite(n) && n > 0 ? n : 0
 }
 
@@ -195,6 +197,8 @@ export function FormPedido({
   const [entrega, setEntrega] = useState('retiro')
   const [clienteId, setClienteId] = useState('')
   const [fecha, setFecha] = useState(hoyLocal)
+  // null = automático. Un texto, aunque esté vacío, es lo que se escribió.
+  const [envioManual, setEnvioManual] = useState<string | null>(null)
 
   // El domicilio del cliente se completa solo, pero queda editable: puede
   // querer que se lo manden al trabajo esta vez.
@@ -228,6 +232,7 @@ export function FormPedido({
   const totalIncompleto = filas.some(
     (f) => (Number(f.cantidad) || 0) > 0 && faltaPrecio(datoDe(f.sku)),
   )
+  const cubierto = totalIncompleto ? 0 : coberturaEnvio(total)
   const hayInsumos = filas.some((f) => datoDe(f.sku)?.insumo)
 
   return (
@@ -505,6 +510,47 @@ export function FormPedido({
           )}
         </div>
       </div>
+
+      {esNuevo && entrega === 'envio' && (
+        <div className="rounded-lg border border-sky-200 bg-sky-50 px-4 py-3">
+          <input type="hidden" name="costo_envio_auto" value={envioManual === null ? '1' : ''} />
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="text-sm font-medium">Envío que cubrimos nosotros</span>
+            <span className="flex items-center gap-1.5">
+              <span className="text-stone-500">$</span>
+              <CampoDecimal
+                name="costo_envio"
+                value={envioManual ?? (cubierto > 0 ? String(cubierto) : '')}
+                onChange={setEnvioManual}
+                placeholder="0"
+                aria-label="Envío que cubrimos nosotros"
+                className="w-32 rounded-md border border-stone-300 bg-white px-2.5 py-1.5 text-base font-medium tabular-nums outline-none focus:border-stone-900"
+              />
+            </span>
+            {envioManual === null ? (
+              <span className="rounded-full bg-sky-100 px-2 py-0.5 text-xs text-sky-800">
+                automático
+              </span>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setEnvioManual(null)}
+                className="text-xs text-stone-600 underline underline-offset-4 hover:text-stone-900"
+              >
+                Volver al automático
+              </button>
+            )}
+          </div>
+          <p className="mt-1.5 text-xs text-stone-600">
+            {envioManual === null && totalIncompleto
+              ? 'Se calcula con el total al guardar. '
+              : envioManual === null && cubierto === 0
+                ? 'Con estos productos no llega a la cobertura. '
+                : ''}
+            Se anota en Gastos. Podés cambiarlo o borrarlo; si el envío salió menos, poné lo que salió.
+          </p>
+        </div>
+      )}
 
       {esNuevo && (
         <label className="block text-sm">

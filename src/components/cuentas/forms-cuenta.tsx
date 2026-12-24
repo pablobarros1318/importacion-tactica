@@ -6,7 +6,7 @@ import {
   registrarPagoCuenta,
   type EstadoCta,
 } from '@/app/(panel)/panel/cuentas/acciones'
-import { pesos, aNumero } from '@/lib/format'
+import { pesos, aPesos } from '@/lib/format'
 import { CampoDecimal } from '@/components/campo-decimal'
 
 const inicial: EstadoCta = {}
@@ -108,7 +108,7 @@ export function FormPagoCuenta({
 }) {
   const [res, accion, pendiente] = useActionState(registrarPagoCuenta, inicial)
   const [monto, setMonto] = useState('')
-  const escrito = aNumero(monto)
+  const escrito = aPesos(monto)
   const valido = Number.isFinite(escrito) && escrito > 0
 
   return (

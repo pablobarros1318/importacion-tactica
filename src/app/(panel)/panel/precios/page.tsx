@@ -8,6 +8,7 @@ import { ordenarPor } from '@/lib/orden'
 import { listaAtributos } from '@/lib/catalogo'
 import { PreciosArbol } from '@/components/precios/precios-arbol'
 import { BuscadorEnVivo } from '@/components/buscador-en-vivo'
+import { paraBuscar } from '@/lib/buscar'
 
 export const metadata = { title: 'Precios' }
 
@@ -74,12 +75,12 @@ export default async function Precios({
   // El buscador filtra acá y no en la consulta: con menos de 50 SKUs traer
   // todo y filtrar en memoria es más simple, y así busca por nombre corto, por
   // nombre de producto y por SKU con la misma caja.
-  const busqueda = q.trim().toLowerCase()
+  const busqueda = paraBuscar(q)
   const coincide = (t: { sku: string; producto: string; nombre_corto: string | null }) =>
     !busqueda ||
-    t.sku.toLowerCase().includes(busqueda) ||
-    t.producto.toLowerCase().includes(busqueda) ||
-    (t.nombre_corto ?? '').toLowerCase().includes(busqueda)
+    paraBuscar(t.sku).includes(busqueda) ||
+    paraBuscar(t.producto).includes(busqueda) ||
+    paraBuscar(t.nombre_corto).includes(busqueda)
 
   // El margen con el costo de hoy, por escala. Si la vista todavía no existe
   // (falta correr la migración), se queda con el de entrada.

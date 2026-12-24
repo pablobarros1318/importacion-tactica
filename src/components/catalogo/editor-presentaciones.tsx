@@ -5,7 +5,7 @@ import {
   guardarPresentaciones,
   type EstadoABM,
 } from '@/app/(panel)/panel/catalogo/acciones'
-import { pesos, aNumero } from '@/lib/format'
+import { pesos, aNumero, aPesos } from '@/lib/format'
 import { cantidad as enUnidad, simbolo, type Unidad } from '@/lib/unidades'
 
 const inicial: EstadoABM = {}
@@ -51,7 +51,7 @@ export function EditorPresentaciones({
 
       {filas.map((f, i) => {
         const cont = aNumero(f.contenido)
-        const prec = aNumero(f.precio)
+        const prec = aPesos(f.precio)
         // Cuánto sale la unidad de medida dentro de este paquete. Sirve para
         // ver de un vistazo si el paquete grande conviene o no.
         const porUnidad = cont > 0 && prec > 0 ? prec / cont : null

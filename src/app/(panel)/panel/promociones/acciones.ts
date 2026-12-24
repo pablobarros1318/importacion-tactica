@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { requireAdmin } from '@/lib/auth'
 import { catalogoCambio } from '@/lib/catalogo-publico'
-import { aNumero } from '@/lib/format'
+import { aNumero, aPesos } from '@/lib/format'
 import { createClient } from '@/lib/supabase/server'
 
 export type EstadoPromo = { error?: string; ok?: string; id?: number }
@@ -46,7 +46,7 @@ export async function guardarPromocion(
 
   const id = Number(formData.get('id') ?? 0) || null
   const nombre = String(formData.get('nombre') ?? '').trim()
-  const precio = aNumero(formData.get('precio'))
+  const precio = aPesos(formData.get('precio'))
   const desde = String(formData.get('desde') ?? '').trim()
   const hasta = String(formData.get('hasta') ?? '').trim()
 

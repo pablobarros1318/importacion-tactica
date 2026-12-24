@@ -4,7 +4,7 @@ import { useMemo, useState, useTransition } from 'react'
 import { guardarPreciosNivel, type EstadoABM } from '@/app/(panel)/panel/catalogo/acciones'
 import { Arbol, RamaArbol } from '@/components/arbol'
 import { CampoDecimal } from '@/components/campo-decimal'
-import { aNumero, numero, pesos } from '@/lib/format'
+import { numero, pesos, aPesos } from '@/lib/format'
 import {
   armarArbol,
   clavePrecio,
@@ -266,7 +266,7 @@ function Editor({
     >
       <div className="space-y-2">
         {filas.map((f, i) => {
-          const p = aNumero(f.precio)
+          const p = aPesos(f.precio)
           const m = costo > 0 && p > 0 ? ((p - costo) / costo) * 100 : null
           return (
             <div key={i} className="flex flex-wrap items-center gap-2 text-sm">

@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { requireAdmin } from '@/lib/auth'
-import { aNumero } from '@/lib/format'
+import { aPesos } from '@/lib/format'
 
 export type EstadoCta = {
   error?: string
@@ -57,7 +57,7 @@ export async function registrarPagoCuenta(
 ): Promise<EstadoCta> {
   await requireAdmin()
   const cliente_id = Number(formData.get('cliente_id'))
-  const monto = aNumero(String(formData.get('monto') ?? ''))
+  const monto = aPesos(String(formData.get('monto') ?? ''))
   const fecha = String(formData.get('fecha') ?? '').trim()
 
   if (!cliente_id) return { error: 'Falta el cliente.' }

@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from 'react'
 import {
+  cambiarEntrega,
   cambiarEstado,
   cambiarFecha,
   agregarPago,
@@ -16,8 +17,13 @@ import {
   sacarDeCuenta,
   type EstadoPed,
 } from '@/app/(panel)/panel/pedidos/acciones'
-import { pesos, aNumero, fechaHora, hoyLocal } from '@/lib/format'
+import { pesos, fechaHora, hoyLocal, aPesos } from '@/lib/format'
 import { PROVEEDORES_ENVIO } from '@/lib/envios'
+import {
+  CamposEnvioPedido,
+  type DomicilioGuardado,
+  type ValoresEnvio,
+} from '@/components/clientes/campos-cliente'
 import { CampoDecimal } from '@/components/campo-decimal'
 
 const inicial: EstadoPed = {}
@@ -275,7 +281,7 @@ export function FormPago({
   const d = descuentoEfectivo > 0 && descuentoEfectivo < 1 ? descuentoEfectivo : 0
   const sugerido = enEfectivo && conDescuento ? Math.round(saldo * (1 - d) * 100) / 100 : saldo
   const textoMonto = tocado ? monto : paraCampo(sugerido)
-  const escrito = aNumero(textoMonto)
+  const escrito = aPesos(textoMonto)
   const valido = Number.isFinite(escrito) && escrito >= 0
 
   // Lo mismo que calcula la base, para mostrarlo antes de tocar el botón.
@@ -568,7 +574,7 @@ export function FormDarACuenta({
   const [otroMonto, setOtroMonto] = useState(false)
   const [monto, setMonto] = useState('')
 
-  const escrito = aNumero(monto)
+  const escrito = aPesos(monto)
   const manual = otroMonto && monto.trim() !== '' && Number.isFinite(escrito)
   const aCuenta = manual ? escrito : total
 
@@ -882,72 +888,72 @@ export function FormSede({
 }
 
 /**
- * Lo que costó despachar este pedido.
+ * Lo que pagamos nosotros del envío.
  *
- * Se anota acá y no en la pantalla de gastos porque es acá donde uno se
- * entera: cuando vuelve del correo con el ticket. Va solo a Gastos, en
- * "Envíos a clientes", atado a este pedido: corregirlo pisa el mismo gasto en
- * vez de sumar uno nuevo.
+ * Va solo a Gastos, en "Envíos a clientes", atado a este pedido: corregirlo
+ * pisa el mismo gasto en vez de sumar uno nuevo. Si todavía no se anotó, se
+ * propone lo que corresponde por los productos, pero no se guarda solo.
  */
 export function FormCostoEnvio({
   pedidoId,
   costoEnvio,
+  sugerido,
 }: {
   pedidoId: number
   costoEnvio: number | null
+  /** Lo que cubrimos según el total de los productos; 0 si no llega. */
+  sugerido: number
 }) {
   const [res, accion, pendiente] = useActionState(guardarCostoEnvio, inicial)
-  const [abierto, setAbierto] = useState(costoEnvio != null)
-
-  if (!abierto) {
-    return (
-      <button
-        type="button"
-        onClick={() => setAbierto(true)}
-        className="text-sm text-stone-600 underline underline-offset-4 hover:text-stone-900"
-      >
-        + Anotar lo que costó el envío
-      </button>
-    )
-  }
+  // null = sin tocar: muestra lo anotado o, si no hay, lo sugerido.
+  const [escrito, setEscrito] = useState<string | null>(null)
+  const base = costoEnvio ?? sugerido
+  const valor = escrito ?? (base > 0 ? paraCampo(base) : '')
 
   return (
     <form action={accion} className="space-y-2">
       <input type="hidden" name="pedido_id" value={pedidoId} />
-      <div className="flex flex-wrap items-end gap-2">
-        <label className="text-sm">
-          <span className="mb-1 block text-xs text-stone-500">
-            ¿Cuánto costó despacharlo?
-          </span>
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="flex items-center gap-1.5">
+          <span className="text-stone-500">$</span>
           <CampoDecimal
             name="costo_envio"
-            defaultValue={costoEnvio ?? ''}
+            value={valor}
+            onChange={setEscrito}
             placeholder="0"
-            aria-label="Costo del envío"
-            className="w-36 rounded-md border border-stone-300 px-2.5 py-1.5 text-sm tabular-nums outline-none focus:border-stone-900"
+            aria-label="Envío que cubrimos nosotros"
+            className="w-32 rounded-md border border-stone-300 bg-white px-2.5 py-1.5 text-base font-medium tabular-nums outline-none focus:border-stone-900"
           />
-        </label>
+        </span>
         <button
           type="submit"
           disabled={pendiente}
-          className="mb-0.5 rounded-md border border-stone-300 px-3 py-1.5 text-sm font-medium hover:bg-stone-50 disabled:opacity-60"
+          className="rounded-md border border-stone-300 bg-white px-3 py-1.5 text-sm font-medium hover:bg-stone-50 disabled:opacity-60"
         >
-          {pendiente ? 'Guardando…' : 'Guardar'}
+          {pendiente ? 'Guardando…' : costoEnvio == null ? 'Anotar' : 'Guardar'}
         </button>
-        {costoEnvio == null && (
+        {costoEnvio != null ? (
+          <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs text-emerald-700">
+            anotado {pesos(costoEnvio)}
+          </span>
+        ) : (
+          <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs text-amber-700">
+            {sugerido > 0 ? 'sugerido, sin anotar' : 'sin anotar'}
+          </span>
+        )}
+        {costoEnvio != null && sugerido !== costoEnvio && (
           <button
             type="button"
-            onClick={() => setAbierto(false)}
-            className="mb-0.5 px-2 py-1.5 text-sm text-stone-500 hover:text-stone-900"
+            onClick={() => setEscrito(String(sugerido))}
+            className="text-xs text-stone-600 underline underline-offset-4 hover:text-stone-900"
           >
-            Cancelar
+            Por los productos corresponden {pesos(sugerido)}: usar ese
           </button>
         )}
       </div>
-      <p className="text-xs text-stone-500">
-        Va a Gastos como &ldquo;Envíos a clientes&rdquo; y baja el resultado del
-        mes. Es opcional: si no lo cargás, no pasa nada.
-        {costoEnvio != null && ' Poniendo 0 se borra.'}
+      <p className="text-xs text-stone-600">
+        Va a Gastos como &ldquo;Envíos a clientes&rdquo;. Si el envío salió menos,
+        poné lo que salió.{costoEnvio != null && ' Vacío o en 0 se borra.'}
       </p>
 
       {res.error && (
@@ -1223,6 +1229,99 @@ export function FormFecha({ pedidoId, fecha }: { pedidoId: number; fecha: string
       {res.error && (
         <p role="alert" className="w-full text-sm text-red-700">
           {res.error}
+        </p>
+      )}
+    </form>
+  )
+}
+
+/** Retira o va por correo, y a dónde. Cerrado hasta que hace falta. */
+export function FormEntrega({
+  pedidoId,
+  metodo,
+  envio,
+  guardado,
+  yaEnviado,
+}: {
+  pedidoId: number
+  metodo: string
+  /** A dónde va hoy, si es por correo. */
+  envio?: ValoresEnvio
+  /** El domicilio de la ficha del cliente, para proponerlo. */
+  guardado: DomicilioGuardado | null
+  /** Ya salió por correo: se corrige el destino, pero no pasa a retiro. */
+  yaEnviado: boolean
+}) {
+  const [res, accion, pendiente] = useActionState(cambiarEntrega, inicial)
+  const [abierto, setAbierto] = useState(false)
+  const [elegido, setElegido] = useState(metodo)
+
+  if (!abierto) {
+    return (
+      <button
+        type="button"
+        onClick={() => setAbierto(true)}
+        className="mt-1 text-xs text-stone-500 underline underline-offset-4 hover:text-stone-900"
+      >
+        Cambiar la entrega
+      </button>
+    )
+  }
+
+  const campo =
+    'w-full rounded-md border border-stone-300 px-2.5 py-1.5 text-sm outline-none focus:border-stone-900'
+  return (
+    <form
+      action={accion}
+      className="mt-2 w-full space-y-3 rounded-lg border border-stone-200 bg-white px-4 py-3"
+    >
+      <input type="hidden" name="pedido_id" value={pedidoId} />
+      <label className="block text-sm sm:w-56">
+        <span className="mb-1 block font-medium">Entrega</span>
+        <select
+          name="metodo_entrega"
+          value={elegido}
+          onChange={(e) => setElegido(e.target.value)}
+          className={campo}
+        >
+          {!yaEnviado && <option value="retiro">Retira</option>}
+          <option value="envio">Envío por correo</option>
+        </select>
+      </label>
+      {elegido === 'envio' && (
+        <CamposEnvioPedido
+          valores={res.valores ?? envio}
+          guardado={guardado}
+          clase={campo}
+        />
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="submit"
+          disabled={pendiente || (elegido === 'retiro' && metodo === 'retiro')}
+          className="rounded-md border border-stone-300 px-3 py-1.5 text-sm font-medium hover:bg-stone-50 disabled:opacity-60"
+        >
+          {pendiente ? 'Guardando…' : 'Guardar la entrega'}
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setElegido(metodo)
+            setAbierto(false)
+          }}
+          className="px-2 py-1.5 text-sm text-stone-500 hover:text-stone-900"
+        >
+          Cancelar
+        </button>
+      </div>
+      {res.error && (
+        <p role="alert" className="text-sm text-red-700">
+          {res.error}
+        </p>
+      )}
+      {res.ok && (
+        <p role="status" className="text-sm text-emerald-700">
+          {res.ok}
         </p>
       )}
     </form>

@@ -6,9 +6,9 @@ import { redirect } from 'next/navigation'
 import { after } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { requireAdmin } from '@/lib/auth'
-import { aNumero, cantidadesLegibles, fecha as fechaLegible, hoyLocal } from '@/lib/format'
+import { aNumero, aPesos, cantidadesLegibles, fecha as fechaLegible, hoyLocal } from '@/lib/format'
 import { getOrigen } from '@/lib/url'
-import { esProveedor } from '@/lib/envios'
+import { coberturaEnvio, esProveedor } from '@/lib/envios'
 import { correoConfigurado } from '@/lib/correo'
 import { mandarCorreoPedido } from '@/lib/correo-pedidos'
 import { leerEnvioPedido, validarEnvioPedido } from '@/lib/datos-cliente'
@@ -40,7 +40,7 @@ function leerItems(formData: FormData) {
       return {
         sku,
         cantidad: aNumero(cants[i] ?? '0'),
-        ...(precio ? { precio_unitario: aNumero(precio) } : {}),
+        ...(precio ? { precio_unitario: aPesos(precio) } : {}),
       }
     })
     .filter((x) => x.sku && x.cantidad > 0)
@@ -122,6 +122,14 @@ export async function crearPedido(
     const falta = validarEnvioPedido(envio)
     if (falta) return { error: falta, valores }
   }
+  // Lo que cubrimos del envío. En automático lo decide el total que guarda la
+  // base, no el de la pantalla: los precios pueden no haber llegado todavía.
+  const costoAuto = String(formData.get('costo_envio_auto') ?? '') === '1'
+  const costoEscrito = String(formData.get('costo_envio') ?? '').trim()
+  const costoManual = costoEscrito === '' ? 0 : aPesos(costoEscrito)
+  if (metodo_entrega === 'envio' && !costoAuto && !(costoManual >= 0)) {
+    return { error: 'Lo que cubrimos del envío no se entiende. Poné un número.', valores }
+  }
 
   const supabase = await createClient()
   const datos = {
@@ -147,11 +155,29 @@ export async function crearPedido(
   revalidatePath('/panel/pedidos')
   const { data: fila } = await supabase
     .from('pedidos')
-    .select('id')
+    .select('id, total')
     .eq('numero', data)
-    .maybeSingle<{ id: number }>()
+    .maybeSingle<{ id: number; total: number }>()
 
-  redirect(`/panel/pedidos/${fila?.id ?? ''}?nuevo=1`)
+  // El pedido ya está creado: si esto falla no se pierde, se avisa en la ficha.
+  let falloEnvio = false
+  if (metodo_entrega === 'envio' && fila) {
+    const monto = costoAuto ? coberturaEnvio(Number(fila.total)) : costoManual
+    if (monto > 0) {
+      const { error: errCosto } = await supabase.rpc('fn_costo_envio_pedido', {
+        p_pedido_id: fila.id,
+        p_monto: monto,
+      })
+      if (errCosto) {
+        loguear('crearPedido, costo del envío', errCosto)
+        falloEnvio = true
+      }
+      revalidatePath('/panel/reportes/gastos')
+      revalidatePath('/panel/reportes/resultado')
+    }
+  }
+
+  redirect(`/panel/pedidos/${fila?.id ?? ''}?nuevo=1${falloEnvio ? '&envio=error' : ''}`)
 }
 
 /** Corregir el día del pedido. No toca precios, stock, pagos ni la entrega. */
@@ -180,6 +206,45 @@ export async function cambiarFecha(
   revalidatePath('/panel/cuentas', 'layout')
   revalidatePath('/panel')
   return { ok: `Fecha cambiada al ${fechaLegible(fecha)}.` }
+}
+
+/** Pasar de retiro a correo o al revés, o corregir a dónde va. */
+export async function cambiarEntrega(
+  _prev: EstadoPed,
+  formData: FormData,
+): Promise<EstadoPed> {
+  await requireAdmin()
+  const pedido_id = Number(formData.get('pedido_id'))
+  const metodo_entrega = String(formData.get('metodo_entrega') ?? '')
+  const esEnvio = metodo_entrega === 'envio'
+  const envio = leerEnvioPedido(formData)
+  const valores = esEnvio ? { ...envio } : undefined
+
+  if (esEnvio) {
+    const falta = validarEnvioPedido(envio)
+    if (falta) return { error: falta, valores }
+  }
+
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('fn_cambiar_entrega_pedido', {
+    p_pedido_id: pedido_id,
+    p_metodo_entrega: metodo_entrega,
+    p_envio: esEnvio ? envio : null,
+  })
+  if (error) {
+    loguear('cambiarEntrega', error)
+    return {
+      error:
+        error.code === 'PGRST202'
+          ? 'Falta correr supabase/forma-entrega.sql en Supabase.'
+          : error.message,
+      valores,
+    }
+  }
+
+  revalidatePath(`/panel/pedidos/${pedido_id}`)
+  revalidatePath('/panel/pedidos')
+  return { ok: 'Entrega guardada.', valores }
 }
 
 export async function guardarItems(
@@ -378,7 +443,7 @@ export async function agregarPago(
   const pedido_id = Number(formData.get('pedido_id'))
   const metodo = String(formData.get('metodo_pago') ?? '').trim()
   const crudo = String(formData.get('monto') ?? '').trim()
-  const monto = crudo === '' ? NaN : aNumero(crudo)
+  const monto = crudo === '' ? NaN : aPesos(crudo)
   const saldar = String(formData.get('saldar') ?? '') === '1'
   const valores = { monto: crudo, referencia_pago: String(formData.get('referencia_pago') ?? '') }
 
@@ -456,7 +521,7 @@ export async function darACuenta(
   const pedido_id = Number(formData.get('pedido_id'))
 
   const crudo = String(formData.get('monto_cuenta') ?? '').trim()
-  const monto = crudo === '' ? null : aNumero(crudo)
+  const monto = crudo === '' ? null : aPesos(crudo)
   if (monto !== null && (!Number.isFinite(monto) || monto < 0)) {
     return { error: 'El monto no se entiende. Poné un número.' }
   }
@@ -509,7 +574,7 @@ export async function corregirCobro(
 ): Promise<EstadoPed> {
   await requireAdmin()
   const pedido_id = Number(formData.get('pedido_id'))
-  const monto = aNumero(String(formData.get('monto_cobrado') ?? ''))
+  const monto = aPesos(String(formData.get('monto_cobrado') ?? ''))
 
   if (!Number.isFinite(monto) || monto < 0) {
     return { error: 'Poné cuánto entró en realidad.' }
@@ -630,7 +695,7 @@ export async function guardarCostoEnvio(
   await requireAdmin()
   const pedido_id = Number(formData.get('pedido_id'))
   const crudo = String(formData.get('costo_envio') ?? '').trim()
-  const monto = crudo === '' ? 0 : aNumero(crudo)
+  const monto = crudo === '' ? 0 : aPesos(crudo)
 
   if (!Number.isFinite(monto) || monto < 0) {
     return { error: 'El costo del envío no se entiende. Poné un número.' }

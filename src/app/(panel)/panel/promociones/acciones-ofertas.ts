@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { requireAdmin } from '@/lib/auth'
 import { catalogoCambio } from '@/lib/catalogo-publico'
-import { aNumero } from '@/lib/format'
+import { aNumero, aPesos } from '@/lib/format'
 import { createClient } from '@/lib/supabase/server'
 
 export type EstadoOferta = { error?: string; ok?: string; id?: number }
@@ -36,7 +36,7 @@ export async function guardarOferta(_prev: EstadoOferta, formData: FormData): Pr
     const e = JSON.parse(String(formData.get('escalones') ?? '[]')) as Record<string, unknown>[]
     escalones = e
       .filter((x) => String(x.desde ?? '').trim() || String(x.precio ?? '').trim())
-      .map((x) => ({ desde: aNumero(x.desde), precio: aNumero(x.precio) }))
+      .map((x) => ({ desde: aNumero(x.desde), precio: aPesos(x.precio) }))
     const v = JSON.parse(String(formData.get('variantes') ?? '[]')) as unknown[]
     variantes = [...new Set(v.map(Number))].filter((x) => x > 0)
   } catch {

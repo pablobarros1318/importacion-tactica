@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { requireAdmin } from '@/lib/auth'
-import { aNumero } from '@/lib/format'
+import { aPesos } from '@/lib/format'
 
 export type EstadoGasto = {
   error?: string
@@ -17,7 +17,7 @@ export type EstadoGasto = {
 const numTexto = (v: FormDataEntryValue | null) => {
   const s = String(v ?? '').trim()
   if (s === '') return ''
-  const n = aNumero(s)
+  const n = aPesos(s)
   return Number.isFinite(n) ? String(n) : ''
 }
 

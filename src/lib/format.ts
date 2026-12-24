@@ -124,6 +124,18 @@ export function aNumero(v: unknown): number {
   return Number(limpio)
 }
 
+/**
+ * Lo mismo para montos en pesos, donde "6.000" es seis mil y no seis: cobros,
+ * precios de venta, gastos y cotización del dólar. "0.483" sigue siendo decimal.
+ *
+ * No usarla para costos unitarios, dólares ni cantidades: ahí "4.203" puede ser
+ * de verdad cuatro con dos, y eso lo lee `aNumero`.
+ */
+export function aPesos(v: unknown): number {
+  const t = String(v ?? '').trim()
+  return /^[1-9]\d{0,2}(\.\d{3})+$/.test(t) ? Number(t.replace(/\./g, '')) : aNumero(t)
+}
+
 export const numero = (n: number | null | undefined) =>
   n == null ? '—' : NUMERO.format(n)
 

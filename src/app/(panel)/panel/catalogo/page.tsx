@@ -5,6 +5,7 @@ import { pesos, numero } from '@/lib/format'
 import { ordenarPor } from '@/lib/orden'
 import { BuscadorEnVivo } from '@/components/buscador-en-vivo'
 import { caminoHasta, hijasDe, ramaDe, type NodoCategoria } from '@/lib/categorias'
+import { paraBuscar } from '@/lib/buscar'
 
 export const metadata = { title: 'Catálogo' }
 
@@ -120,7 +121,7 @@ export default async function Catalogo({
 
   const dentroDeCat = cat ? new Set(ramaDe(categorias, cat)) : null
 
-  const busqueda = q.trim().toLowerCase()
+  const busqueda = paraBuscar(q)
   // Todo menos los atributos: sobre esto se calculan las opciones de atributo.
   const antesDeAtributos = todas.filter((f) => {
     if (clase && f.clase !== clase) return false
@@ -131,9 +132,9 @@ export default async function Catalogo({
     }
     if (!busqueda) return true
     return (
-      f.sku.toLowerCase().includes(busqueda) ||
-      f.producto.toLowerCase().includes(busqueda) ||
-      (f.nombre_corto ?? '').toLowerCase().includes(busqueda)
+      paraBuscar(f.sku).includes(busqueda) ||
+      paraBuscar(f.producto).includes(busqueda) ||
+      paraBuscar(f.nombre_corto).includes(busqueda)
     )
   })
   const filas = antesDeAtributos.filter((f) => {

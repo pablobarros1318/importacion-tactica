@@ -114,7 +114,7 @@ export function FormPromocion({
             name="precio"
             required
             inputMode="decimal"
-            defaultValue={promo ? String(promo.precio) : ''}
+            defaultValue={promo ? String(promo.precio).replace('.', ',') : ''}
             placeholder="20000"
             className={campo}
           />

@@ -1,6 +1,8 @@
 import Link from 'next/link'
 import { INSTAGRAM, MEDIOS_DE_PAGO } from '@/lib/contacto'
 import { Destello, Monograma, Wordmark } from '@/components/marca'
+import { COBERTURA_ENVIO } from '@/lib/envios'
+import { numero } from '@/lib/format'
 import { VITRINA } from '@/lib/vitrina'
 import { VitrinaEnvases } from '@/components/portal/vitrina-envases'
 
@@ -141,8 +143,9 @@ const CAMION =
 /** Lo que va pasando en la franja de arriba, en orden. */
 const AVISOS_ENVIO = [
   'Envíos a todo el país',
-  'Desde $50.000, te cubrimos hasta $6.000',
-  'Desde $100.000, te cubrimos hasta $10.000',
+  ...COBERTURA_ENVIO.map(
+    (t) => `Desde $${numero(t.desde)}, te cubrimos hasta $${numero(t.hasta)}`,
+  ).reverse(),
   'Despachamos el día hábil siguiente a la acreditación del pago',
 ]
 

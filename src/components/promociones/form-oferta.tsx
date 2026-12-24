@@ -42,7 +42,7 @@ export function FormOferta({
   )
   const [escalones, setEscalones] = useState<{ desde: string; precio: string }[]>(
     oferta?.escalas.length
-      ? oferta.escalas.map((e) => ({ desde: String(e.desde), precio: String(e.precio) }))
+      ? oferta.escalas.map((e) => ({ desde: String(e.desde), precio: String(e.precio).replace('.', ',') }))
       : [
           { desde: '', precio: '' },
           { desde: '', precio: '' },

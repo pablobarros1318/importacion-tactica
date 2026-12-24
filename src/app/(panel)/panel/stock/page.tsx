@@ -8,6 +8,7 @@ import { FilaStockDetalle, type FilaStock } from '@/components/stock/fila-stock'
 import { FormCarga, type OpcionSku } from '@/components/stock/form-carga'
 import { ordenarPor } from '@/lib/orden'
 import { BuscadorEnVivo } from '@/components/buscador-en-vivo'
+import { paraBuscar } from '@/lib/buscar'
 
 export const metadata = { title: 'Stock' }
 
@@ -119,7 +120,7 @@ export default async function Stock({
     }
   })
 
-  const busqueda = q.trim().toLowerCase()
+  const busqueda = paraBuscar(q)
 
   /**
    * Si de este SKU hay algo hoy.
@@ -147,7 +148,7 @@ export default async function Stock({
     if (con && !hayAlgo(f)) return false
     if (!busqueda) return true
     return (
-      f.sku.toLowerCase().includes(busqueda) || f.producto.toLowerCase().includes(busqueda)
+      paraBuscar(f.sku).includes(busqueda) || paraBuscar(f.producto).includes(busqueda)
     )
   })
 

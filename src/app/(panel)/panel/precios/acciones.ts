@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { requireAdmin } from '@/lib/auth'
-import { aNumero, hoyLocal } from '@/lib/format'
+import { aNumero, hoyLocal, aPesos } from '@/lib/format'
 
 export type EstadoDolar = { error?: string; ok?: string }
 
@@ -23,7 +23,7 @@ export async function guardarDolarManual(
   formData: FormData,
 ): Promise<EstadoDolar> {
   await requireAdmin()
-  const venta = aNumero(formData.get('venta'))
+  const venta = aPesos(formData.get('venta'))
   if (!Number.isFinite(venta) || venta <= 0) {
     return { error: 'Poné la cotización, por ejemplo 1245,50.' }
   }

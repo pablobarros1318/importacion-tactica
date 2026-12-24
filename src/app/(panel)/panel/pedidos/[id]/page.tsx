@@ -19,6 +19,7 @@ import {
   FormDarACuenta,
   BotonSacarDeCuenta,
   BotonArmados,
+  FormEntrega,
   FormFecha,
   FormSede,
   FormSeguimiento,
@@ -34,7 +35,8 @@ import { packsDeJson } from '@/lib/packs'
 import { ChipsEmpaque } from '@/components/stock/chips-empaque'
 import { ordenarPor } from '@/lib/orden'
 import { correoConfigurado } from '@/lib/correo'
-import { conSeguimiento, infoEnvio } from '@/lib/envios'
+import type { DomicilioGuardado } from '@/components/clientes/campos-cliente'
+import { coberturaEnvio, conSeguimiento, infoEnvio } from '@/lib/envios'
 import { insumosParaVender } from '@/lib/insumos-a-vender'
 import { COLUMNAS_PARA_VENDER } from '@/lib/para-vender'
 
@@ -119,11 +121,11 @@ export default async function DetallePedido({
   searchParams,
 }: {
   params: Promise<{ id: string }>
-  searchParams: Promise<{ nuevo?: string }>
+  searchParams: Promise<{ nuevo?: string; envio?: string }>
 }) {
   await requireAdmin()
   const { id } = await params
-  const { nuevo } = await searchParams
+  const { nuevo, envio: avisoEnvio } = await searchParams
   const pedidoId = Number(id)
   if (!pedidoId) notFound()
 
@@ -157,7 +159,7 @@ export default async function DetallePedido({
 
   // Cuenta corriente: si este pedido está a cuenta, y si el cliente tiene
   // cuenta (con su saldo). Va aparte de v_pedidos para no tocar esa vista.
-  const [ctaPedRes, ctaCliRes, pagosRes, provRes] = await Promise.all([
+  const [ctaPedRes, ctaCliRes, pagosRes, provRes, domRes] = await Promise.all([
     supabase
       .from('v_cuenta_pedidos')
       .select('monto, pendiente, a_cuenta_at')
@@ -176,12 +178,42 @@ export default async function DetallePedido({
     // Aparte de v_pedidos por lo mismo (supabase/proveedor-envio.sql).
     supabase
       .from('pedidos')
-      .select('proveedor_envio')
+      .select(
+        'proveedor_envio, tipo_envio, domicilio_envio, sucursal_envio, ciudad_envio, provincia_envio, codigo_postal_envio',
+      )
       .eq('id', pedidoId)
-      .maybeSingle<{ proveedor_envio: string | null }>(),
+      .maybeSingle<
+        Record<
+          | 'proveedor_envio'
+          | 'tipo_envio'
+          | 'domicilio_envio'
+          | 'sucursal_envio'
+          | 'ciudad_envio'
+          | 'provincia_envio'
+          | 'codigo_postal_envio',
+          string | null
+        >
+      >(),
+    // Lo que el cliente tiene en su ficha, para proponerlo si pasa a correo.
+    supabase
+      .from('v_clientes')
+      .select('direccion, sucursal_correo, ciudad, provincia, codigo_postal')
+      .eq('id', p.cliente_id)
+      .maybeSingle<DomicilioGuardado>(),
   ])
   if (provRes.error) console.error('[pedido] proveedor', provRes.error.message)
   const proveedorEnvio = provRes.data?.proveedor_envio ?? null
+  const dir = provRes.data
+  // Los pedidos viejos no tienen el envío desglosado: ahí se propone la ficha.
+  const envioActual = dir?.tipo_envio
+    ? {
+        tipo_envio: dir.tipo_envio,
+        direccion_envio: dir.domicilio_envio ?? dir.sucursal_envio ?? '',
+        ciudad_envio: dir.ciudad_envio ?? '',
+        provincia_envio: dir.provincia_envio ?? '',
+        codigo_postal_envio: dir.codigo_postal_envio ?? '',
+      }
+    : undefined
   const envio = infoEnvio(proveedorEnvio, p.seguimiento)
   if (pagosRes.error) console.error('[pedido] pagos', pagosRes.error.message)
   const pagos = (pagosRes.data ?? []) as PagoPedido[]
@@ -319,7 +351,7 @@ export default async function DetallePedido({
     .map((i) => ({
       sku: i.sku,
       cantidad: String(Number(i.cantidad)),
-      ...(esInsumo.has(i.sku) ? { precio: String(Number(i.precio_unitario)) } : {}),
+      ...(esInsumo.has(i.sku) ? { precio: String(Number(i.precio_unitario)).replace('.', ',') } : {}),
     }))
 
   // Las promos vuelven como se cargaron: cuál, cuántas veces y qué se eligió.
@@ -374,7 +406,20 @@ export default async function DetallePedido({
           {p.metodo_entrega === 'envio' ? `correo a ${p.direccion_envio}` : 'retira'} ·{' '}
           {fecha(p.fecha)}
         </p>
-        <FormFecha key={p.fecha} pedidoId={pedidoId} fecha={p.fecha} />
+        <div className="flex flex-wrap items-start gap-x-4">
+          <FormFecha key={p.fecha} pedidoId={pedidoId} fecha={p.fecha} />
+          {p.estado !== 'cancelado' && (
+            <FormEntrega
+              // Al guardar cambia la clave y el formulario se cierra solo.
+              key={JSON.stringify([p.metodo_entrega, envioActual])}
+              pedidoId={pedidoId}
+              metodo={p.metodo_entrega}
+              envio={envioActual}
+              guardado={domRes.data}
+              yaEnviado={p.estado === 'enviado'}
+            />
+          )}
+        </div>
         {p.observaciones && (
           <p className="mt-1 text-sm text-stone-600">{p.observaciones}</p>
         )}
@@ -388,6 +433,12 @@ export default async function DetallePedido({
       {nuevo && (
         <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
           Pedido creado. Todavía no reserva stock: se reserva cuando lo confirmes.
+        </p>
+      )}
+
+      {avisoEnvio === 'error' && costoEnvio == null && (
+        <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+          El pedido se creó, pero no se pudo anotar el envío que cubrimos. Anotalo acá abajo.
         </p>
       )}
 
@@ -448,6 +499,24 @@ export default async function DetallePedido({
           </div>
         )}
       </section>
+
+      {/* Lo que cubrimos del envío. Sólo en los pedidos por correo. En uno
+          cancelado se ve si quedó anotado: es un gasto que hay que borrar. */}
+      {esEnvio && (p.estado !== 'cancelado' || costoEnvio != null) && (
+        <section className="rounded-lg border border-sky-200 bg-sky-50 px-4 py-4">
+          <h2 className="mb-2 font-medium">Envío que cubrimos nosotros</h2>
+          {p.estado === 'cancelado' && (
+            <p className="mb-2 text-sm text-amber-800">
+              El pedido está cancelado y este gasto sigue anotado. Si no se pagó, ponelo en 0.
+            </p>
+          )}
+          <FormCostoEnvio
+            pedidoId={pedidoId}
+            costoEnvio={costoEnvio}
+            sugerido={p.estado === 'cancelado' ? 0 : coberturaEnvio(Number(p.total))}
+          />
+        </section>
+      )}
 
       {!resuelto && p.estado !== 'cancelado' && (
         <section className="rounded-lg border border-stone-200 bg-white">
@@ -800,15 +869,6 @@ export default async function DetallePedido({
               por armar, revisá el detalle en Armado.
             </p>
           )}
-        </section>
-      )}
-
-      {/* Lo que costó despacharlo. Sólo en los pedidos por correo: en un
-          retiro no hay nada que pagar. */}
-      {esEnvio && p.estado !== 'cancelado' && (
-        <section className="rounded-lg border border-stone-200 bg-white px-4 py-4">
-          <h2 className="mb-2 font-medium">Costo del envío</h2>
-          <FormCostoEnvio pedidoId={pedidoId} costoEnvio={costoEnvio} />
         </section>
       )}
 

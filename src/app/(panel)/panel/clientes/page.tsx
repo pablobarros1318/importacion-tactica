@@ -6,6 +6,7 @@ import { FormCliente, type Cliente } from '@/components/pedidos/form-cliente'
 import { BuscadorEnVivo } from '@/components/buscador-en-vivo'
 import { BotonAgenda } from '@/components/clientes/boton-agenda'
 import { marcarAgendado } from './acciones'
+import { paraBuscar } from '@/lib/buscar'
 
 export const metadata = { title: 'Clientes' }
 
@@ -40,12 +41,12 @@ export default async function Clientes({
   if (error) console.error('[clientes]', error.message)
   const todos = (data ?? []) as Fila[]
 
-  const busqueda = q.trim().toLowerCase()
+  const busqueda = paraBuscar(q)
   const filas = busqueda
     ? todos.filter((c) =>
         [c.nombre_contacto, c.email, c.whatsapp, c.instagram, c.ciudad]
           .filter(Boolean)
-          .some((x) => String(x).toLowerCase().includes(busqueda)),
+          .some((x) => paraBuscar(x).includes(busqueda)),
       )
     : todos
 

@@ -16,6 +16,8 @@ function comoSeEscribeAca(v: string | number | undefined | null): string {
   return new Intl.NumberFormat('es-AR', {
     minimumFractionDigits: 0,
     maximumFractionDigits: 4,
+    // Sin punto de miles: `aNumero` leería "6.000" como 6 al volver a guardar.
+    useGrouping: false,
   }).format(n)
 }
 

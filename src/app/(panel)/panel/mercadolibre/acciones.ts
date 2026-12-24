@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { stockCambio } from '@/lib/catalogo-publico'
 import { createClient } from '@/lib/supabase/server'
 import { requireAdmin } from '@/lib/auth'
-import { aNumero } from '@/lib/format'
+import { aNumero, aPesos } from '@/lib/format'
 
 export type ItemVenta = { sku: string; cantidad: string; precio: string }
 
@@ -72,17 +72,17 @@ export async function registrarVentaML(
     .map((x) => ({
       sku: x.sku,
       cantidad: Number(x.cantidad),
-      precio: Number(x.precio || 0),
+      precio: aPesos(x.precio || '0'),
     }))
 
   if (!sedeId) return { error: 'Elegí de qué sede salió la venta.', valores }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return { error: 'Poné la fecha de la venta.', valores }
   if (items.length === 0) return { error: 'Agregá al menos un producto con cantidad.', valores }
-  if (items.some((i) => i.precio <= 0)) {
+  if (items.some((i) => !(i.precio > 0))) {
     return { error: 'Cada producto necesita el precio al que se vendió.', valores }
   }
 
-  const monto = montoCrudo === '' ? null : aNumero(montoCrudo)
+  const monto = montoCrudo === '' ? null : aPesos(montoCrudo)
   if (monto !== null && (!Number.isFinite(monto) || monto < 0)) {
     return { error: 'Lo que liquidó Mercado Libre no se entiende.', valores }
   }
@@ -146,7 +146,7 @@ export async function guardarPublicacion(
     return { error: 'La publicación necesita al menos un producto.' }
   }
 
-  const monto = montoCrudo === '' ? null : aNumero(montoCrudo)
+  const monto = montoCrudo === '' ? null : aPesos(montoCrudo)
   if (monto !== null && (!Number.isFinite(monto) || monto < 0)) {
     return { error: 'El monto sugerido no se entiende.' }
   }

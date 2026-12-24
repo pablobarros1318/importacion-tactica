@@ -6,7 +6,7 @@ import {
   type EstadoVentaML,
   type ItemVenta,
 } from '@/app/(panel)/panel/mercadolibre/acciones'
-import { pesos, aNumero } from '@/lib/format'
+import { pesos, aNumero, aPesos } from '@/lib/format'
 import { CampoDecimal } from '@/components/campo-decimal'
 import { ComboBusqueda } from '@/components/combo-busqueda'
 
@@ -75,7 +75,7 @@ export function FormVentaML({
   const sumarMonto = (unitario: number | null, veces: number) =>
     setMonto((m) => {
       if (unitario == null) return m
-      const total = aNumero(m || '0') + Number(unitario) * veces
+      const total = aPesos(m || '0') + Number(unitario) * veces
       return total > 0 ? String(Math.round(total * 100) / 100) : ''
     })
 
@@ -188,10 +188,10 @@ export function FormVentaML({
 
   // Lo que sumarían los renglones. Es la sugerencia, no el dato.
   const sugerido = filas.reduce(
-    (t, f) => t + aNumero(f.cantidad || '0') * aNumero(f.precio || '0'),
+    (t, f) => t + aNumero(f.cantidad || '0') * aPesos(f.precio || '0'),
     0,
   )
-  const escrito = aNumero(monto)
+  const escrito = aPesos(monto)
   const hayMonto = monto.trim() !== '' && Number.isFinite(escrito)
   const liquida = hayMonto ? escrito : sugerido
   const difiere = hayMonto && sugerido > 0 && Math.abs(escrito - sugerido) >= 0.01
@@ -321,14 +321,11 @@ export function FormVentaML({
 
             <label className="w-28 text-sm">
               <span className="mb-1 block text-xs text-stone-500">Precio unit.</span>
-              <input
-                type="number"
+              <CampoDecimal
                 name="precio"
-                min="0"
-                step="0.01"
                 placeholder="0"
                 value={fila.precio}
-                onChange={(e) => cambiar(i, 'precio', e.target.value)}
+                onChange={(v) => cambiar(i, 'precio', v)}
                 required
                 className={campo}
               />

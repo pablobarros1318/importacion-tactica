@@ -8,7 +8,7 @@ import {
 } from '@/app/(panel)/panel/reportes/gastos/acciones'
 import { CampoDecimal } from '@/components/campo-decimal'
 import { ComboBusqueda } from '@/components/combo-busqueda'
-import { pesos } from '@/lib/format'
+import { pesos, aPesos } from '@/lib/format'
 
 export type CategoriaGasto = {
   id: number
@@ -287,7 +287,7 @@ export function FormGasto({
             ? 'Guardando…'
             : gasto
               ? 'Guardar el gasto'
-              : `Anotar el gasto${monto.trim() ? ` de ${pesos(Number(monto.replace(/\./g, '').replace(',', '.')) || 0)}` : ''}`}
+              : `Anotar el gasto${monto.trim() ? ` de ${pesos(aPesos(monto) || 0)}` : ''}`}
         </button>
         {alCerrar && (
           <button
