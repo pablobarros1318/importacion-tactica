@@ -114,11 +114,9 @@ export function CatalogoCarrito({
     () => promociones.map((p) => verPromocion(p, productos)).filter((v) => v.armable),
     [promociones, productos],
   )
-  // Los productos con escalones promocionales prendidos, en sus tarjetas.
-  const enOferta = useMemo(
-    () => fichas(productos.filter((p) => p.oferta), fotosCategoria),
-    [productos, fotosCategoria],
-  )
+  // Los productos con escalones promocionales prendidos, en sus tarjetas. Sin
+  // las fotos de grupo: mostrarían toda la subcategoría y no lo que está en promo.
+  const enOferta = useMemo(() => fichas(productos.filter((p) => p.oferta)), [productos])
   const hayPromos = promos.length > 0 || enOferta.length > 0
   const { minimoDe } = cesta
   // La categoría elegida. `null` es "todo", `MAS_VENDIDOS` es la lista de
