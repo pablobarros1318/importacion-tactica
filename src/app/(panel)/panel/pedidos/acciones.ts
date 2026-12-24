@@ -344,7 +344,7 @@ export async function cambiarEstado(
   _prev: EstadoPed,
   formData: FormData,
 ): Promise<EstadoPed> {
-  await requireAdmin()
+  const perfil = await requireAdmin()
   const pedido_id = Number(formData.get('pedido_id'))
   const estado = String(formData.get('estado') ?? '')
   const motivo = String(formData.get('motivo') ?? '').trim()
@@ -381,6 +381,8 @@ export async function cambiarEstado(
     }
   }
 
+  const armado = await acompanarArmado(supabase, pedido_id, estado, perfil.id)
+
   stockCambio()
   revalidatePath(`/panel/pedidos/${pedido_id}`)
   revalidatePath('/panel/pedidos')
@@ -388,7 +390,7 @@ export async function cambiarEstado(
   revalidatePath('/panel/armado')
   revalidatePath('/panel/cuentas', 'layout')
   const aviso = await avisarPorMail(supabase, pedido_id, 'estado')
-  return { ok: `El pedido pasó a ${estado}.${aviso}` }
+  return { ok: `El pedido pasó a ${estado}.${armado}${aviso}` }
 }
 
 /** Devuelve el problema, o null si se guardó. */
@@ -718,6 +720,101 @@ export async function corregirCobro(
   }
 }
 
+type Generadas = { creadas: number; error?: string }
+
+/**
+ * Crear las órdenes de armado de lo que le falta al pedido.
+ *
+ * La función de la base crea órdenes cada vez que se la llama, sin fijarse si
+ * ya había: por eso acá primero se mira que no quede ninguna abierta. Sin eso,
+ * confirmar desde dos pestañas mandaba a armar todo dos veces.
+ */
+async function crearOrdenesDeArmado(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  pedido_id: number,
+  usuario_id: string,
+): Promise<Generadas> {
+  const abiertas = await ordenesAbiertasDe(supabase, pedido_id)
+  if (abiertas.error) return { creadas: 0, error: abiertas.error }
+  if (abiertas.ids.length > 0) return { creadas: 0 }
+
+  const { data, error } = await supabase.rpc('fn_armados_del_pedido', {
+    p_pedido_id: pedido_id,
+    p_usuario_id: usuario_id,
+  })
+  if (error) {
+    loguear('crearOrdenesDeArmado', error)
+    return { creadas: 0, error: error.message }
+  }
+  return { creadas: Number(data ?? 0) }
+}
+
+async function ordenesAbiertasDe(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  pedido_id: number,
+): Promise<{ ids: number[]; error?: string }> {
+  const { data, error } = await supabase
+    .from('v_ordenes_armado')
+    .select('id')
+    .eq('pedido_id', pedido_id)
+    .in('estado', ['planificada', 'en_proceso'])
+  if (error) {
+    loguear('ordenesAbiertasDe', error)
+    return { ids: [], error: error.message }
+  }
+  return { ids: ((data ?? []) as { id: number }[]).map((o) => Number(o.id)) }
+}
+
+/**
+ * Lo que el cambio de estado arrastra en Armado: al confirmar se crean las
+ * órdenes y al cancelar se dan de baja las que quedaron abiertas, para que
+ * nadie arme algo que ya no se vende. Devuelve qué contarle a quien lo tocó.
+ *
+ * El estado ya cambió cuando esto corre: si falla se avisa, no se deshace.
+ */
+async function acompanarArmado(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  pedido_id: number,
+  estado: string,
+  usuario_id: string,
+): Promise<string> {
+  if (estado === 'confirmado') {
+    const { creadas, error } = await crearOrdenesDeArmado(supabase, pedido_id, usuario_id)
+    if (error) return ` No se pudo crear la orden de armado: ${error}`
+    if (creadas === 0) return ''
+    return creadas === 1
+      ? ' Se creó 1 orden de armado: cuando esté armada, confirmalo acá mismo.'
+      : ` Se crearon ${creadas} órdenes de armado: cuando estén armadas, confirmalo acá mismo.`
+  }
+
+  if (estado === 'cancelado') {
+    const { ids, error } = await ordenesAbiertasDe(supabase, pedido_id)
+    if (error) return ' No se pudo revisar si tenía órdenes de armado abiertas: fijate en Armado.'
+    let fallas = 0
+    for (const id of ids) {
+      const { error: falla } = await supabase.rpc('fn_cancelar_armado', {
+        p_orden_id: id,
+        p_motivo: 'Se canceló el pedido',
+      })
+      if (falla) {
+        loguear('acompanarArmado', falla)
+        fallas++
+      }
+    }
+    if (fallas > 0) return ' Quedaron órdenes de armado sin cancelar: cancelalas desde Armado.'
+    if (ids.length === 0) return ''
+    return ids.length === 1
+      ? ' También se canceló su orden de armado.'
+      : ` También se cancelaron sus ${ids.length} órdenes de armado.`
+  }
+
+  return ''
+}
+
+/**
+ * Crear las órdenes a mano. Se crean solas al confirmar; esto queda para los
+ * pedidos confirmados de antes, o si una se canceló o se cerró con menos.
+ */
 export async function generarArmados(
   _prev: EstadoPed,
   formData: FormData,
@@ -726,25 +823,18 @@ export async function generarArmados(
   const pedido_id = Number(formData.get('pedido_id'))
 
   const supabase = await createClient()
-  const { data, error } = await supabase.rpc('fn_armados_del_pedido', {
-    p_pedido_id: pedido_id,
-    p_usuario_id: perfil.id,
-  })
-
-  if (error) {
-    loguear('generarArmados', error)
-    return { error: error.message }
-  }
+  const { creadas, error } = await crearOrdenesDeArmado(supabase, pedido_id, perfil.id)
+  if (error) return { error }
 
   stockCambio()
   revalidatePath(`/panel/pedidos/${pedido_id}`)
   revalidatePath('/panel/armado')
   return {
     ok:
-      Number(data) > 0
-        ? Number(data) === 1
+      creadas > 0
+        ? creadas === 1
           ? 'Se creó 1 orden de armado. Está en Armado.'
-          : `Se crearon ${data} órdenes de armado. Están en Armado.`
+          : `Se crearon ${creadas} órdenes de armado. Están en Armado.`
         : 'No hacía falta ninguna orden nueva.',
   }
 }

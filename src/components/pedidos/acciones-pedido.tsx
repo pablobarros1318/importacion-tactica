@@ -82,8 +82,8 @@ function queHace(estado: string, esEnvio: boolean, aArmar: number): string | nul
   switch (estado) {
     case 'pendiente':
       return aArmar > 0
-        ? 'Confirmar aparta el stock para este pedido y reserva los insumos de lo que falte armar: nadie más los puede vender. Todavía no descuenta nada del stock físico y el pedido deja de poder editarse.'
-        : 'Confirmar aparta el stock para este pedido: deja de estar disponible para otras ventas. Todavía no lo descuenta, y a partir de acá el pedido ya no se puede editar.'
+        ? 'Confirmar aparta el stock para este pedido y reserva los insumos de lo que falte armar: nadie más los puede vender. La orden de armado se crea sola. Todavía no descuenta nada del stock físico y el pedido deja de poder editarse.'
+        : 'Confirmar aparta el stock para este pedido: deja de estar disponible para otras ventas. Si falta armar algo, la orden de armado se crea sola. Todavía no descuenta nada, y a partir de acá el pedido ya no se puede editar.'
     case 'confirmado':
       return 'El stock ya está apartado. "Listo" quiere decir que está empaquetado y esperando; no mueve stock ni plata.'
     case 'armando':

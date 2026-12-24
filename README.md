@@ -307,8 +307,10 @@ Si no alcanza ni con los insumos, la confirmación se rechaza entera —nombrand
 el insumo que corta— y el pedido queda como estaba. No hay reservas a medias.
 
 En la ficha del pedido se ve renglón por renglón qué sale del stock y qué hay
-que armar, y con un botón se generan las órdenes de armado correspondientes, que
-aparecen en la pantalla de Armado atadas a ese pedido.
+que armar. Las órdenes de armado **se crean solas al confirmar**: el pedido lo
+avisa arriba de todo, aparecen también en la pantalla de Armado, y desde el
+mismo pedido se confirma que ya está armado (*Ya lo armé*). Si el pedido se
+cancela, sus órdenes abiertas se cancelan con él.
 
 ### El precio no se tipea
 

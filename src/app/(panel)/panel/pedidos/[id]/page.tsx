@@ -251,8 +251,8 @@ export default async function DetallePedido({
 
   const gestion = (gesRes.data ?? null) as Gestion | null
   // La cuenta viene de la vista y no del largo de esta lista: la lista trae
-  // sólo las abiertas, y para saber si el botón de generarlas ya cumplió hay
-  // que saber si alguna vez se generó alguna.
+  // sólo las abiertas, y para avisar que ya está todo armado hay que saber si
+  // alguna vez hubo algo que armar.
   const ordenesTotales = Number(gestion?.ordenes_totales ?? 0)
   const ordenesAbiertas: OrdenAbierta[] = (
     (ordRes.data ?? []) as (OrdenAbierta & { estado: string })[]
@@ -515,6 +515,66 @@ export default async function DetallePedido({
           </p>
         </section>
       )}
+
+      {(aArmar > 0 || ordenesAbiertas.length > 0) && (
+        <section className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-4">
+          <h2 className="font-medium text-amber-900">
+            {ordenesAbiertas.length > 0
+              ? `Hay ${numero(ordenesAbiertas.length)} ${
+                  ordenesAbiertas.length === 1 ? 'orden de armado abierta' : 'órdenes de armado abiertas'
+                }`
+              : `Faltan armar ${numero(aArmar)} unidades`}
+          </h2>
+
+          {/* Las órdenes se crean solas al confirmar. El botón queda para
+              cuando no hay ninguna abierta y todavía falta armar: pedidos de
+              antes, una orden cancelada o una que se cerró con menos. */}
+          {ordenesAbiertas.length > 0 ? (
+            <>
+              <p className="mt-0.5 mb-3 text-xs text-amber-800">
+                Se crean solas al confirmar el pedido y también figuran en
+                Armado. Cuando termines de armar, tocá «Ya lo armé» acá mismo:
+                suma al stock y sale de esa lista.
+              </p>
+              <div className="space-y-2">
+                {ordenesAbiertas.map((o) => (
+                  <div
+                    key={o.id}
+                    data-orden={o.numero}
+                    className="flex flex-wrap items-center gap-3 rounded-md border border-amber-200 bg-white px-3 py-2"
+                  >
+                    <span className="text-sm font-medium">{o.producto}</span>
+                    <span className="text-xs text-stone-400">{o.sku}</span>
+                    <span className="text-sm text-stone-600">
+                      {numero(o.cantidad_planificada)} unidades · {o.numero}
+                    </span>
+                    <div className="ml-auto">
+                      <CerrarArmadoPedido orden={o} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </>
+          ) : (
+            <>
+              <p className="mt-0.5 mb-3 text-xs text-amber-800">
+                Los insumos ya están reservados para este pedido, pero no hay
+                ninguna orden de armado abierta. Generala y aparece en Armado.
+              </p>
+              <BotonArmados pedidoId={pedidoId} />
+            </>
+          )}
+        </section>
+      )}
+
+      {ordenesTotales > 0 &&
+        ordenesAbiertas.length === 0 &&
+        aArmar === 0 &&
+        ['confirmado', 'armando'].includes(p.estado) && (
+          <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+            Ya está todo armado. Cuando esté empaquetado, marcalo listo.
+          </p>
+        )}
 
       <section className="space-y-4 rounded-lg border border-stone-200 bg-white px-4 py-4">
         <AccionesPedido
@@ -891,61 +951,6 @@ export default async function DetallePedido({
           )}
         </div>
       </section>
-
-      {(aArmar > 0 || ordenesAbiertas.length > 0) && (
-        <section className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-4">
-          <h2 className="font-medium text-amber-900">
-            {ordenesAbiertas.length > 0
-              ? `Hay ${numero(ordenesAbiertas.length)} ${
-                  ordenesAbiertas.length === 1 ? 'orden de armado abierta' : 'órdenes de armado abiertas'
-                }`
-              : `Faltan armar ${numero(aArmar)} unidades`}
-          </h2>
-
-          {/* El botón de generar sólo tiene sentido una vez. Después de que
-              las órdenes existen, volver a tocarlo no hace nada y confunde:
-              lo que hay que hacer es cerrarlas. */}
-          {ordenesTotales === 0 ? (
-            <>
-              <p className="mt-0.5 mb-3 text-xs text-amber-800">
-                Los insumos ya están reservados para este pedido. Generá las órdenes
-                y aparecen en Armado.
-              </p>
-              <BotonArmados pedidoId={pedidoId} />
-            </>
-          ) : ordenesAbiertas.length > 0 ? (
-            <>
-              <p className="mt-0.5 mb-3 text-xs text-amber-800">
-                Ya están generadas y esperando en Armado. Cuando termines de
-                armar, cerralas acá mismo: suman al stock y salen de esa lista.
-              </p>
-              <div className="space-y-2">
-                {ordenesAbiertas.map((o) => (
-                  <div
-                    key={o.id}
-                    data-orden={o.numero}
-                    className="flex flex-wrap items-center gap-3 rounded-md border border-amber-200 bg-white px-3 py-2"
-                  >
-                    <span className="text-sm font-medium">{o.producto}</span>
-                    <span className="text-xs text-stone-400">{o.sku}</span>
-                    <span className="text-sm text-stone-600">
-                      {numero(o.cantidad_planificada)} unidades · {o.numero}
-                    </span>
-                    <div className="ml-auto">
-                      <CerrarArmadoPedido orden={o} />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </>
-          ) : (
-            <p className="mt-0.5 text-xs text-amber-800">
-              Las órdenes de armado ya se cerraron. Si todavía figuran unidades
-              por armar, revisá el detalle en Armado.
-            </p>
-          )}
-        </section>
-      )}
 
       {acciones.length > 0 && (
         <section className="rounded-lg border border-stone-200 bg-white">
