@@ -44,7 +44,6 @@ export const cubreEnvio = (e: string | null | undefined): boolean => e === 'envi
  * La franja de la portada y el autocompletado de los pedidos salen de acá.
  */
 export const COBERTURA_ENVIO = [
-  { desde: 150000, hasta: 15000 },
   { desde: 100000, hasta: 10000 },
   { desde: 50000, hasta: 6000 },
 ] as const
