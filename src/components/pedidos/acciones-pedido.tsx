@@ -18,8 +18,9 @@ import {
   type EstadoPed,
 } from '@/app/(panel)/panel/pedidos/acciones'
 import { pesos, fechaHora, hoyLocal, aPesos } from '@/lib/format'
-import { PROVEEDORES_ENVIO } from '@/lib/envios'
+import { PROVEEDORES_ENVIO, opcionesEntrega, type Entrega } from '@/lib/envios'
 import {
+  CampoAcuerdo,
   CamposEnvioPedido,
   type DomicilioGuardado,
   type ValoresEnvio,
@@ -1235,26 +1236,32 @@ export function FormFecha({ pedidoId, fecha }: { pedidoId: number; fecha: string
   )
 }
 
-/** Retira o va por correo, y a dónde. Cerrado hasta que hace falta. */
+/** Correo, retiro, moto u otro, y a dónde. Cerrado hasta que hace falta. */
 export function FormEntrega({
   pedidoId,
-  metodo,
+  entrega,
+  detalle,
+  sede,
   envio,
   guardado,
   yaEnviado,
 }: {
   pedidoId: number
-  metodo: string
+  /** Null: el cliente eligió acordar y todavía no se definió. */
+  entrega: Entrega | null
+  /** A dónde va la moto, o cómo se entrega si es "otro". */
+  detalle: string | null
+  sede: string
   /** A dónde va hoy, si es por correo. */
   envio?: ValoresEnvio
   /** El domicilio de la ficha del cliente, para proponerlo. */
   guardado: DomicilioGuardado | null
-  /** Ya salió por correo: se corrige el destino, pero no pasa a retiro. */
+  /** Ya salió por correo: se corrige el destino, pero no pasa a otra forma. */
   yaEnviado: boolean
 }) {
   const [res, accion, pendiente] = useActionState(cambiarEntrega, inicial)
   const [abierto, setAbierto] = useState(false)
-  const [elegido, setElegido] = useState(metodo)
+  const [elegido, setElegido] = useState<string>(entrega ?? '')
 
   if (!abierto) {
     return (
@@ -1263,7 +1270,7 @@ export function FormEntrega({
         onClick={() => setAbierto(true)}
         className="mt-1 text-xs text-stone-500 underline underline-offset-4 hover:text-stone-900"
       >
-        Cambiar la entrega
+        {entrega ? 'Cambiar la entrega' : 'Definir la entrega'}
       </button>
     )
   }
@@ -1284,21 +1291,41 @@ export function FormEntrega({
           onChange={(e) => setElegido(e.target.value)}
           className={campo}
         >
-          {!yaEnviado && <option value="retiro">Retira</option>}
-          <option value="envio">Envío por correo</option>
+          {!entrega && <option value="">Elegí…</option>}
+          {opcionesEntrega(sede)
+            .filter((o) => !yaEnviado || o.valor === 'envio')
+            .map((o) => (
+              <option key={o.valor} value={o.valor}>
+                {o.nombre}
+              </option>
+            ))}
         </select>
       </label>
       {elegido === 'envio' && (
         <CamposEnvioPedido
-          valores={res.valores ?? envio}
+          valores={res.valores?.tipo_envio !== undefined ? res.valores : envio}
           guardado={guardado}
+          clase={campo}
+        />
+      )}
+      {(elegido === 'moto' || elegido === 'otro') && (
+        <CampoAcuerdo
+          entrega={elegido}
+          valor={
+            res.valores?.detalle_entrega ??
+            (elegido === entrega
+              ? (detalle ?? '')
+              : elegido === 'moto'
+                ? (guardado?.direccion ?? '')
+                : '')
+          }
           clase={campo}
         />
       )}
       <div className="flex flex-wrap items-center gap-2">
         <button
           type="submit"
-          disabled={pendiente || (elegido === 'retiro' && metodo === 'retiro')}
+          disabled={pendiente || !elegido || (elegido === 'retira' && entrega === 'retira')}
           className="rounded-md border border-stone-300 px-3 py-1.5 text-sm font-medium hover:bg-stone-50 disabled:opacity-60"
         >
           {pendiente ? 'Guardando…' : 'Guardar la entrega'}
@@ -1306,7 +1333,7 @@ export function FormEntrega({
         <button
           type="button"
           onClick={() => {
-            setElegido(metodo)
+            setElegido(entrega ?? '')
             setAbierto(false)
           }}
           className="px-2 py-1.5 text-sm text-stone-500 hover:text-stone-900"

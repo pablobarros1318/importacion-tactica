@@ -22,6 +22,23 @@ export const PROVEEDORES_ENVIO = [
 ] as const
 
 /**
+ * Cómo se entrega un pedido, visto desde el panel. El cliente sólo elige entre
+ * correo y "Acordar entrega"; qué se acordó lo define quien prepara. Lo que no
+ * es correo se guarda como retiro más este valor (supabase/acordar-entrega.sql).
+ */
+export type Entrega = 'envio' | 'retira' | 'moto' | 'otro'
+
+export const opcionesEntrega = (sede: string): { valor: Entrega; nombre: string }[] => [
+  { valor: 'retira', nombre: `Retira en ${sede}` },
+  { valor: 'moto', nombre: 'Envía moto/cadete' },
+  { valor: 'envio', nombre: 'Envío por correo' },
+  { valor: 'otro', nombre: 'Otro' },
+]
+
+/** En cuáles pagamos una parte del envío. */
+export const cubreEnvio = (e: string | null | undefined): boolean => e === 'envio' || e === 'moto'
+
+/**
  * Cuánto del envío pagamos nosotros según lo que suman los productos, de mayor
  * a menor. Es un tope: si el envío sale menos, se cubre lo que salió.
  * La franja de la portada y el autocompletado de los pedidos salen de acá.

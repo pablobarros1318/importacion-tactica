@@ -333,9 +333,9 @@ export function Carrito({
                 className={campo}
               >
                 {/* El envío va primero y elegido: es lo que usa casi todo el
-                    mundo. El retiro sigue estando para quien lo pida. */}
+                    mundo. Lo demás (retiro, moto) se acuerda y lo define el panel. */}
                 <option value="envio">Envío por correo</option>
-                <option value="retiro">Lo paso a buscar</option>
+                <option value="retiro">Acordar entrega</option>
               </select>
             </label>
 
@@ -343,8 +343,7 @@ export function Carrito({
                 pedido, mirando dónde hay stock. */}
             {entrega === 'retiro' ? (
               <p className="text-sm text-tinta-suave">
-                Cuando esté listo te escribimos por WhatsApp y te decimos dónde pasar a
-                buscarlo.
+                Te escribimos por WhatsApp para acordar cómo y cuándo lo recibís.
               </p>
             ) : (
               <>

@@ -8,7 +8,7 @@ import { createClient } from '@/lib/supabase/server'
 import { requireAdmin } from '@/lib/auth'
 import { aNumero, aPesos, cantidadesLegibles, fecha as fechaLegible, hoyLocal } from '@/lib/format'
 import { getOrigen } from '@/lib/url'
-import { coberturaEnvio, esProveedor } from '@/lib/envios'
+import { coberturaEnvio, cubreEnvio, esProveedor } from '@/lib/envios'
 import { correoConfigurado } from '@/lib/correo'
 import { mandarCorreoPedido } from '@/lib/correo-pedidos'
 import { leerEnvioPedido, validarEnvioPedido } from '@/lib/datos-cliente'
@@ -93,6 +93,12 @@ function errorDeFecha(error: { code: string; message: string }): string {
     : error.message
 }
 
+function errorDeEntrega(error: { code: string; message: string }): string {
+  return error.code === 'PGRST202'
+    ? 'Falta correr supabase/acordar-entrega.sql en Supabase.'
+    : error.message
+}
+
 export async function crearPedido(
   _prev: EstadoPed,
   formData: FormData,
@@ -101,13 +107,15 @@ export async function crearPedido(
 
   const cliente_id = Number(formData.get('cliente_id'))
   const sede_id = Number(formData.get('sede_id'))
-  const metodo_entrega = String(formData.get('metodo_entrega') ?? 'retiro')
+  const metodo_entrega = String(formData.get('metodo_entrega') ?? 'retira')
+  const detalle_entrega = String(formData.get('detalle_entrega') ?? '').trim()
   const envio = leerEnvioPedido(formData)
   const items = leerItems(formData)
   const promos = leerPromos(formData)
   const fecha = String(formData.get('fecha') ?? '') || hoyLocal()
   const valores = {
     observaciones: String(formData.get('observaciones') ?? ''),
+    detalle_entrega,
     ...envio,
   }
 
@@ -127,7 +135,7 @@ export async function crearPedido(
   const costoAuto = String(formData.get('costo_envio_auto') ?? '') === '1'
   const costoEscrito = String(formData.get('costo_envio') ?? '').trim()
   const costoManual = costoEscrito === '' ? 0 : aPesos(costoEscrito)
-  if (metodo_entrega === 'envio' && !costoAuto && !(costoManual >= 0)) {
+  if (cubreEnvio(metodo_entrega) && !costoAuto && !(costoManual >= 0)) {
     return { error: 'Lo que cubrimos del envío no se entiende. Poné un número.', valores }
   }
 
@@ -137,19 +145,34 @@ export async function crearPedido(
     p_sede_id: sede_id,
     p_items: [...items, ...promos],
     p_canal: String(formData.get('canal') ?? 'web'),
-    p_metodo_entrega: metodo_entrega,
-    p_envio: metodo_entrega === 'envio' ? envio : null,
     p_observaciones: String(formData.get('observaciones') ?? '').trim() || null,
     p_usuario_id: perfil.id,
   }
+  const esHoy = fecha === hoyLocal()
+  const porCorreo = { ...datos, p_metodo_entrega: 'envio', p_envio: envio }
   const { data, error } =
-    fecha === hoyLocal()
-      ? await supabase.rpc('fn_crear_pedido_con_envio', datos)
-      : await supabase.rpc('fn_crear_pedido_con_fecha', { ...datos, p_fecha: fecha })
+    metodo_entrega !== 'envio'
+      ? await supabase.rpc('fn_crear_pedido_acordado', {
+          ...datos,
+          p_entrega: metodo_entrega,
+          p_detalle: detalle_entrega || null,
+          p_fecha: esHoy ? null : fecha,
+        })
+      : esHoy
+        ? await supabase.rpc('fn_crear_pedido_con_envio', porCorreo)
+        : await supabase.rpc('fn_crear_pedido_con_fecha', { ...porCorreo, p_fecha: fecha })
 
   if (error) {
     loguear('crearPedido', error)
-    return { error: fecha === hoyLocal() ? error.message : errorDeFecha(error), valores }
+    return {
+      error:
+        metodo_entrega !== 'envio'
+          ? errorDeEntrega(error)
+          : esHoy
+            ? error.message
+            : errorDeFecha(error),
+      valores,
+    }
   }
 
   revalidatePath('/panel/pedidos')
@@ -161,7 +184,7 @@ export async function crearPedido(
 
   // El pedido ya está creado: si esto falla no se pierde, se avisa en la ficha.
   let falloEnvio = false
-  if (metodo_entrega === 'envio' && fila) {
+  if (cubreEnvio(metodo_entrega) && fila) {
     const monto = costoAuto ? coberturaEnvio(Number(fila.total)) : costoManual
     if (monto > 0) {
       const { error: errCosto } = await supabase.rpc('fn_costo_envio_pedido', {
@@ -208,7 +231,7 @@ export async function cambiarFecha(
   return { ok: `Fecha cambiada al ${fechaLegible(fecha)}.` }
 }
 
-/** Pasar de retiro a correo o al revés, o corregir a dónde va. */
+/** Cambiar entre correo, retiro, moto u otro, o corregir a dónde va. */
 export async function cambiarEntrega(
   _prev: EstadoPed,
   formData: FormData,
@@ -218,7 +241,8 @@ export async function cambiarEntrega(
   const metodo_entrega = String(formData.get('metodo_entrega') ?? '')
   const esEnvio = metodo_entrega === 'envio'
   const envio = leerEnvioPedido(formData)
-  const valores = esEnvio ? { ...envio } : undefined
+  const detalle_entrega = String(formData.get('detalle_entrega') ?? '').trim()
+  const valores: Record<string, string> = esEnvio ? { ...envio } : { detalle_entrega }
 
   if (esEnvio) {
     const falta = validarEnvioPedido(envio)
@@ -229,17 +253,11 @@ export async function cambiarEntrega(
   const { error } = await supabase.rpc('fn_cambiar_entrega_pedido', {
     p_pedido_id: pedido_id,
     p_metodo_entrega: metodo_entrega,
-    p_envio: esEnvio ? envio : null,
+    p_envio: esEnvio ? envio : { detalle: detalle_entrega },
   })
   if (error) {
     loguear('cambiarEntrega', error)
-    return {
-      error:
-        error.code === 'PGRST202'
-          ? 'Falta correr supabase/forma-entrega.sql en Supabase.'
-          : error.message,
-      valores,
-    }
+    return { error: errorDeEntrega(error), valores }
   }
 
   revalidatePath(`/panel/pedidos/${pedido_id}`)

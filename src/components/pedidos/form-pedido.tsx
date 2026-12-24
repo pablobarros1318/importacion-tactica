@@ -5,10 +5,10 @@ import { crearPedido, guardarItems, type EstadoPed } from '@/app/(panel)/panel/p
 import { pesos, numero, aNumero, hoyLocal, aPesos } from '@/lib/format'
 import { contar, precioEnPedido, type ConPrecio } from '@/lib/grupos-precio'
 import type { OfertaDeProducto } from '@/lib/ofertas'
-import { coberturaEnvio } from '@/lib/envios'
+import { coberturaEnvio, cubreEnvio, opcionesEntrega } from '@/lib/envios'
 import { CampoDecimal } from '@/components/campo-decimal'
 import { ComboBusqueda } from '@/components/combo-busqueda'
-import { CamposEnvioPedido } from '@/components/clientes/campos-cliente'
+import { CampoAcuerdo, CamposEnvioPedido } from '@/components/clientes/campos-cliente'
 import type { PromoPanel } from '@/lib/promociones-panel'
 
 const inicial: EstadoPed = {}
@@ -194,7 +194,7 @@ export function FormPedido({
     }
     cambiarPromo(i, { promocion_id: id, veces: '1', eleccion })
   }
-  const [entrega, setEntrega] = useState('retiro')
+  const [entrega, setEntrega] = useState('retira')
   const [clienteId, setClienteId] = useState('')
   const [fecha, setFecha] = useState(hoyLocal)
   // null = automático. Un texto, aunque esté vacío, es lo que se escribió.
@@ -276,8 +276,11 @@ export function FormPedido({
               onChange={(e) => setEntrega(e.target.value)}
               className={campo}
             >
-              <option value="retiro">Retira en {sedeNombre}</option>
-              <option value="envio">Envío por correo</option>
+              {opcionesEntrega(sedeNombre).map((o) => (
+                <option key={o.valor} value={o.valor}>
+                  {o.nombre}
+                </option>
+              ))}
             </select>
           </label>
 
@@ -293,6 +296,20 @@ export function FormPedido({
               className={campo}
             />
           </label>
+
+          {(entrega === 'moto' || entrega === 'otro') && (
+            <div className="sm:col-span-2">
+              <CampoAcuerdo
+                key={clienteId || 'sin-cliente'}
+                entrega={entrega}
+                valor={
+                  estado.valores?.detalle_entrega ||
+                  (entrega === 'moto' ? (clienteElegido?.direccion ?? '') : '')
+                }
+                clase={campo}
+              />
+            </div>
+          )}
 
           {entrega === 'envio' && (
             <div className="sm:col-span-2">
@@ -511,7 +528,7 @@ export function FormPedido({
         </div>
       </div>
 
-      {esNuevo && entrega === 'envio' && (
+      {esNuevo && cubreEnvio(entrega) && (
         <div className="rounded-lg border border-sky-200 bg-sky-50 px-4 py-3">
           <input type="hidden" name="costo_envio_auto" value={envioManual === null ? '1' : ''} />
           <div className="flex flex-wrap items-center gap-3">

@@ -36,7 +36,7 @@ import { ChipsEmpaque } from '@/components/stock/chips-empaque'
 import { ordenarPor } from '@/lib/orden'
 import { correoConfigurado } from '@/lib/correo'
 import type { DomicilioGuardado } from '@/components/clientes/campos-cliente'
-import { coberturaEnvio, conSeguimiento, infoEnvio } from '@/lib/envios'
+import { coberturaEnvio, conSeguimiento, cubreEnvio, infoEnvio, type Entrega } from '@/lib/envios'
 import { insumosParaVender } from '@/lib/insumos-a-vender'
 import { COLUMNAS_PARA_VENDER } from '@/lib/para-vender'
 
@@ -159,7 +159,7 @@ export default async function DetallePedido({
 
   // Cuenta corriente: si este pedido está a cuenta, y si el cliente tiene
   // cuenta (con su saldo). Va aparte de v_pedidos para no tocar esa vista.
-  const [ctaPedRes, ctaCliRes, pagosRes, provRes, domRes] = await Promise.all([
+  const [ctaPedRes, ctaCliRes, pagosRes, provRes, domRes, acuerdoRes] = await Promise.all([
     supabase
       .from('v_cuenta_pedidos')
       .select('monto, pendiente, a_cuenta_at')
@@ -200,6 +200,12 @@ export default async function DetallePedido({
       .select('direccion, sucursal_correo, ciudad, provincia, codigo_postal')
       .eq('id', p.cliente_id)
       .maybeSingle<DomicilioGuardado>(),
+    // Aparte: la columna existe recién después de supabase/acordar-entrega.sql.
+    supabase
+      .from('pedidos')
+      .select('entrega_acordada')
+      .eq('id', pedidoId)
+      .maybeSingle<{ entrega_acordada: 'retira' | 'moto' | 'otro' | null }>(),
   ])
   if (provRes.error) console.error('[pedido] proveedor', provRes.error.message)
   const proveedorEnvio = provRes.data?.proveedor_envio ?? null
@@ -255,6 +261,25 @@ export default async function DetallePedido({
   }))
   const costoEnvio = gestion?.costo_envio == null ? null : Number(gestion.costo_envio)
   const esEnvio = p.metodo_entrega === 'envio'
+  if (acuerdoRes.error) console.error('[pedido] entrega', acuerdoRes.error.message)
+  const entrega: Entrega | null = esEnvio ? 'envio' : (acuerdoRes.data?.entrega_acordada ?? null)
+  // Las ventas de Mercado Libre no pasan por acá: ahí no hay nada que definir.
+  const faltaDefinir =
+    !entrega &&
+    !acuerdoRes.error &&
+    p.canal !== 'mercadolibre' &&
+    !['entregado', 'cancelado'].includes(p.estado)
+  const conDetalle = p.direccion_envio ? ` · ${p.direccion_envio}` : ''
+  const textoEntrega =
+    entrega === 'envio'
+      ? `correo a ${p.direccion_envio}`
+      : entrega === 'moto'
+        ? `moto/cadete${conDetalle}`
+        : entrega === 'otro'
+          ? `otra entrega${conDetalle}`
+          : entrega === 'retira'
+            ? `retira en ${p.sede}`
+            : 'acordar entrega'
   // Mercado Libre no recibe pedidos (sólo las ventas de Mercado Libre salen de
   // ahí). Se deja la sede actual para que el selector la muestre igual.
   const opcionesSede = sedes
@@ -403,20 +428,27 @@ export default async function DetallePedido({
         </div>
         <p className="mt-1 text-sm text-stone-500">
           {p.cliente} · {p.sede} · {p.canal} ·{' '}
-          {p.metodo_entrega === 'envio' ? `correo a ${p.direccion_envio}` : 'retira'} ·{' '}
+          {textoEntrega} ·{' '}
           {fecha(p.fecha)}
         </p>
+        {faltaDefinir && (
+          <p className="mt-1 text-sm text-amber-700">
+            El cliente eligió acordar la entrega: falta definir si retira, va en moto u otra.
+          </p>
+        )}
         <div className="flex flex-wrap items-start gap-x-4">
           <FormFecha key={p.fecha} pedidoId={pedidoId} fecha={p.fecha} />
           {p.estado !== 'cancelado' && (
             <FormEntrega
               // Al guardar cambia la clave y el formulario se cierra solo.
-              key={JSON.stringify([p.metodo_entrega, envioActual])}
+              key={JSON.stringify([entrega, p.direccion_envio, envioActual])}
               pedidoId={pedidoId}
-              metodo={p.metodo_entrega}
+              entrega={entrega}
+              detalle={p.direccion_envio}
+              sede={p.sede}
               envio={envioActual}
               guardado={domRes.data}
-              yaEnviado={p.estado === 'enviado'}
+              yaEnviado={esEnvio && p.estado === 'enviado'}
             />
           )}
         </div>
@@ -500,9 +532,9 @@ export default async function DetallePedido({
         )}
       </section>
 
-      {/* Lo que cubrimos del envío. Sólo en los pedidos por correo. En uno
+      {/* Lo que cubrimos del envío. Sólo por correo o moto. En uno
           cancelado se ve si quedó anotado: es un gasto que hay que borrar. */}
-      {esEnvio && (p.estado !== 'cancelado' || costoEnvio != null) && (
+      {cubreEnvio(entrega) && (p.estado !== 'cancelado' || costoEnvio != null) && (
         <section className="rounded-lg border border-sky-200 bg-sky-50 px-4 py-4">
           <h2 className="mb-2 font-medium">Envío que cubrimos nosotros</h2>
           {p.estado === 'cancelado' && (

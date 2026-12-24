@@ -68,7 +68,7 @@ export function avisoDe(p: PedidoCorreo): Aviso | null {
         titulo: 'Tu pedido está listo',
         texto: envio
           ? 'Ya está empaquetado. Te avisamos cuando lo despachemos.'
-          : 'Ya lo podés retirar. Te escribimos por WhatsApp para decirte dónde y cuándo.',
+          : 'Ya está preparado. Te escribimos por WhatsApp para acordar la entrega.',
       }
     case 'enviado':
       return {
@@ -147,7 +147,7 @@ export function armarCorreo({
       'Entrega',
       pedido.metodo_entrega === 'envio'
         ? `Envío por correo${pedido.direccion_envio ? ` · ${pedido.direccion_envio}` : ''}`
-        : 'Lo pasás a buscar',
+        : 'A acordar por WhatsApp',
     ],
   ]
   const envio =

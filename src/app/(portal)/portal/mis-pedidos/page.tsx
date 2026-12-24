@@ -134,7 +134,10 @@ export default async function MisPedidos({
                 <div className="flex flex-wrap items-center gap-3 border-b border-stone-100 px-4 py-3">
                   <span className="font-medium">{p.numero}</span>
                   <span className={`rounded-full px-2 py-0.5 text-xs ${COLOR[p.estado]}`}>
-                    {p.estado_texto}
+                    {/* La base dice "para que lo pases a buscar", y puede ir en moto. */}
+                    {p.metodo_entrega !== 'envio' && p.estado === 'listo'
+                      ? 'Listo, acordamos la entrega'
+                      : p.estado_texto}
                   </span>
                   <span className="text-xs text-stone-500">
                     {fecha(p.fecha)} · {numero(Number(p.unidades))} unidades
@@ -195,7 +198,7 @@ export default async function MisPedidos({
                   <p className="mt-3 text-xs text-stone-500">
                     {p.metodo_entrega === 'envio'
                       ? `Envío a ${p.direccion_envio}`
-                      : `Lo retirás en ${p.sede}${p.sede_direccion ? ` · ${p.sede_direccion}` : ''}`}
+                      : 'Entrega a acordar por WhatsApp'}
                     {p.estado_pago === 'pagado'
                       ? ' · pago recibido'
                       : aCuenta.has(Number(p.id))

@@ -147,6 +147,35 @@ export function CamposDomicilio({
   )
 }
 
+/** A dónde va la moto, o cómo se entrega si es "otro". Opcional. */
+export function CampoAcuerdo({
+  entrega,
+  valor,
+  clase,
+}: {
+  entrega: 'moto' | 'otro'
+  valor: string
+  clase: string
+}) {
+  const moto = entrega === 'moto'
+  return (
+    <label className="block text-sm">
+      <span className="mb-1 block font-medium">
+        {moto ? '¿A dónde va?' : '¿Cómo se entrega?'} {opcional}
+      </span>
+      <input
+        // Al cambiar de opción el campo cambia de sentido: se rehace.
+        key={entrega}
+        name="detalle_entrega"
+        autoComplete="off"
+        placeholder={moto ? 'Dirección, piso, referencia' : 'Ej: se lo alcanzo el jueves'}
+        defaultValue={valor}
+        className={clase}
+      />
+    </label>
+  )
+}
+
 export type DomicilioGuardado = {
   [K in 'direccion' | 'sucursal_correo' | 'ciudad' | 'provincia' | 'codigo_postal']?: string | null
 }
