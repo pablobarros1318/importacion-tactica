@@ -34,6 +34,7 @@ import { ordenarPor } from '@/lib/orden'
 import { correoConfigurado } from '@/lib/correo'
 import { conSeguimiento, infoEnvio } from '@/lib/envios'
 import { insumosParaVender } from '@/lib/insumos-a-vender'
+import { COLUMNAS_PARA_VENDER } from '@/lib/para-vender'
 
 type Pedido = {
   id: number
@@ -262,7 +263,7 @@ export default async function DetallePedido({
 
   const [vendRes, insumos, promociones] = editable
     ? await Promise.all([
-        supabase.from('v_para_vender').select('*').eq('sede_id', p.sede_id).order('producto'),
+        supabase.from('v_para_vender').select(COLUMNAS_PARA_VENDER).eq('sede_id', p.sede_id).order('producto'),
         insumosParaVender(supabase, Number(p.sede_id)),
         leerPromocionesPanel(supabase),
       ])

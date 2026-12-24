@@ -1,6 +1,6 @@
 'use client'
 
-import { useActionState, useState } from 'react'
+import { useActionState, useEffect, useMemo, useState } from 'react'
 import { crearPedido, guardarItems, type EstadoPed } from '@/app/(panel)/panel/pedidos/acciones'
 import { pesos, numero, aNumero } from '@/lib/format'
 import { cantidadesPorGrupo, precioSegunGrupo } from '@/lib/grupos-precio'
@@ -43,6 +43,11 @@ export type Vendible = {
   /** Lo que nos cuesta, para no venderlo por debajo sin darse cuenta. */
   costo?: number | null
 }
+/** La parte de `Vendible` que puede llegar después que la lista. */
+export type PrecioVendible = Pick<
+  Vendible,
+  'sku' | 'precio_unidad' | 'escalas' | 'minimo_compra' | 'grupo_precio'
+>
 /** `precio` sólo lo llevan los insumos: el resto sale de la escala. */
 export type Renglon = { sku: string; cantidad: string; precio?: string }
 
@@ -92,7 +97,8 @@ function precioDe(v: Vendible | undefined, cantidadDelGrupo: number): number {
 export function FormPedido({
   pedidoId,
   clientes,
-  vendibles,
+  vendibles: lista,
+  precios,
   sedeId,
   sedeNombre,
   items = [],
@@ -102,6 +108,11 @@ export function FormPedido({
   pedidoId?: number
   clientes?: OpcionCliente[]
   vendibles: Vendible[]
+  /**
+   * Los precios, si vienen aparte de la lista (null = no se pudieron leer).
+   * Sin esto, `vendibles` ya los trae.
+   */
+  precios?: Promise<PrecioVendible[] | null>
   sedeId: number
   sedeNombre: string
   items?: Renglon[]
@@ -115,6 +126,31 @@ export function FormPedido({
     esNuevo ? crearPedido : guardarItems,
     inicial,
   )
+  // undefined = todavía no llegaron. No se usa `use()`: suspendería el
+  // formulario entero, y la idea es poder empezar a cargarlo.
+  const [llegados, setLlegados] = useState<PrecioVendible[] | null | undefined>(undefined)
+  useEffect(() => {
+    if (!precios) return
+    let vigente = true
+    precios.then(
+      (p) => vigente && setLlegados(p),
+      () => vigente && setLlegados(null),
+    )
+    return () => {
+      vigente = false
+    }
+  }, [precios])
+  const precioPorSku = useMemo(
+    () => new Map((llegados ?? []).map((p) => [p.sku, p])),
+    [llegados],
+  )
+  const vendibles = useMemo(
+    () => lista.map((v) => ({ ...v, ...precioPorSku.get(v.sku) })),
+    [lista, precioPorSku],
+  )
+  /** Un producto de lista cuyo precio no está en pantalla (todavía, o falló). */
+  const faltaPrecio = (v: Vendible | undefined) =>
+    !!precios && !!v && !v.insumo && !precioPorSku.has(v.sku)
   const [filas, setFilas] = useState<Renglon[]>(
     items.length ? items : promosIniciales.length ? [] : [{ sku: '', cantidad: '' }],
   )
@@ -186,6 +222,9 @@ export function FormPedido({
 
   const total =
     filas.reduce((a, f) => a + (Number(f.cantidad) || 0) * precioFila(f), 0) + totalPromos
+  const totalIncompleto = filas.some(
+    (f) => (Number(f.cantidad) || 0) > 0 && faltaPrecio(datoDe(f.sku)),
+  )
   const hayInsumos = filas.some((f) => datoDe(f.sku)?.insumo)
 
   return (
@@ -332,6 +371,13 @@ export function FormPedido({
               <span className="mb-2 w-56 text-xs">
                 {d && n > 0 && (
                   <>
+                    {faltaPrecio(d) && (
+                      <span className="text-stone-400">
+                        {llegados === undefined
+                          ? 'calculando precio…'
+                          : 'no se pudo mostrar el precio; se guarda el de lista'}
+                      </span>
+                    )}
                     {precio > 0 && (
                       <>
                         <span className="tabular-nums text-stone-600">{pesos(n * precio)}</span>
@@ -419,7 +465,12 @@ export function FormPedido({
               + Agregar promoción
             </button>
           )}
-          {total > 0 && (
+          {totalIncompleto && (
+            <span className="text-sm text-stone-500">
+              {llegados === undefined ? 'Calculando el total…' : 'El total se ve al guardar'}
+            </span>
+          )}
+          {total > 0 && !totalIncompleto && (
             <span className="text-sm">
               Total <strong className="tabular-nums">{pesos(total)}</strong>
               <span className="ml-2 text-xs text-stone-500">

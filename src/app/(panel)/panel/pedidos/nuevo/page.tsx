@@ -5,9 +5,13 @@ import { getSedeActiva } from '@/lib/sede'
 import { FormPedido, type OpcionCliente, type Vendible } from '@/components/pedidos/form-pedido'
 import { ordenarPor } from '@/lib/orden'
 import { insumosParaVender } from '@/lib/insumos-a-vender'
+import { COLUMNAS_LISTA, leerPreciosParaVender } from '@/lib/para-vender'
 import { leerPromocionesPanel } from '@/lib/promociones-panel'
 
 export const metadata = { title: 'Nuevo pedido' }
+
+/** Lo que se completa en el navegador cuando llegan los precios. */
+const SIN_PRECIO = { precio_unidad: null, escalas: null, minimo_compra: 1, grupo_precio: null }
 
 export default async function NuevoPedido() {
   await requireAdmin()
@@ -42,13 +46,17 @@ export default async function NuevoPedido() {
 
   const supabase = await createClient()
 
+  // Sin `await` a propósito: el formulario aparece con la lista y los precios
+  // llegan después, mientras se elige el cliente.
+  const precios = leerPreciosParaVender(supabase, Number(sede?.id ?? 0))
+
   const [cliRes, vendRes, insumos] = await Promise.all([
     supabase
       .from('v_clientes')
       .select('id, nombre_contacto, whatsapp, direccion, sucursal_correo, ciudad, provincia, codigo_postal')
       .eq('activo', true)
       .order('nombre_contacto'),
-    supabase.from('v_para_vender').select('*').eq('sede_id', sede?.id ?? 0).order('producto'),
+    supabase.from('v_para_vender').select(COLUMNAS_LISTA).eq('sede_id', sede?.id ?? 0).order('producto'),
     insumosParaVender(supabase, Number(sede?.id ?? 0)),
   ])
 
@@ -77,7 +85,13 @@ export default async function NuevoPedido() {
   // Los insumos van al final: se venden sueltos de vez en cuando, no son lo
   // que se busca primero.
   const vendibles = [
-    ...ordenarPor((vendRes.data ?? []) as Vendible[], (v) => v.producto, (v) => v.sku),
+    ...ordenarPor(
+      ((vendRes.data ?? []) as Omit<Vendible, keyof typeof SIN_PRECIO>[]).map(
+        (v): Vendible => ({ ...v, ...SIN_PRECIO }),
+      ),
+      (v) => v.producto,
+      (v) => v.sku,
+    ),
     ...ordenarPor(insumos, (v) => v.producto, (v) => v.sku),
   ]
   const promociones = (await leerPromocionesPanel(supabase)) ?? []
@@ -111,6 +125,7 @@ export default async function NuevoPedido() {
           <FormPedido
             clientes={clientes}
             vendibles={vendibles}
+            precios={precios}
             sedeId={Number(sede?.id ?? 0)}
             sedeNombre={sede?.nombre ?? ''}
             promociones={promociones}
