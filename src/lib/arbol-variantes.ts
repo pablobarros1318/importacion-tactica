@@ -92,6 +92,87 @@ export function ultimosNodos<T>(n: Nodo<T>): Nodo<T>[] {
   return n.hijos.length === 0 ? [n] : n.hijos.flatMap(ultimosNodos)
 }
 
+// ----------------------------------------------- lo que vale en cada nivel -
+//
+// Sirve para el precio y para el costo: `clave` dice cuándo dos variantes valen
+// lo mismo, y '' es que no tiene nada cargado.
+
+type ConId = { id: number; atributos?: Atributos }
+
+/**
+ * Las que tienen un valor propio: en su nivel, más de la mitad de las que
+ * tienen algo valen lo mismo y éstas no (el surtido entre los colores). Sin
+ * mayoría no hay un valor "del nivel" y ninguna es excepción. Las vacías tampoco.
+ */
+export function clavePropia<T extends ConId>(raiz: Nodo<T>, clave: (v: T) => string): Set<number> {
+  const propias = new Set<number>()
+  for (const n of ultimosNodos(raiz)) {
+    const con = n.variantes.filter((v) => clave(v) !== '')
+    const cuenta = new Map<string, number>()
+    for (const v of con) cuenta.set(clave(v), (cuenta.get(clave(v)) ?? 0) + 1)
+    const [mayor] = [...cuenta].sort((a, b) => b[1] - a[1])
+    if (!mayor || mayor[1] * 2 <= con.length) continue
+    for (const v of con) if (clave(v) !== mayor[0]) propias.add(v.id)
+  }
+  return propias
+}
+
+/** Una variante que muestra lo que vale el nivel, si todo lo de abajo (menos lo propio) vale igual. */
+export function representante<T extends ConId>(
+  n: Nodo<T>,
+  propias: Set<number>,
+  clave: (v: T) => string,
+): T | null {
+  const vs = n.variantes.filter((v) => !propias.has(v.id) && clave(v) !== '')
+  return vs.length > 0 && vs.every((v) => clave(v) === clave(vs[0])) ? vs[0] : null
+}
+
+/**
+ * Los otros niveles que hoy valen lo mismo y terminan en el mismo valor: al
+ * cambiar Color · 5 ml, Degrade · 5 ml y Mate · 5 ml. Se ofrecen, no se suman
+ * solos.
+ */
+export function otrosIguales<T extends ConId>(
+  nodo: Nodo<T>,
+  raiz: Nodo<T>,
+  propias: Set<number>,
+  clave: (v: T) => string,
+): Nodo<T>[] {
+  const suyo = representante(nodo, propias, clave)
+  if (!suyo || nodo.hijos.length > 0 || nodo.camino.length < 2) return []
+  const valor = nodo.camino[nodo.camino.length - 1]
+  return ultimosNodos(raiz).filter((n) => {
+    if (n.clave === nodo.clave || n.camino[n.camino.length - 1] !== valor) return false
+    const otro = representante(n, propias, clave)
+    return !!otro && clave(otro) === clave(suyo)
+  })
+}
+
+/**
+ * La hermana de la que una variante nueva toma el valor: la del nivel más
+ * cercano que tenga uno solo, de abajo hacia arriba. Si el primero con algo
+ * cargado tiene valores distintos, null: no se adivina.
+ */
+export function heredada<T extends ConId>(
+  hermanas: T[],
+  atributosProducto: string[],
+  nueva: Atributos,
+  clave: (v: T) => string,
+): T | null {
+  const niveles = atributosProducto.slice(0, -1)
+  const propias = clavePropia(armarArbol(hermanas, atributosProducto), clave)
+  for (let hasta = niveles.length; hasta >= 0; hasta--) {
+    const variantes = hermanas.filter((h) =>
+      niveles
+        .slice(0, hasta)
+        .every((a) => valorAtributo(h.atributos, a) === valorAtributo(nueva, a)),
+    )
+    if (!variantes.some((v) => clave(v) !== '')) continue
+    return representante({ clave: '', titulo: '', camino: [], hijos: [], variantes }, propias, clave)
+  }
+  return null
+}
+
 // ------------------------------------------------------------------ precios -
 
 export type EscalaPrecio = { desde: number; precio: number }
@@ -105,25 +186,9 @@ export function clavePrecio(escalas: EscalaPrecio[]): string {
     .join('|')
 }
 
-/**
- * Las que tienen precio propio: en su nivel, más de la mitad de las que tienen
- * precio valen lo mismo y éstas no (el surtido entre los colores). Sin mayoría
- * no hay un precio "del nivel" y ninguna es excepción. Las sin precio tampoco.
- */
+/** Las que tienen precio propio, distinto del de su nivel. */
 export function conPrecioPropio<T extends ConEscalas>(raiz: Nodo<T>): Set<number> {
-  const propias = new Set<number>()
-  for (const n of ultimosNodos(raiz)) {
-    const con = n.variantes.filter((v) => v.escalas.length > 0)
-    const cuenta = new Map<string, number>()
-    for (const v of con) {
-      const k = clavePrecio(v.escalas)
-      cuenta.set(k, (cuenta.get(k) ?? 0) + 1)
-    }
-    const [mayor] = [...cuenta].sort((a, b) => b[1] - a[1])
-    if (!mayor || mayor[1] * 2 <= con.length) continue
-    for (const v of con) if (clavePrecio(v.escalas) !== mayor[0]) propias.add(v.id)
-  }
-  return propias
+  return clavePropia(raiz, (v) => clavePrecio(v.escalas))
 }
 
 /** El precio de un nivel, si todo lo de abajo (menos lo propio) vale lo mismo. */
@@ -131,31 +196,32 @@ export function precioDelNodo<T extends ConEscalas>(
   n: Nodo<T>,
   propias: Set<number>,
 ): EscalaPrecio[] | null {
-  const vs = n.variantes.filter((v) => !propias.has(v.id) && v.escalas.length > 0)
-  if (vs.length === 0) return null
-  const k = clavePrecio(vs[0].escalas)
-  return vs.every((v) => clavePrecio(v.escalas) === k) ? vs[0].escalas : null
+  return representante(n, propias, (v) => clavePrecio(v.escalas))?.escalas ?? null
 }
 
-/**
- * El precio que le toca a una variante nueva: el del nivel más cercano que
- * tenga uno solo, de abajo hacia arriba. Null si ninguno: se carga a mano.
- */
+/** El precio que le toca a una variante nueva. Null si ninguno: se carga a mano. */
 export function precioHeredado<T extends ConEscalas>(
   hermanas: T[],
   atributosProducto: string[],
   nueva: Atributos,
 ): EscalaPrecio[] | null {
-  const niveles = atributosProducto.slice(0, -1)
-  const propias = conPrecioPropio(armarArbol(hermanas, atributosProducto))
-  for (let hasta = niveles.length; hasta >= 0; hasta--) {
-    const variantes = hermanas.filter((h) =>
-      niveles
-        .slice(0, hasta)
-        .every((a) => valorAtributo(h.atributos, a) === valorAtributo(nueva, a)),
-    )
-    if (!variantes.some((v) => v.escalas.length > 0)) continue
-    return precioDelNodo({ clave: '', titulo: '', camino: [], hijos: [], variantes }, propias)
-  }
-  return null
+  return (
+    heredada(hermanas, atributosProducto, nueva, (v) => clavePrecio(v.escalas))?.escalas ?? null
+  )
+}
+
+// ------------------------------------------------------------------- costos -
+
+export type ConCosto = {
+  /** Su costo sale de la receta: no cuenta en lo que vale el nivel. */
+  esArmado: boolean
+  /** Null si el costo es en pesos. */
+  costoUsd: number | null
+  costoPesos: number
+}
+
+/** Dos variantes cuestan lo mismo si esto da igual. '' es sin costo. */
+export function claveCosto(v: ConCosto): string {
+  if (v.esArmado) return ''
+  return v.costoUsd ? `USD:${v.costoUsd}` : v.costoPesos > 0 ? `ARS:${v.costoPesos}` : ''
 }

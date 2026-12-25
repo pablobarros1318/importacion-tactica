@@ -9,8 +9,8 @@ import {
   armarArbol,
   clavePrecio,
   conPrecioPropio,
+  otrosIguales,
   precioDelNodo,
-  ultimosNodos,
   valorAtributo,
   type EscalaPrecio,
   type Nodo,
@@ -141,7 +141,7 @@ function Rama({ nodo, nivel, ...c }: { nodo: Nodo<VariantePrecio>; nivel: number
           <Editor
             variantes={nodo.variantes}
             iniciales={precio}
-            otros={otrosIguales(nodo, c.raiz, c.propias)}
+            otros={otrosIguales(nodo, c.raiz, c.propias, (v) => clavePrecio(v.escalas))}
             {...c}
           />
         )
@@ -188,26 +188,6 @@ function Rama({ nodo, nivel, ...c }: { nodo: Nodo<VariantePrecio>; nivel: number
           : null}
     </RamaArbol>
   )
-}
-
-/**
- * Los otros niveles que hoy valen lo mismo y terminan en el mismo valor: al
- * cambiar Color · 5 ml, Degrade · 5 ml y Mate · 5 ml. Se ofrecen, no se suman
- * solos.
- */
-function otrosIguales(
-  nodo: Nodo<VariantePrecio>,
-  raiz: Nodo<VariantePrecio>,
-  propias: Set<number>,
-): Nodo<VariantePrecio>[] {
-  const precio = precioDelNodo(nodo, propias)
-  if (!precio || nodo.hijos.length > 0 || nodo.camino.length < 2) return []
-  const valor = nodo.camino[nodo.camino.length - 1]
-  return ultimosNodos(raiz).filter((n) => {
-    if (n.clave === nodo.clave || n.camino[n.camino.length - 1] !== valor) return false
-    const suyo = precioDelNodo(n, propias)
-    return !!suyo && clavePrecio(suyo) === clavePrecio(precio)
-  })
 }
 
 function Editor({
@@ -391,7 +371,7 @@ function Escalones({ escalas }: { escalas: EscalaPrecio[] }) {
   )
 }
 
-function BotonEditar({ abierto, etiqueta, onClick }: { abierto: boolean; etiqueta: string; onClick: () => void }) {
+export function BotonEditar({ abierto, etiqueta, onClick }: { abierto: boolean; etiqueta: string; onClick: () => void }) {
   return (
     <button
       type="button"

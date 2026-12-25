@@ -7,7 +7,7 @@ import { createClient } from '@/lib/supabase/server'
 import { requireAdmin } from '@/lib/auth'
 import { aNumero, aPesos } from '@/lib/format'
 import { aSlug, listaAtributos } from '@/lib/catalogo'
-import { precioHeredado, type EscalaPrecio } from '@/lib/arbol-variantes'
+import { claveCosto, heredada, precioHeredado, type EscalaPrecio } from '@/lib/arbol-variantes'
 import { BUCKET } from '@/lib/imagenes'
 
 export type EstadoABM = {
@@ -218,17 +218,27 @@ export async function crearVariante(
     return { error: mensajeDeBase(error.message), valores }
   }
 
-  const heredo =
+  // Un insumo no lleva precio, y el costo de un armado sale de su receta. El
+  // costo va después: al guardarlo se revisa el margen, y ya tiene que haber precio.
+  const conPrecio =
     clase !== 'insumo' && (await heredarPrecio(supabase, producto_id, creada.id, atributos))
+  const conCosto =
+    clase !== 'armado' && (await heredarCosto(supabase, producto_id, creada.id, atributos))
+  const tomo = [conPrecio && 'el precio', conCosto && 'el costo'].filter(Boolean)
+  const falta = [
+    clase !== 'insumo' && !conPrecio && 'precio',
+    clase !== 'armado' && !conCosto && 'costo',
+  ].filter(Boolean)
 
   catalogoCambio()
   revalidatePath(`/panel/catalogo/${producto_id}`)
   revalidatePath('/panel/catalogo')
   revalidatePath('/panel/precios')
+  revalidatePath('/panel/stock')
   return {
-    ok: heredo
-      ? 'Variante agregada, con el precio de su nivel.'
-      : 'Variante agregada. Falta ponerle precio.',
+    ok:
+      `Variante agregada${tomo.length ? `, con ${tomo.join(' y ')} de su nivel` : ''}.` +
+      (falta.length ? ` Falta ponerle ${falta.join(' y ')}.` : ''),
   }
 }
 
@@ -277,6 +287,64 @@ async function heredarPrecio(
     p_escalas: escalas.map((e) => ({ cantidad_desde: e.desde, precio_unitario: e.precio })),
   })
   if (error) loguear('heredarPrecio', error)
+  return !error
+}
+
+/**
+ * Lo mismo con el costo, en la moneda en que lo tiene su nivel. En dólares
+ * entra con el dólar de hoy. Las que se miden por peso o volumen no cuentan:
+ * la nueva nace por unidad y el número querría decir otra cosa.
+ */
+async function heredarCosto(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  productoId: number,
+  varianteId: number,
+  atributos: Record<string, string>,
+): Promise<boolean> {
+  const [prod, vars] = await Promise.all([
+    supabase.from('productos').select('atributo_variante').eq('id', productoId).maybeSingle(),
+    supabase
+      .from('variantes')
+      .select('id, atributos, unidad, costo_actual, costo_usd')
+      .eq('producto_id', productoId)
+      .eq('activo', true)
+      .eq('es_compuesto', false)
+      .neq('id', varianteId),
+  ])
+  if (vars.error) loguear('heredarCosto (hermanas)', vars.error)
+  const hermanas = (
+    (vars.data ?? []) as {
+      id: number
+      atributos: Record<string, string> | null
+      unidad: string | null
+      costo_actual: number | null
+      costo_usd: number | null
+    }[]
+  )
+    .filter((h) => (h.unidad ?? 'unidad') === 'unidad')
+    .map((h) => ({
+      id: Number(h.id),
+      atributos: h.atributos,
+      esArmado: false,
+      costoUsd: h.costo_usd == null ? null : Number(h.costo_usd),
+      costoPesos: Number(h.costo_actual ?? 0),
+    }))
+
+  const de = heredada(
+    hermanas,
+    listaAtributos(prod.data?.atributo_variante as string | null | undefined),
+    atributos,
+    claveCosto,
+  )
+  if (!de) return false
+
+  const { error } = await supabase.rpc('fn_fijar_costos_varias', {
+    p_variante_ids: [varianteId],
+    p_costo: de.costoUsd || de.costoPesos,
+    p_moneda: de.costoUsd ? 'USD' : 'ARS',
+    p_motivo: 'heredado de su nivel al crearla',
+  })
+  if (error) loguear('heredarCosto', error)
   return !error
 }
 
@@ -1015,6 +1083,51 @@ export async function fijarCosto(
   revalidatePath('/panel/precios')
   revalidatePath('/panel/stock')
   return { ok: 'Costo guardado. Los armados que lo usan se recalcularon.' }
+}
+
+/**
+ * El mismo costo en varias variantes: todas o ninguna. Lo usa el árbol de
+ * costos al ponerlo en un nivel. Los armados los rechaza la base.
+ */
+export async function guardarCostosNivel(
+  varianteIds: number[],
+  costo: string,
+  moneda: 'USD' | 'ARS',
+  motivo: string,
+): Promise<EstadoABM> {
+  await requireAdmin()
+
+  // Es una acción pública del servidor: lo que llega no se da por bueno.
+  if (!Array.isArray(varianteIds)) return { error: 'Datos inválidos.' }
+  const ids = [...new Set(varianteIds.map(Number))]
+  if (ids.length === 0 || ids.some((x) => !Number.isInteger(x) || x <= 0)) {
+    return { error: 'Elegí al menos una variante.' }
+  }
+  if (moneda !== 'USD' && moneda !== 'ARS') return { error: 'Elegí la moneda.' }
+  const monto = aNumero(costo)
+  if (!Number.isFinite(monto) || monto < 0) return { error: 'Poné un costo válido.' }
+
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('fn_fijar_costos_varias', {
+    p_variante_ids: ids,
+    p_costo: monto,
+    p_moneda: moneda,
+    p_motivo: String(motivo ?? '').trim() || null,
+  })
+  if (error) {
+    loguear('guardarCostosNivel', error)
+    if (error.code === 'PGRST202') {
+      return { error: 'Falta correr supabase/costos-por-nivel.sql en el editor SQL de Supabase.' }
+    }
+    return { error: error.message }
+  }
+
+  catalogoCambio()
+  revalidatePath('/panel/catalogo', 'layout')
+  revalidatePath('/panel/precios')
+  revalidatePath('/panel/stock')
+  const n = Number(data) || ids.length
+  return { ok: `Costo guardado en ${n} ${n === 1 ? 'variante' : 'variantes'}. Los precios no se tocaron.` }
 }
 
 /* -------------------------------------------------------------- eliminar -- */

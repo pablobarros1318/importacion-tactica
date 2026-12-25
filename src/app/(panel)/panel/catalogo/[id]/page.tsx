@@ -18,6 +18,7 @@ import { SubcategoriaVariante } from '@/components/catalogo/subcategoria-variant
 import { EditorReceta, type OpcionInsumo } from '@/components/catalogo/editor-receta'
 import { Arbol, RamaArbol } from '@/components/arbol'
 import { PreciosArbol } from '@/components/precios/precios-arbol'
+import { CostosArbol } from '@/components/precios/costos-arbol'
 import { EditorPresentaciones } from '@/components/catalogo/editor-presentaciones'
 import { EditorPacksArmado } from '@/components/catalogo/editor-packs-armado'
 import { EditorCosto, type Desglose } from '@/components/catalogo/editor-costo'
@@ -230,6 +231,21 @@ export default async function DetalleProducto({
       escalas: precios
         .filter((p) => Number(p.variante_id) === Number(v.id))
         .map((p) => ({ desde: Number(p.cantidad_desde), precio: Number(p.precio_unitario) })),
+    }))
+
+  // Los costos por nivel: también los insumos y lo que va por peso. Los armados
+  // se muestran, pero su costo sale de la receta.
+  const conCosto = variantes
+    .filter((v) => v.activo)
+    .map((v) => ({
+      id: Number(v.id),
+      sku: v.sku,
+      nombre: v.nombre_corto ?? v.sku,
+      atributos: v.atributos,
+      unidad: v.unidad ?? 'unidad',
+      esArmado: v.es_compuesto,
+      costoUsd: enDolares.get(v.id)?.costo_usd ?? null,
+      costoPesos: enDolares.get(v.id)?.costo_hoy ?? Number(v.costo_actual),
     }))
 
   // Para el alta: los valores que ya existen y, si se llegó desde un nivel
@@ -698,6 +714,24 @@ export default async function DetalleProducto({
         </section>
       )}
 
+      {conCosto.some((v) => !v.esArmado) && (
+        <section className="overflow-hidden rounded-lg border border-stone-200 bg-white">
+          <div className="border-b border-stone-100 px-4 py-3">
+            <h2 className="font-medium">Costos</h2>
+            <p className="mt-0.5 text-xs text-stone-500">
+              Lo que te cuesta a vos cada unidad. El costo que ponés en un nivel lo toma todo lo
+              de abajo, menos los armados. Los precios no cambian.
+            </p>
+          </div>
+          <CostosArbol
+            nombre={producto.nombre}
+            atributos={atributos}
+            variantes={conCosto}
+            dolarHoy={dolar?.venta ?? null}
+          />
+        </section>
+      )}
+
       <section className="rounded-lg border border-stone-200 bg-white">
         <div className="border-b border-stone-100 px-4 py-3">
           <h2 className="font-medium">Variantes</h2>
@@ -728,7 +762,7 @@ export default async function DetalleProducto({
         <div className="border-b border-stone-100 px-4 py-3">
           <h2 className="font-medium">Agregar una variante</h2>
           <p className="mt-0.5 text-xs text-stone-500">
-            Si su nivel ya tiene un precio, entra con ése.
+            Si su nivel ya tiene un precio o un costo, entra con ésos.
           </p>
         </div>
         <div className="px-4 py-4">

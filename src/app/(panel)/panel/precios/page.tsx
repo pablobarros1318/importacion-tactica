@@ -7,6 +7,7 @@ import { BarraDolar } from '@/components/precios/barra-dolar'
 import { ordenarPor } from '@/lib/orden'
 import { listaAtributos } from '@/lib/catalogo'
 import { PreciosArbol } from '@/components/precios/precios-arbol'
+import { CostosArbol } from '@/components/precios/costos-arbol'
 import { BuscadorEnVivo } from '@/components/buscador-en-vivo'
 import { paraBuscar } from '@/lib/buscar'
 
@@ -28,10 +29,11 @@ type FilaPrecio = {
 export default async function Precios({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; margen?: string }>
+  searchParams: Promise<{ q?: string; margen?: string; ver?: string }>
 }) {
   await requireAdmin()
-  const { q = '', margen } = await searchParams
+  const { q = '', margen, ver } = await searchParams
+  const verCostos = ver === 'costos'
   const soloBajos = margen === 'bajo'
   const supabase = await createClient()
 
@@ -49,8 +51,10 @@ export default async function Precios({
     supabase.from('v_margen_hoy').select('sku, cantidad_desde, costo_hoy, margen_hoy_pct'),
     costosEnDolares(),
     obtenerMargenMinimo(),
-    supabase.from('variantes').select('id, atributos, unidad, costo_actual'),
-    supabase.from('productos').select('id, atributo_variante'),
+    supabase
+      .from('variantes')
+      .select('id, sku, nombre_corto, producto_id, atributos, unidad, costo_actual, es_compuesto, activo'),
+    supabase.from('productos').select('id, nombre, atributo_variante'),
   ])
 
   if (preciosRes.error) console.error('[precios]', preciosRes.error.message)
@@ -126,22 +130,24 @@ export default async function Precios({
   // Un árbol por producto. Se busca y se filtra por PRODUCTO: si una variante
   // coincide va el producto entero, porque un nivel a medias mentiría sobre a
   // cuántas les cambia el precio.
-  const extra = new Map(
-    (
-      (variantesRes.data ?? []) as {
-        id: number
-        atributos: Record<string, string> | null
-        unidad: string | null
-        costo_actual: number | null
-      }[]
-    ).map((v) => [Number(v.id), v]),
-  )
-  const ordenDe = new Map(
-    ((productosRes.data ?? []) as { id: number; atributo_variante: string | null }[]).map((p) => [
-      Number(p.id),
-      listaAtributos(p.atributo_variante),
-    ]),
-  )
+  const variantes = (variantesRes.data ?? []) as {
+    id: number
+    sku: string
+    nombre_corto: string | null
+    producto_id: number
+    atributos: Record<string, string> | null
+    unidad: string | null
+    costo_actual: number | null
+    es_compuesto: boolean
+    activo: boolean
+  }[]
+  const productos = (productosRes.data ?? []) as {
+    id: number
+    nombre: string
+    atributo_variante: string | null
+  }[]
+  const extra = new Map(variantes.map((v) => [Number(v.id), v]))
+  const ordenDe = new Map(productos.map((p) => [Number(p.id), listaAtributos(p.atributo_variante)]))
   const escalasDe = new Map<string, { desde: number; precio: number }[]>()
   for (const f of filas) {
     const e = { desde: Number(f.cantidad_desde), precio: Number(f.precio_unitario) }
@@ -179,6 +185,46 @@ export default async function Precios({
     }
   })
 
+  // Los costos: también los insumos y lo que va por peso, que en Precios no
+  // están. Un producto con todo armado no tiene ningún costo para cargar.
+  const arbolesCosto = !verCostos
+    ? []
+    : ordenarPor(productos, (p) => p.nombre).flatMap((p) => {
+        const suyas = ordenarPor(
+          variantes.filter((v) => v.activo && Number(v.producto_id) === Number(p.id)),
+          (v) => v.sku,
+        )
+        if (
+          suyas.every((v) => v.es_compuesto) ||
+          !suyas.some((v) => coincide({ sku: v.sku, producto: p.nombre, nombre_corto: v.nombre_corto }))
+        ) {
+          return []
+        }
+        return [
+          {
+            id: Number(p.id),
+            nombre: p.nombre,
+            variantes: suyas.map((v) => {
+              const c = costos.get(Number(v.id))
+              return {
+                id: Number(v.id),
+                sku: v.sku,
+                nombre: v.nombre_corto ?? v.sku,
+                atributos: v.atributos,
+                unidad: v.unidad ?? 'unidad',
+                esArmado: v.es_compuesto,
+                costoUsd: c?.costo_usd ?? null,
+                costoPesos: c?.costo_hoy ?? Number(v.costo_actual ?? 0),
+              }
+            }),
+          },
+        ]
+      })
+  const conBusqueda = (extraParams: Record<string, string>) => {
+    const t = new URLSearchParams({ ...extraParams, ...(q ? { q } : {}) }).toString()
+    return `/panel/precios${t ? `?${t}` : ''}`
+  }
+
   /*
    * El margen se mide sobre el COSTO: con $81,30 de costo y $478 de venta da
    * 487,9%, que es como se piensa al poner el precio. El otro modo de contarlo
@@ -188,6 +234,7 @@ export default async function Precios({
    * El costo que manda es el de HOY: dólares × dólar del día. El de entrada
    * (lo que costó en pesos cuando llegó) se muestra al lado para comparar.
    */
+  const encontrados = verCostos ? arbolesCosto.length : porSku.length
   const pct = (n: number) => n.toLocaleString('es-AR', { maximumFractionDigits: 1 })
 
   return (
@@ -208,7 +255,26 @@ export default async function Precios({
         margenMinimo={margenMinimo}
       />
 
-      {(skusBajos.length > 0 || soloBajos) && (
+      <nav aria-label="Qué ver" className="flex w-fit rounded-md border border-stone-300 bg-white p-0.5 text-sm">
+        {[
+          { texto: 'Precios', href: conBusqueda({}), activo: !verCostos },
+          { texto: 'Costos', href: conBusqueda({ ver: 'costos' }), activo: verCostos },
+        ].map((x) => (
+          <Link
+            key={x.texto}
+            href={x.href}
+            aria-current={x.activo ? 'page' : undefined}
+            className={[
+              'rounded px-3 py-1',
+              x.activo ? 'bg-stone-900 text-white' : 'text-stone-600 hover:bg-stone-100',
+            ].join(' ')}
+          >
+            {x.texto}
+          </Link>
+        ))}
+      </nav>
+
+      {!verCostos && (skusBajos.length > 0 || soloBajos) && (
         <section className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           <p>
             {skusBajos.length === 0 ? (
@@ -235,10 +301,12 @@ export default async function Precios({
       )}
 
       <div className="flex flex-wrap items-center gap-3 rounded-lg border border-stone-200 bg-white px-4 py-3">
-        <BuscadorEnVivo valorInicial={q ?? ''} placeholder="Buscar por nombre o SKU…" />
+        <BuscadorEnVivo valorInicial={q ?? ''} placeholder="Buscar por nombre o SKU…"
+          conservar={{ ver: verCostos ? 'costos' : undefined }}
+        />
         {busqueda && (
           <Link
-            href="/panel/precios"
+            href={verCostos ? '/panel/precios?ver=costos' : '/panel/precios'}
             className="text-sm text-stone-500 underline-offset-4 hover:text-stone-900 hover:underline"
           >
             Ver todos
@@ -246,14 +314,38 @@ export default async function Precios({
         )}
         {busqueda && (
           <span className="text-xs text-stone-500">
-            {porSku.length === 0
+            {encontrados === 0
               ? 'ningún producto coincide'
-              : `${numero(porSku.length)} ${porSku.length === 1 ? 'producto' : 'productos'}`}
+              : `${numero(encontrados)} ${encontrados === 1 ? 'producto' : 'productos'}`}
           </span>
         )}
       </div>
 
-      {sinPrecio.length > 0 && (
+      {verCostos && (
+        <>
+          <p className="text-xs text-stone-500">
+            El costo que ponés en un nivel lo toma todo lo de abajo, menos los armados: el de
+            ellos sale de la receta. Los precios no cambian.
+          </p>
+          {arbolesCosto.map((a) => (
+            <section key={a.id} className="overflow-hidden rounded-lg border border-stone-200 bg-white">
+              <CostosArbol
+                nombre={a.nombre}
+                atributos={ordenDe.get(a.id) ?? []}
+                variantes={a.variantes}
+                dolarHoy={dolar?.venta ?? null}
+              />
+            </section>
+          ))}
+          {arbolesCosto.length === 0 && (
+            <p className="rounded-lg border border-dashed border-stone-300 bg-white px-6 py-16 text-center text-sm text-stone-400">
+              {busqueda ? `Nada coincide con "${q.trim()}".` : 'Todavía no hay productos.'}
+            </p>
+          )}
+        </>
+      )}
+
+      {!verCostos && sinPrecio.length > 0 && (
         <section className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3">
           <p className="text-sm font-medium text-amber-900">
             {numero(sinPrecio.length)}{' '}
@@ -274,7 +366,7 @@ export default async function Precios({
         </section>
       )}
 
-      {arboles.map((a) => (
+      {!verCostos && arboles.map((a) => (
         <section key={a.id} className="overflow-hidden rounded-lg border border-stone-200 bg-white">
           <PreciosArbol
             nombre={a.nombre}
@@ -285,7 +377,7 @@ export default async function Precios({
         </section>
       ))}
 
-      {porSku.length === 0 ? (arboles.length > 0 ? null : (
+      {verCostos ? null : porSku.length === 0 ? (arboles.length > 0 ? null : (
         <p className="rounded-lg border border-dashed border-stone-300 bg-white px-6 py-16 text-center text-sm text-stone-400">
           {busqueda
             ? `Nada coincide con "${q.trim()}".`
