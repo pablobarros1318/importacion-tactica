@@ -165,7 +165,7 @@ cierra — y **desarmar**, que devuelve los insumos cuando se armó de más.
 Algunos armados (los decanters) se arman sueltos o cerrados en packs de 50, de
 100… Al armar, el formulario pregunta si quedó *suelta* o en *packs de N*, y la
 cantidad se escribe en packs. El tamaño se escribe ahí mismo; los que ya se
-usaron (o se cargaron en **Packs de armado**, en la ficha del producto)
+usaron (o se cargaron en **Packs**, en la ficha del producto)
 aparecen como botón.
 
 El stock sigue en **unidades** — 3 packs de 50 son 150 en `stock` y en el libro
@@ -174,12 +174,17 @@ saber cómo está armado lo que hay: en *¿Qué dejé armado?* cada producto dic
 por ejemplo, *1 × 100 · 2 × 50 · 30 sueltas*, y desde ahí se corrige (abrir un
 pack de 100 en dos de 50, cerrar sueltas en un pack).
 
+Los **simples** que se cuentan por unidad también se cierran en packs: al
+cargar stock o en *Packs de productos simples*, en Armado. No gastan insumos.
+Los insumos y lo que se vende por peso no llevan packs. Requiere haber corrido
+`supabase/packs-en-simples.sql`.
+
 Los packs se eligen al moverlos:
 
 - **Transferencias:** al preparar una, un armado con packs pide cuántos packs
   de cada tamaño y cuántas sueltas van. Salen del origen y llegan al destino
   como packs.
-- **Pedidos:** con el pedido confirmado, cada renglón armado dice *Sale en* y
+- **Pedidos:** con el pedido confirmado, cada renglón con packs dice *Sale en* y
   se eligen los packs. Al despachar salen esos.
 
 Lo elegido queda **comprometido**: un pack apartado para un pedido abierto o

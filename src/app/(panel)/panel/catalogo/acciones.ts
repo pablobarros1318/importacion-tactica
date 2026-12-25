@@ -588,7 +588,7 @@ export async function guardarPacksArmado(
   revalidatePath(`/panel/catalogo/${producto_id}`)
   revalidatePath('/panel/armado')
   return {
-    ok: tamanios.length ? 'Packs guardados.' : 'Ahora se arma sólo suelta.',
+    ok: tamanios.length ? 'Packs guardados.' : 'Ahora va sólo suelto.',
   }
 }
 

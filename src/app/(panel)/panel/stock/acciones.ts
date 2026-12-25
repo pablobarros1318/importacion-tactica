@@ -91,7 +91,7 @@ export async function agregarStock(
   const sede_id = Number(formData.get('sede_id'))
   const sku = String(formData.get('sku') ?? '').trim().toUpperCase()
   const escrita = numeroDe(formData.get('cantidad'))
-  // Si entra en packs (sólo armados), lo escrito es cantidad de packs y el
+  // Si entra en packs, lo escrito es cantidad de packs y el
   // stock se sigue llevando en unidades. `pack` vacío es suelta.
   const pack = Number(formData.get('pack')) || 0
   const cantidad = escrita === null ? null : pack > 0 ? escrita * pack : escrita
@@ -172,7 +172,7 @@ export async function agregarStock(
         error:
           `${sku}: entraron ${cantidad} unidades, pero no se pudieron marcar como ` +
           `${enPacks} (${errPacks.message}). Quedaron como sueltas: corregilo ` +
-          'desde "¿Qué dejé armado?" en Armado.',
+          'desde la pantalla de Armado.',
       }
     }
   }

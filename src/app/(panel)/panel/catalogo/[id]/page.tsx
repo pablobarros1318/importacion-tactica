@@ -20,6 +20,7 @@ import { Arbol, RamaArbol } from '@/components/arbol'
 import { PreciosArbol } from '@/components/precios/precios-arbol'
 import { CostosArbol } from '@/components/precios/costos-arbol'
 import { EditorPresentaciones } from '@/components/catalogo/editor-presentaciones'
+import { llevaPacks } from '@/lib/packs'
 import { EditorPacksArmado } from '@/components/catalogo/editor-packs-armado'
 import { EditorCosto, type Desglose } from '@/components/catalogo/editor-costo'
 import { BotonEliminar } from '@/components/catalogo/boton-eliminar'
@@ -495,14 +496,14 @@ export default async function DetalleProducto({
                       </details>
                     )}
 
-                    {v.es_compuesto && (
+                    {llevaPacks(v) && (
                       <details className="rounded-md bg-stone-50 px-3 py-2">
                         <summary className="cursor-pointer text-sm font-medium">
-                          Packs de armado{' '}
+                          Packs{' '}
                           <span className="font-normal text-stone-500">
                             {(v.packs_armado ?? []).length
                               ? `· de ${(v.packs_armado ?? []).map((t) => numero(t)).join(' y ')}`
-                              : '· se arma suelta'}
+                              : '· va suelto'}
                           </span>
                         </summary>
                         <div className="mt-3">

@@ -1,5 +1,17 @@
 export type PackArmado = { tamanio: number; packs: number }
 
+/**
+ * Qué se puede cerrar en packs: los armados y los simples que se cuentan por
+ * unidad. La misma regla está en la base (supabase/packs-en-simples.sql).
+ */
+export function llevaPacks(v: {
+  es_compuesto: boolean
+  es_insumo: boolean
+  unidad: string | null
+}): boolean {
+  return !v.es_insumo && (v.es_compuesto || (v.unidad ?? 'unidad') === 'unidad')
+}
+
 /** {"100": 1, "50": 2} → [{tamanio: 100, packs: 1}, {tamanio: 50, packs: 2}] */
 export function packsDeJson(j: Record<string, number | string> | null | undefined): PackArmado[] {
   return Object.entries(j ?? {})

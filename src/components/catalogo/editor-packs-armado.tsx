@@ -9,7 +9,7 @@ import {
 const inicial: EstadoABM = {}
 
 /**
- * En qué tamaños se cierra un armado: "50, 100". Vacío es que se arma suelto.
+ * En qué tamaños se cierra un producto: "50, 100". Vacío es que va suelto.
  *
  * No es un precio ni una forma de venta —eso siguen siendo los escalones—:
  * es para poder registrar "armé 3 packs de 50" y saber, al preparar un
@@ -43,7 +43,7 @@ export function EditorPacksArmado({
           className="w-48 rounded-md border border-stone-300 px-2.5 py-1.5 text-sm outline-none focus:border-stone-900 focus:ring-1 focus:ring-stone-900"
         />
         <span className="mt-1 block text-xs text-stone-500">
-          Dejalo vacío si se arma sólo suelta. El precio no cambia: sigue por escalones.
+          Dejalo vacío si va sólo suelto. El precio no cambia: sigue por escalones.
         </span>
       </label>
 

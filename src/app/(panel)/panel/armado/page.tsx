@@ -7,7 +7,7 @@ import { FormArmar, type Armable, type Insumo, type Embarque } from '@/component
 import { FormDesarmar, type Desarmable } from '@/components/armado/form-desarmar'
 import { CerrarOrden } from '@/components/armado/cerrar-orden'
 import { EmpaqueArmado } from '@/components/armado/empaque-armado'
-import { packsDeJson, repartirEmpaque, type PackArmado } from '@/lib/packs'
+import { llevaPacks, packsDeJson, repartirEmpaque, type PackArmado } from '@/lib/packs'
 import { ChipsEmpaque } from '@/components/stock/chips-empaque'
 import { ordenarPor } from '@/lib/orden'
 
@@ -101,8 +101,8 @@ export default async function Armado() {
     // En qué tamaños se arma cada uno, aunque hoy no haya nada armado
     supabase
       .from('variantes')
-      .select('id, packs_armado')
-      .eq('es_compuesto', true)
+      .select('id, packs_armado, es_compuesto, es_insumo, unidad')
+      .eq('es_insumo', false)
       .eq('activo', true),
     // Los packs que no están elegidos para un pedido ni una transferencia
     supabase.from('v_packs_libres').select('sku, tamanio, libres').eq('sede_id', sede.id),
@@ -153,8 +153,17 @@ export default async function Armado() {
       ],
     ),
   )
+  const conPacks = (
+    (tamaniosRes.data ?? []) as {
+      id: number
+      packs_armado: number[] | null
+      es_compuesto: boolean
+      es_insumo: boolean
+      unidad: string | null
+    }[]
+  ).filter(llevaPacks)
   const tamaniosDe = new Map(
-    ((tamaniosRes.data ?? []) as { id: number; packs_armado: number[] | null }[]).map((v) => [
+    conPacks.map((v) => [
       Number(v.id),
       (v.packs_armado ?? []).map(Number),
     ]),
@@ -241,6 +250,11 @@ export default async function Armado() {
   // el panel de "conviene armar" y el desplegable del formulario.
   const conArmadas = compuestos.filter((c) => Number(c.armado_fisico) > 0)
   const escondidos = compuestos.length - conArmadas.length
+  // Los simples no se arman, pero lo que hay se puede cerrar en packs
+  const simples = disp.filter(
+    (d) =>
+      !d.es_compuesto && Number(d.armado_fisico) > 0 && tamaniosDe.has(Number(d.variante_id)),
+  )
 
   const empaqueDe = (c: Disponibilidad) =>
     packsDe.get(Number(c.variante_id)) ?? { packs: [], sueltas: Number(c.armado_fisico) }
@@ -261,7 +275,7 @@ export default async function Armado() {
 
   // De qué pedidos son las reservas que todavía no tienen packs elegidos. Sólo
   // se busca si hay algún aviso para mostrar.
-  const conAviso = conArmadas.filter((c) => repartir(c).sinElegir > 0)
+  const conAviso = [...conArmadas, ...simples].filter((c) => repartir(c).sinElegir > 0)
   const sinPacksDe = new Map<number, { id: number; numero: string; unidades: number }[]>()
   if (conAviso.length > 0) {
     const { data: peds, error: errPeds } = await supabase
@@ -315,6 +329,116 @@ export default async function Armado() {
         sinPacksDe.set(vid, lista)
       }
     }
+  }
+
+  // Un renglón de las tablas de armados y de simples: qué hay libre, qué está
+  // comprometido y en qué packs. Los simples no llevan receta ni insumos.
+  const filaDe = (c: Disponibilidad) => {
+    const vid = Number(c.variante_id)
+    const tam = tamaniosDe.get(vid) ?? []
+    const emp = empaqueDe(c)
+    const { libre, comprometido, sinElegir } = repartir(c)
+    const nadaLibre = libre.packs.length === 0 && libre.sueltas === 0
+    return (
+    <tr key={c.variante_id}>
+      <td className="px-4 py-2">
+        <Link
+          href={`/panel/stock/${c.variante_id}`}
+          className="font-medium underline-offset-4 hover:underline"
+        >
+          {c.nombre_corto ?? c.producto}
+        </Link>
+        <span className="ml-2 text-xs text-stone-400">{c.sku}</span>
+        {(() => {
+          // Un armado que nunca se cerró en packs no necesita
+          // decir "todas sueltas": es lo de siempre. Pero igual
+          // se tiene que poder cerrar en packs, aunque la ficha
+          // no tenga tamaños: se escriben en el momento.
+          const sinPacks = tam.length === 0 && emp.packs.length === 0
+          return (
+            <details className="mt-1">
+              <summary className="cursor-pointer text-xs text-stone-500">
+                {sinPacks ? (
+                  'Cerrar en packs'
+                ) : nadaLibre ? (
+                  'Todo comprometido'
+                ) : (
+                  <ChipsEmpaque packs={libre.packs} sueltas={libre.sueltas} />
+                )}
+              </summary>
+              <div className="mt-2">
+                {Number(c.reservado) > 0 && (
+                  <p className="mb-1 text-xs text-stone-500">
+                    Acá va todo lo que hay, también lo comprometido.
+                  </p>
+                )}
+                <EmpaqueArmado
+                  key={JSON.stringify(emp.packs)}
+                  sedeId={Number(sede.id)}
+                  varianteId={vid}
+                  fisico={Number(c.armado_fisico)}
+                  tamanios={tam}
+                  packs={emp.packs}
+                />
+              </div>
+            </details>
+          )
+        })()}
+      </td>
+      <td className="px-2 py-2 text-right tabular-nums">
+        <span
+          className={
+            Number(c.armado_disponible) > 0 ? 'font-medium' : 'text-stone-400'
+          }
+        >
+          {numero(Number(c.armado_disponible))}
+        </span>
+      </td>
+      <td className="px-2 py-2 text-right tabular-nums text-stone-500">
+        {Number(c.reservado) > 0 ? numero(Number(c.reservado)) : '—'}
+        {comprometido.packs.length > 0 && (
+          <div>
+            <ChipsEmpaque
+              packs={comprometido.packs}
+              sueltas={comprometido.sueltas}
+            />
+          </div>
+        )}
+        {sinElegir > 0 && (
+          <div className="mt-1 space-y-0.5 text-xs text-amber-700">
+            <p>
+              {numero(sinElegir)}{' '}
+              {sinElegir === 1
+                ? 'unidad reservada está'
+                : 'unidades reservadas están'}{' '}
+              en packs cerrados: elegí los packs en el pedido o abrí uno.
+            </p>
+            {(sinPacksDe.get(vid) ?? []).map((p) => (
+              <p key={p.id}>
+                <Link
+                  href={`/panel/pedidos/${p.id}`}
+                  className="font-medium underline underline-offset-2"
+                >
+                  {p.numero}
+                </Link>{' '}
+                · {numero(p.unidades)} sin pack
+              </p>
+            ))}
+          </div>
+        )}
+      </td>
+      {c.es_compuesto && (
+        <>
+          <td className="px-2 py-2 text-right tabular-nums text-stone-600">
+            {numero(Number(c.armable))}
+          </td>
+          <td className="px-4 py-2 text-xs text-stone-500">
+            {c.insumo_limitante ?? '—'}
+          </td>
+        </>
+      )}
+    </tr>
+    )
   }
 
   return (
@@ -400,114 +524,43 @@ export default async function Armado() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-stone-100">
-                {conArmadas.map((c) => {
-                  const vid = Number(c.variante_id)
-                  const tam = tamaniosDe.get(vid) ?? []
-                  const emp = empaqueDe(c)
-                  const { libre, comprometido, sinElegir } = repartir(c)
-                  const nadaLibre = libre.packs.length === 0 && libre.sueltas === 0
-                  return (
-                  <tr key={c.variante_id}>
-                    <td className="px-4 py-2">
-                      <Link
-                        href={`/panel/stock/${c.variante_id}`}
-                        className="font-medium underline-offset-4 hover:underline"
-                      >
-                        {c.nombre_corto ?? c.producto}
-                      </Link>
-                      <span className="ml-2 text-xs text-stone-400">{c.sku}</span>
-                      {(() => {
-                        // Un armado que nunca se cerró en packs no necesita
-                        // decir "todas sueltas": es lo de siempre. Pero igual
-                        // se tiene que poder cerrar en packs, aunque la ficha
-                        // no tenga tamaños: se escriben en el momento.
-                        const sinPacks = tam.length === 0 && emp.packs.length === 0
-                        return (
-                          <details className="mt-1">
-                            <summary className="cursor-pointer text-xs text-stone-500">
-                              {sinPacks ? (
-                                'Cerrar en packs'
-                              ) : nadaLibre ? (
-                                'Todo comprometido'
-                              ) : (
-                                <ChipsEmpaque packs={libre.packs} sueltas={libre.sueltas} />
-                              )}
-                            </summary>
-                            <div className="mt-2">
-                              {Number(c.reservado) > 0 && (
-                                <p className="mb-1 text-xs text-stone-500">
-                                  Acá va todo lo armado, también lo comprometido.
-                                </p>
-                              )}
-                              <EmpaqueArmado
-                                key={JSON.stringify(emp.packs)}
-                                sedeId={Number(sede.id)}
-                                varianteId={vid}
-                                fisico={Number(c.armado_fisico)}
-                                tamanios={tam}
-                                packs={emp.packs}
-                              />
-                            </div>
-                          </details>
-                        )
-                      })()}
-                    </td>
-                    <td className="px-2 py-2 text-right tabular-nums">
-                      <span
-                        className={
-                          Number(c.armado_disponible) > 0 ? 'font-medium' : 'text-stone-400'
-                        }
-                      >
-                        {numero(Number(c.armado_disponible))}
-                      </span>
-                    </td>
-                    <td className="px-2 py-2 text-right tabular-nums text-stone-500">
-                      {Number(c.reservado) > 0 ? numero(Number(c.reservado)) : '—'}
-                      {comprometido.packs.length > 0 && (
-                        <div>
-                          <ChipsEmpaque
-                            packs={comprometido.packs}
-                            sueltas={comprometido.sueltas}
-                          />
-                        </div>
-                      )}
-                      {sinElegir > 0 && (
-                        <div className="mt-1 space-y-0.5 text-xs text-amber-700">
-                          <p>
-                            {numero(sinElegir)}{' '}
-                            {sinElegir === 1
-                              ? 'unidad reservada está'
-                              : 'unidades reservadas están'}{' '}
-                            en packs cerrados: elegí los packs en el pedido o abrí uno.
-                          </p>
-                          {(sinPacksDe.get(vid) ?? []).map((p) => (
-                            <p key={p.id}>
-                              <Link
-                                href={`/panel/pedidos/${p.id}`}
-                                className="font-medium underline underline-offset-2"
-                              >
-                                {p.numero}
-                              </Link>{' '}
-                              · {numero(p.unidades)} sin pack
-                            </p>
-                          ))}
-                        </div>
-                      )}
-                    </td>
-                    <td className="px-2 py-2 text-right tabular-nums text-stone-600">
-                      {numero(Number(c.armable))}
-                    </td>
-                    <td className="px-4 py-2 text-xs text-stone-500">
-                      {c.insumo_limitante ?? '—'}
-                    </td>
-                  </tr>
-                  )
-                })}
+                {conArmadas.map((c) => filaDe(c))}
               </tbody>
             </table>
           </div>
         )}
       </section>
+
+      {simples.length > 0 && (
+        <section className="overflow-hidden rounded-lg border border-stone-200 bg-white">
+          <div className="border-b border-stone-100 px-4 py-3">
+            <h2 className="font-medium">Packs de productos simples</h2>
+            <p className="mt-0.5 text-xs text-stone-500">
+              Tocá «Cerrar en packs», o los packs que ya tiene, para decir cuántos hay de
+              cada tamaño. El stock no cambia: sólo cómo está agrupado.
+            </p>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full table-fixed text-sm">
+              <colgroup>
+                <col />
+                <col className="w-24" />
+                <col className="w-44" />
+              </colgroup>
+              <thead>
+                <tr className="border-b border-stone-100 text-left text-xs text-stone-500">
+                  <th className="px-4 py-2 font-normal">Producto</th>
+                  <th className="px-2 py-2 text-right font-normal">Listas</th>
+                  <th className="px-2 py-2 text-right font-normal">Comprometidas</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-stone-100">
+                {simples.map((c) => filaDe(c))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
 
       {pendientes.length > 0 && (
         <section className="overflow-hidden rounded-lg border border-stone-200 bg-white">

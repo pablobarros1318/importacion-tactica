@@ -16,8 +16,8 @@ export type OpcionSku = {
   /** Cuánto hay hoy en esta sede. Sirve para mostrar en qué queda la suma. */
   cantidad?: number
   /**
-   * Tamaños de pack de la ficha. Sólo viene en los armados (aunque esté
-   * vacío): es lo que dice que se puede cargar en packs.
+   * Tamaños de pack de la ficha. Viene en armados y simples por unidad
+   * (aunque esté vacío): es lo que dice que se puede cargar en packs.
    */
   packs?: number[]
 }
@@ -162,7 +162,7 @@ export function FormCarga({
         <input type="hidden" name="pack" value={tamPack || ''} />
         {enPacks && (
           <div className="text-sm sm:col-span-2">
-            <span className="mb-1 block font-medium">¿Cómo viene armado?</span>
+            <span className="mb-1 block font-medium">¿Suelto o en packs?</span>
             <div className="flex flex-wrap items-center gap-1">
               {[0, ...packsDelElegido].map((t) => {
                 const activo = !otro && tamPack === t

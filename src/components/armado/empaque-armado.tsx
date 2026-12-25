@@ -109,7 +109,7 @@ export function EmpaqueArmado({
           ].join(' ')}
         >
           {sueltas < 0
-            ? `Son ${numero(enPacks)} en packs y armadas hay ${numero(fisico)}.`
+            ? `Son ${numero(enPacks)} en packs y hay ${numero(fisico)}.`
             : `Quedan ${numero(sueltas)} sueltas.`}
         </span>
         <button

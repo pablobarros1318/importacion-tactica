@@ -6,6 +6,7 @@ import { numero, pesos, dolares } from '@/lib/format'
 import { costosEnDolares } from '@/lib/dolar'
 import { FilaStockDetalle, type FilaStock } from '@/components/stock/fila-stock'
 import { FormCarga, type OpcionSku } from '@/components/stock/form-carga'
+import { llevaPacks } from '@/lib/packs'
 import { ordenarPor } from '@/lib/orden'
 import { BuscadorEnVivo } from '@/components/buscador-en-vivo'
 import { paraBuscar } from '@/lib/buscar'
@@ -51,7 +52,7 @@ export default async function Stock({
     // Los insumos no están en v_disponibilidad a propósito (no se venden)
     supabase
       .from('variantes')
-      .select('id, sku, nombre_corto, es_insumo, es_compuesto, costo_actual, packs_armado, productos(nombre)')
+      .select('id, sku, nombre_corto, es_insumo, es_compuesto, unidad, costo_actual, packs_armado, productos(nombre)')
       .eq('activo', true)
       .order('sku'),
     supabase
@@ -76,6 +77,7 @@ export default async function Stock({
     es_insumo: boolean
     es_compuesto: boolean
     costo_actual: number
+    unidad: string | null
     packs_armado: number[] | null
     productos: { nombre: string } | { nombre: string }[] | null
   }[]
@@ -180,8 +182,8 @@ export default async function Stock({
       nombre: c.nombre_corto ?? c.producto,
       tiene_stock: cantidad > 0,
       cantidad,
-      // Sólo los armados se cargan en packs
-      packs: v?.es_compuesto ? (v.packs_armado ?? []).map(Number) : undefined,
+      // Los insumos y lo que va por peso no se cargan en packs
+      packs: v && llevaPacks(v) ? (v.packs_armado ?? []).map(Number) : undefined,
     }
   })
 
