@@ -242,6 +242,81 @@ export default async function Armado() {
   const conArmadas = compuestos.filter((c) => Number(c.armado_fisico) > 0)
   const escondidos = compuestos.length - conArmadas.length
 
+  const empaqueDe = (c: Disponibilidad) =>
+    packsDe.get(Number(c.variante_id)) ?? { packs: [], sueltas: Number(c.armado_fisico) }
+  // Si no se pudo leer qué está apartado, no se inventa: todos los packs quedan
+  // como libres y se ve sólo el número.
+  const repartir = (c: Disponibilidad) => {
+    const { packs } = empaqueDe(c)
+    return repartirEmpaque({
+      packs,
+      packsLibres: errApartados
+        ? new Map(packs.map((p) => [p.tamanio, p.packs]))
+        : (libresDe.get(c.sku) ?? new Map()),
+      enTransferencias: enTrfDe.get(c.sku) ?? new Map(),
+      fisico: Number(c.armado_fisico),
+      reservado: Number(c.reservado),
+    })
+  }
+
+  // De qué pedidos son las reservas que todavía no tienen packs elegidos. Sólo
+  // se busca si hay algún aviso para mostrar.
+  const conAviso = conArmadas.filter((c) => repartir(c).sinElegir > 0)
+  const sinPacksDe = new Map<number, { id: number; numero: string; unidades: number }[]>()
+  if (conAviso.length > 0) {
+    const { data: peds, error: errPeds } = await supabase
+      .from('v_pedidos')
+      .select('id, numero')
+      .eq('sede_id', sede.id)
+      .eq('stock_reservado', true)
+      .order('id')
+    const reservados = (peds ?? []) as { id: number; numero: string }[]
+    const { data: rens, error: errRens } = reservados.length
+      ? await supabase
+          .from('v_pedido_items')
+          .select('id, pedido_id, variante_id, cantidad_desde_armado')
+          .in('pedido_id', reservados.map((p) => p.id))
+          .in('variante_id', conAviso.map((c) => c.variante_id))
+          .gt('cantidad_desde_armado', 0)
+      : { data: [], error: null }
+    const renglones = (rens ?? []) as {
+      id: number
+      pedido_id: number
+      variante_id: number
+      cantidad_desde_armado: number
+    }[]
+
+    const enPacksDe = new Map<number, number>()
+    await Promise.all(
+      [...new Set(renglones.map((r) => Number(r.pedido_id)))].map(async (id) => {
+        const { data, error } = await supabase.rpc('fn_packs_del_pedido', { p_pedido_id: id })
+        if (error) console.error('[armado] packs del pedido', error.message)
+        for (const x of (data ?? []) as { item_id: number; elegidos: Record<string, number> }[]) {
+          enPacksDe.set(
+            Number(x.item_id),
+            packsDeJson(x.elegidos).reduce((a, p) => a + p.tamanio * p.packs, 0),
+          )
+        }
+      }),
+    )
+    if (errPeds ?? errRens) {
+      console.error('[armado] pedidos sin packs', (errPeds ?? errRens)?.message)
+    }
+
+    for (const p of reservados) {
+      for (const r of renglones.filter((x) => Number(x.pedido_id) === Number(p.id))) {
+        const unidades = Number(r.cantidad_desde_armado) - (enPacksDe.get(Number(r.id)) ?? 0)
+        if (unidades <= 0) continue
+        const vid = Number(r.variante_id)
+        const lista = sinPacksDe.get(vid) ?? []
+        const ya = lista.find((x) => x.id === Number(p.id))
+        if (ya) ya.unidades += unidades
+        else lista.push({ id: Number(p.id), numero: p.numero, unidades })
+        sinPacksDe.set(vid, lista)
+      }
+    }
+  }
+
   return (
     <div className="space-y-6">
       <div>
@@ -328,18 +403,8 @@ export default async function Armado() {
                 {conArmadas.map((c) => {
                   const vid = Number(c.variante_id)
                   const tam = tamaniosDe.get(vid) ?? []
-                  const emp = packsDe.get(vid) ?? { packs: [], sueltas: Number(c.armado_fisico) }
-                  // Si no se pudo leer qué está apartado, no se inventa: todos
-                  // los packs quedan como libres y se ve sólo el número.
-                  const { libre, comprometido, sinElegir } = repartirEmpaque({
-                    packs: emp.packs,
-                    packsLibres: errApartados
-                      ? new Map(emp.packs.map((p) => [p.tamanio, p.packs]))
-                      : (libresDe.get(c.sku) ?? new Map()),
-                    enTransferencias: enTrfDe.get(c.sku) ?? new Map(),
-                    fisico: Number(c.armado_fisico),
-                    reservado: Number(c.reservado),
-                  })
+                  const emp = empaqueDe(c)
+                  const { libre, comprometido, sinElegir } = repartir(c)
                   const nadaLibre = libre.packs.length === 0 && libre.sueltas === 0
                   return (
                   <tr key={c.variante_id}>
@@ -407,9 +472,26 @@ export default async function Armado() {
                         </div>
                       )}
                       {sinElegir > 0 && (
-                        <p className="mt-1 text-xs text-amber-700">
-                          Falta elegir los packs de {numero(sinElegir)} en el pedido
-                        </p>
+                        <div className="mt-1 space-y-0.5 text-xs text-amber-700">
+                          <p>
+                            {numero(sinElegir)}{' '}
+                            {sinElegir === 1
+                              ? 'unidad reservada está'
+                              : 'unidades reservadas están'}{' '}
+                            en packs cerrados: elegí los packs en el pedido o abrí uno.
+                          </p>
+                          {(sinPacksDe.get(vid) ?? []).map((p) => (
+                            <p key={p.id}>
+                              <Link
+                                href={`/panel/pedidos/${p.id}`}
+                                className="font-medium underline underline-offset-2"
+                              >
+                                {p.numero}
+                              </Link>{' '}
+                              · {numero(p.unidades)} sin pack
+                            </p>
+                          ))}
+                        </div>
                       )}
                     </td>
                     <td className="px-2 py-2 text-right tabular-nums text-stone-600">
