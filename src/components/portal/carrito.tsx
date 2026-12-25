@@ -7,7 +7,11 @@ import { hacerPedido, type EstadoPortal } from '@/app/(portal)/portal/acciones'
 import { CamposEnvioPedido, type DomicilioGuardado } from '@/components/clientes/campos-cliente'
 import { Destello, Monograma } from '@/components/marca'
 import { ContadorCantidad } from '@/components/portal/contador-cantidad'
-import { EstimacionEnvio, type DestinoEnvio } from '@/components/portal/estimacion-envio'
+import {
+  EstimacionEnvio,
+  MOSTRAR_ESTIMACION,
+  type DestinoEnvio,
+} from '@/components/portal/estimacion-envio'
 import { ponerPromo, useCesta, type LineaPromo } from '@/components/portal/use-cesta'
 import { CartelOferta, PrecioTachado } from '@/components/portal/precio-oferta'
 import { ElegirPromo } from '@/components/portal/promociones'
@@ -353,7 +357,7 @@ export function Carrito({
                   clase={campo}
                   compacto
                 />
-                <EstimacionEnvio envio={envio} destino={destino} />
+                {MOSTRAR_ESTIMACION && <EstimacionEnvio envio={envio} destino={destino} />}
               </>
             )}
 

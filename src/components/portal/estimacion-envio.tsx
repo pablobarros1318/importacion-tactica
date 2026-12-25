@@ -5,6 +5,13 @@ import { normalizarCP } from '@/lib/correo-argentino-cp'
 import { letraDeProvincia, tarifaPorPeso, type PrecioAproximado } from '@/lib/tarifas-correo'
 import type { Envio } from '@/lib/peso-envio'
 
+/**
+ * Si el cliente ve el costo aproximado del envío en el carrito. Apagado hasta
+ * que estén cargados el peso y las medidas de todos los productos (Panel →
+ * Envíos). Para volver a mostrarlo, poner `true`.
+ */
+export const MOSTRAR_ESTIMACION: boolean = false
+
 export type DestinoEnvio = {
   tipo: 'domicilio' | 'sucursal' | ''
   provincia: string

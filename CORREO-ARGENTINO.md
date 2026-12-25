@@ -23,7 +23,7 @@ siguiente.
 - [x] Calculadora programada (`src/lib/correo-argentino.ts`, `src/app/(panel)/panel/envios/`)
 - [x] Pedido de credenciales enviado al Correo, por el formulario →
       opción **"Asesoramiento sobre integración con app"**
-- [x] Mientras tanto: tabla de precios aproximados (ver abajo), tomada el 17/12/2026
+- [x] Mientras tanto: tabla de precios aproximados (ver abajo), tomada el 17/12/2026 y controlada el 25/12/2026 (sin cambios)
 - [ ] Llegaron las credenciales de **Test**
 - [ ] Probado en la compu (paso 3)
 - [ ] Llegaron las credenciales de **Producción**
@@ -51,7 +51,10 @@ Cuando se cargan las credenciales, la tabla deja de usarse sola.
   Salta) para cada escalón, a domicilio y a sucursal, y se reemplazan los
   números y `FECHA_TARIFAS`. Se le puede pedir a Claude que lo haga con la
   extensión de Chrome, con la sesión de MiCorreo iniciada.
-- **El carrito de los clientes también la usa**: muestra el costo aproximado
+- **Desde el 25/12/2026 el cliente no ve el estimado en el carrito**, hasta que
+  estén cargados todos los pesos y medidas. Para volver a mostrarlo:
+  `MOSTRAR_ESTIMACION = true` en `src/components/portal/estimacion-envio.tsx`.
+- **El carrito de los clientes también la usa** (cuando está activado): muestra el costo aproximado
   del envío (no lo suma al total) con la provincia y el CP que pone el cliente.
   Para eso cada variante necesita **peso y medidas de una pieza**, que se cargan
   en **Panel → Envíos → Peso y medidas de los productos**. Antes hay que correr

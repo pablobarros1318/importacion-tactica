@@ -21,8 +21,8 @@
 
 import type { Cotizacion, Paquete, TipoEntrega } from '@/lib/correo-argentino'
 
-/** Cuándo se tomaron los precios de abajo. */
-export const FECHA_TARIFAS = '2026-12-17'
+/** Última vez que se controlaron los precios de abajo contra MiCorreo. */
+export const FECHA_TARIFAS = '2026-12-25'
 
 export const PROVINCIAS = [
   { letra: 'B', nombre: 'Buenos Aires' },

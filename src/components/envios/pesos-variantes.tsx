@@ -57,8 +57,8 @@ export function PesosVariantes({
           <h2 className="font-medium">Peso y medidas de los productos</h2>
           <p className="text-sm text-stone-500">
             De una pieza: el peso en gramos y el largo, ancho y alto en centímetros. Con
-            esto el carrito elige la caja y le muestra al cliente cuánto sale el envío,
-            aproximado. Si a algún producto del carrito le falta un dato, no se muestra.
+            esto el carrito puede calcular la caja y el costo aproximado del envío. Por
+            ahora el cliente no lo ve: se activa cuando estén todos cargados.
           </p>
         </div>
         <p

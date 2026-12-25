@@ -183,7 +183,9 @@ Los packs se eligen al moverlos:
   se eligen los packs. Al despachar salen esos.
 
 Lo elegido queda **comprometido**: un pack apartado para un pedido abierto o
-una transferencia preparada no se ofrece para otra cosa.
+una transferencia preparada no se ofrece para otra cosa. En *¿Qué dejé armado?*
+los packs elegidos para pedidos se ven en **Comprometidas** y no se cuentan
+entre los listos; si el pedido todavía no tiene packs elegidos, lo avisa ahí.
 
 Cuando el stock baja sin que nadie elija (un conteo, un desarme), los packs
 acompañan solos: salen primero las sueltas; si no alcanzan y salen justo las

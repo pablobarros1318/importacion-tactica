@@ -7,7 +7,7 @@ import { FormArmar, type Armable, type Insumo, type Embarque } from '@/component
 import { FormDesarmar, type Desarmable } from '@/components/armado/form-desarmar'
 import { CerrarOrden } from '@/components/armado/cerrar-orden'
 import { EmpaqueArmado } from '@/components/armado/empaque-armado'
-import type { PackArmado } from '@/lib/packs'
+import { packsDeJson, repartirEmpaque, type PackArmado } from '@/lib/packs'
 import { ChipsEmpaque } from '@/components/stock/chips-empaque'
 import { ordenarPor } from '@/lib/orden'
 
@@ -82,7 +82,7 @@ export default async function Armado() {
   }
 
   const supabase = await createClient()
-  const [dispRes, ordenesRes, queArmarRes, embarquesRes, packsRes, tamaniosRes] = await Promise.all([
+  const [dispRes, ordenesRes, queArmarRes, embarquesRes, packsRes, tamaniosRes, libresRes, trfRes] = await Promise.all([
     supabase.from('v_disponibilidad').select('*').eq('sede_id', sede.id).order('sku'),
     supabase
       .from('v_ordenes_armado')
@@ -104,7 +104,42 @@ export default async function Armado() {
       .select('id, packs_armado')
       .eq('es_compuesto', true)
       .eq('activo', true),
+    // Los packs que no están elegidos para un pedido ni una transferencia
+    supabase.from('v_packs_libres').select('sku, tamanio, libres').eq('sede_id', sede.id),
+    supabase
+      .from('v_transferencias')
+      .select('id')
+      .eq('estado', 'preparada')
+      .eq('origen', sede.nombre),
   ])
+
+  // De los packs apartados, cuáles son de transferencias: el resto es de pedidos
+  const trfIds = ((trfRes.data ?? []) as { id: number }[]).map((t) => Number(t.id))
+  const trfItemsRes = trfIds.length
+    ? await supabase
+        .from('v_transferencia_items')
+        .select('sku, packs')
+        .in('transferencia_id', trfIds)
+    : { data: [], error: null }
+
+  const errApartados = libresRes.error ?? trfRes.error ?? trfItemsRes.error
+  if (errApartados) console.error('[armado] packs apartados', errApartados.message)
+
+  const libresDe = new Map<string, Map<number, number>>()
+  for (const l of (libresRes.data ?? []) as { sku: string; tamanio: number; libres: number }[]) {
+    const m = libresDe.get(l.sku) ?? new Map<number, number>()
+    m.set(Number(l.tamanio), Number(l.libres))
+    libresDe.set(l.sku, m)
+  }
+  const enTrfDe = new Map<string, Map<number, number>>()
+  for (const i of (trfItemsRes.data ?? []) as {
+    sku: string
+    packs: Record<string, number> | null
+  }[]) {
+    const m = enTrfDe.get(i.sku) ?? new Map<number, number>()
+    for (const p of packsDeJson(i.packs)) m.set(p.tamanio, (m.get(p.tamanio) ?? 0) + p.packs)
+    enTrfDe.set(i.sku, m)
+  }
 
   if (packsRes.error) console.error('[armado] packs', packsRes.error.message)
   const packsDe = new Map(
@@ -275,10 +310,10 @@ export default async function Armado() {
             <table className="w-full table-fixed text-sm">
               <colgroup>
                 <col />
+                <col className="w-24" />
+                <col className="w-44" />
                 <col className="w-28" />
-                <col className="w-28" />
-                <col className="w-28" />
-                <col className="w-48" />
+                <col className="w-40" />
               </colgroup>
               <thead>
                 <tr className="border-b border-stone-100 text-left text-xs text-stone-500">
@@ -290,7 +325,23 @@ export default async function Armado() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-stone-100">
-                {conArmadas.map((c) => (
+                {conArmadas.map((c) => {
+                  const vid = Number(c.variante_id)
+                  const tam = tamaniosDe.get(vid) ?? []
+                  const emp = packsDe.get(vid) ?? { packs: [], sueltas: Number(c.armado_fisico) }
+                  // Si no se pudo leer qué está apartado, no se inventa: todos
+                  // los packs quedan como libres y se ve sólo el número.
+                  const { libre, comprometido, sinElegir } = repartirEmpaque({
+                    packs: emp.packs,
+                    packsLibres: errApartados
+                      ? new Map(emp.packs.map((p) => [p.tamanio, p.packs]))
+                      : (libresDe.get(c.sku) ?? new Map()),
+                    enTransferencias: enTrfDe.get(c.sku) ?? new Map(),
+                    fisico: Number(c.armado_fisico),
+                    reservado: Number(c.reservado),
+                  })
+                  const nadaLibre = libre.packs.length === 0 && libre.sueltas === 0
+                  return (
                   <tr key={c.variante_id}>
                     <td className="px-4 py-2">
                       <Link
@@ -301,12 +352,6 @@ export default async function Armado() {
                       </Link>
                       <span className="ml-2 text-xs text-stone-400">{c.sku}</span>
                       {(() => {
-                        const vid = Number(c.variante_id)
-                        const tam = tamaniosDe.get(vid) ?? []
-                        const emp = packsDe.get(vid) ?? {
-                          packs: [],
-                          sueltas: Number(c.armado_fisico),
-                        }
                         // Un armado que nunca se cerró en packs no necesita
                         // decir "todas sueltas": es lo de siempre. Pero igual
                         // se tiene que poder cerrar en packs, aunque la ficha
@@ -317,11 +362,18 @@ export default async function Armado() {
                             <summary className="cursor-pointer text-xs text-stone-500">
                               {sinPacks ? (
                                 'Cerrar en packs'
+                              ) : nadaLibre ? (
+                                'Todo comprometido'
                               ) : (
-                                <ChipsEmpaque packs={emp.packs} sueltas={emp.sueltas} />
+                                <ChipsEmpaque packs={libre.packs} sueltas={libre.sueltas} />
                               )}
                             </summary>
                             <div className="mt-2">
+                              {Number(c.reservado) > 0 && (
+                                <p className="mb-1 text-xs text-stone-500">
+                                  Acá va todo lo armado, también lo comprometido.
+                                </p>
+                              )}
                               <EmpaqueArmado
                                 key={JSON.stringify(emp.packs)}
                                 sedeId={Number(sede.id)}
@@ -346,6 +398,19 @@ export default async function Armado() {
                     </td>
                     <td className="px-2 py-2 text-right tabular-nums text-stone-500">
                       {Number(c.reservado) > 0 ? numero(Number(c.reservado)) : '—'}
+                      {comprometido.packs.length > 0 && (
+                        <div>
+                          <ChipsEmpaque
+                            packs={comprometido.packs}
+                            sueltas={comprometido.sueltas}
+                          />
+                        </div>
+                      )}
+                      {sinElegir > 0 && (
+                        <p className="mt-1 text-xs text-amber-700">
+                          Falta elegir los packs de {numero(sinElegir)} en el pedido
+                        </p>
+                      )}
                     </td>
                     <td className="px-2 py-2 text-right tabular-nums text-stone-600">
                       {numero(Number(c.armable))}
@@ -354,7 +419,8 @@ export default async function Armado() {
                       {c.insumo_limitante ?? '—'}
                     </td>
                   </tr>
-                ))}
+                  )
+                })}
               </tbody>
             </table>
           </div>
