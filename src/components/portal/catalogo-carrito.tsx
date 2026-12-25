@@ -772,6 +772,12 @@ function SeccionLineas({ lineas, elegir }: { lineas: Linea[]; elegir: (id: numbe
   )
 }
 
+/**
+ * "Linea Color" → "Color". Sólo para esta sección, que ya se titula "Nuestras
+ * líneas"; en el menú y en las tarjetas del catálogo el nombre va completo.
+ */
+const sinLinea = (nombre: string) => nombre.trim().replace(/^l[ií]nea\s+/i, '')
+
 function TarjetaLinea({
   linea,
   orden,
@@ -812,7 +818,7 @@ function TarjetaLinea({
         <span className="flex items-end gap-2 border-t border-arena px-3 py-3 sm:px-4">
           <span className="min-w-0 flex-1">
             <span className="titulo block truncate text-base leading-snug text-tinta sm:text-lg">
-              {linea.nombre}
+              {sinLinea(linea.nombre)}
             </span>
             <span className="block text-[11px] text-tinta-suave">
               {numero(linea.cuantas)} {linea.cuantas === 1 ? 'producto' : 'productos'}
