@@ -10,6 +10,9 @@ import { EmpaqueArmado } from '@/components/armado/empaque-armado'
 import { llevaPacks, packsDeJson, repartirEmpaque, type PackArmado } from '@/lib/packs'
 import { ChipsEmpaque } from '@/components/stock/chips-empaque'
 import { ordenarPor } from '@/lib/orden'
+import { BuscadorEnVivo } from '@/components/buscador-en-vivo'
+import { caminoHasta, hijasDe, normalizarCategorias, ramaDe } from '@/lib/categorias'
+import { paraBuscar } from '@/lib/buscar'
 
 export const metadata = { title: 'Armado' }
 
@@ -69,8 +72,18 @@ const COLOR_ESTADO: Record<string, string> = {
   cancelada: 'bg-stone-100 text-stone-500',
 }
 
-export default async function Armado() {
+export default async function Armado({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>
+}) {
   await requireAdmin()
+  const sp = await searchParams
+  const leer = (k: string) => (typeof sp[k] === 'string' ? (sp[k] as string) : '')
+  const q = leer('q')
+  const clase = leer('clase')
+  const cat = Number(leer('cat')) || null
+  const cap = leer('cap')
   const sede = await getSedeActiva()
 
   if (!sede) {
@@ -82,7 +95,7 @@ export default async function Armado() {
   }
 
   const supabase = await createClient()
-  const [dispRes, ordenesRes, queArmarRes, embarquesRes, packsRes, tamaniosRes, libresRes, trfRes] = await Promise.all([
+  const [dispRes, ordenesRes, queArmarRes, embarquesRes, packsRes, tamaniosRes, libresRes, trfRes, categoriasRes] = await Promise.all([
     supabase.from('v_disponibilidad').select('*').eq('sede_id', sede.id).order('sku'),
     supabase
       .from('v_ordenes_armado')
@@ -101,7 +114,7 @@ export default async function Armado() {
     // En qué tamaños se arma cada uno, aunque hoy no haya nada armado
     supabase
       .from('variantes')
-      .select('id, packs_armado, es_compuesto, es_insumo, unidad')
+      .select('id, packs_armado, es_compuesto, es_insumo, unidad, atributos, productos(categoria_id)')
       .eq('es_insumo', false)
       .eq('activo', true),
     // Los packs que no están elegidos para un pedido ni una transferencia
@@ -111,6 +124,7 @@ export default async function Armado() {
       .select('id')
       .eq('estado', 'preparada')
       .eq('origen', sede.nombre),
+    supabase.from('categorias').select('id, nombre, slug, padre_id, orden').eq('activo', true),
   ])
 
   // De los packs apartados, cuáles son de transferencias: el resto es de pedidos
@@ -255,6 +269,99 @@ export default async function Armado() {
     (d) =>
       !d.es_compuesto && Number(d.armado_fisico) > 0 && tamaniosDe.has(Number(d.variante_id)),
   )
+
+  // ---------------------------------------------------------------- filtros -
+  // Una sola barra para las dos tablas, la de armados y la de simples. Igual que
+  // en el catálogo: la categoría es la del producto, y las capacidades que se
+  // ofrecen son las de lo que queda con los otros filtros puestos.
+  if (tamaniosRes.error) console.error('[armado] variantes', tamaniosRes.error.message)
+  if (categoriasRes.error) console.error('[armado] categorías', categoriasRes.error.message)
+  const categorias = normalizarCategorias(
+    (categoriasRes.data ?? []) as {
+      id: number
+      nombre: string
+      slug: string
+      padre_id: number | null
+      orden: number
+    }[],
+  )
+  type ConCategoria = { categoria_id: number | null }
+  const datosDe = new Map(
+    (
+      (tamaniosRes.data ?? []) as {
+        id: number
+        atributos: Record<string, string> | null
+        productos: ConCategoria | ConCategoria[] | null
+      }[]
+    ).map((v) => {
+      const prod = Array.isArray(v.productos) ? v.productos[0] : v.productos
+      // "Capacidad" y "capacidad" son el mismo atributo
+      const capacidad = Object.entries(v.atributos ?? {}).find(
+        ([k]) => k.trim().toLowerCase() === 'capacidad',
+      )?.[1]
+      return [
+        Number(v.id),
+        {
+          categoria: prod?.categoria_id == null ? null : Number(prod.categoria_id),
+          capacidad: String(capacidad ?? '').trim(),
+        },
+      ]
+    }),
+  )
+  const catDe = (d: Disponibilidad) => datosDe.get(Number(d.variante_id))?.categoria ?? null
+  const capDe = (d: Disponibilidad) => datosDe.get(Number(d.variante_id))?.capacidad ?? ''
+
+  const enTablas = [...conArmadas, ...simples]
+  const deLaClase = enTablas.filter(
+    (d) => !clase || (clase === 'armado' ? d.es_compuesto : !d.es_compuesto),
+  )
+  const busqueda = paraBuscar(q)
+  const dentroDeCat = cat ? new Set(ramaDe(categorias, cat)) : null
+  const antesDeCapacidad = deLaClase.filter((d) => {
+    if (dentroDeCat) {
+      const c = catDe(d)
+      if (c == null || !dentroDeCat.has(c)) return false
+    }
+    return (
+      !busqueda ||
+      [d.sku, d.producto, d.nombre_corto].some((t) => paraBuscar(t).includes(busqueda))
+    )
+  })
+  const filtradas = antesDeCapacidad.filter((d) => !cap || capDe(d) === cap)
+  const armadasVisibles = filtradas.filter((d) => d.es_compuesto)
+  const simplesVisibles = filtradas.filter((d) => !d.es_compuesto)
+
+  const capacidades = [...new Set([...antesDeCapacidad.map(capDe), cap].filter(Boolean))].sort(
+    (a, b) => a.localeCompare(b, 'es', { numeric: true }),
+  )
+  // La cascada de categorías, sólo con las que tienen algo en las tablas
+  const usadas = new Set(
+    deLaClase.flatMap((d) => caminoHasta(categorias, catDe(d)).map((c) => c.id)),
+  )
+  const camino = caminoHasta(categorias, cat)
+  const nivelesCategoria = [null, ...camino.map((c) => c.id)]
+    .map((padre, i) => ({
+      padre,
+      elegido: camino[i]?.id ?? null,
+      opciones: hijasDe(categorias, padre).filter((c) => usadas.has(c.id)),
+    }))
+    .filter((n) => n.opciones.length > 0)
+
+  const hayFiltros = !!(q || clase || cat || cap)
+  const actuales = { clase, cat: cat ? String(cat) : '', cap }
+  const filtro = (cambios: Record<string, string>) => {
+    const p = new URLSearchParams()
+    for (const [k, v] of Object.entries({ q, ...actuales, ...cambios })) if (v) p.set(k, v)
+    const s = p.toString()
+    return `/panel/armado${s ? `?${s}` : ''}`
+  }
+  const chip = (activo: boolean) =>
+    [
+      'rounded-full border px-2.5 py-0.5 text-xs transition',
+      activo
+        ? 'border-stone-900 bg-stone-900 text-white'
+        : 'border-stone-200 bg-white text-stone-600 hover:border-stone-400',
+    ].join(' ')
 
   const empaqueDe = (c: Disponibilidad) =>
     packsDe.get(Number(c.variante_id)) ?? { packs: [], sueltas: Number(c.armado_fisico) }
@@ -481,11 +588,103 @@ export default async function Armado() {
         </section>
       )}
 
-      {/* ¿Qué dejé armado? — el panel de tranquilidad */}
+      {/* Los filtros rápidos: valen para las dos tablas que siguen */}
+      {enTablas.length > 0 && (
+        <section
+          aria-label="Filtros"
+          className="space-y-3 rounded-lg border border-stone-200 bg-white px-4 py-3"
+        >
+          <div className="flex flex-wrap items-center gap-3">
+            <BuscadorEnVivo
+              valorInicial={q}
+              placeholder="Buscar por nombre o SKU…"
+              conservar={actuales}
+            />
+            <div className="flex gap-1">
+              {[
+                { v: '', l: 'Todo' },
+                { v: 'armado', l: 'Armados' },
+                { v: 'simple', l: 'Simples' },
+              ].map((x) => (
+                <Link
+                  key={x.v}
+                  href={filtro({ clase: x.v, cat: '', cap: '' })}
+                  scroll={false}
+                  className={[
+                    'rounded-md px-2.5 py-1.5 text-sm',
+                    clase === x.v ? 'bg-stone-900 text-white' : 'text-stone-600 hover:bg-stone-100',
+                  ].join(' ')}
+                >
+                  {x.l}
+                </Link>
+              ))}
+            </div>
+          </div>
+          {nivelesCategoria.map((n, i) => (
+            <div key={n.padre ?? 'raiz'} className="flex flex-wrap items-center gap-1.5">
+              <span className="w-28 shrink-0 text-xs text-stone-500">
+                {i === 0 ? 'Categoría' : 'Subcategoría'}
+              </span>
+              <Link
+                href={filtro({ cat: n.padre ? String(n.padre) : '', cap: '' })}
+                scroll={false}
+                className={chip(n.elegido === null)}
+              >
+                Todas
+              </Link>
+              {n.opciones.map((c) => (
+                <Link
+                  key={c.id}
+                  href={filtro({ cat: String(c.id), cap: '' })}
+                  scroll={false}
+                  className={chip(n.elegido === c.id)}
+                >
+                  {c.nombre}
+                </Link>
+              ))}
+            </div>
+          ))}
+          {(capacidades.length > 1 || cap) && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="w-28 shrink-0 text-xs text-stone-500">Capacidad</span>
+              <Link href={filtro({ cap: '' })} scroll={false} className={chip(!cap)}>
+                Todas
+              </Link>
+              {capacidades.map((v) => (
+                <Link key={v} href={filtro({ cap: v })} scroll={false} className={chip(cap === v)}>
+                  {v}
+                </Link>
+              ))}
+            </div>
+          )}
+          {hayFiltros && (
+            <p className="flex flex-wrap items-center gap-3 text-xs text-stone-500">
+              {filtradas.length === 0
+                ? 'Nada de lo que hay en esta sede coincide con los filtros.'
+                : `${numero(filtradas.length)} de ${numero(enTablas.length)} productos`}
+              {/* Lo escrito en el buscador queda: se borra desde el casillero */}
+              {(clase || cat || cap) && (
+                <Link
+                  href={filtro({ clase: '', cat: '', cap: '' })}
+                  scroll={false}
+                  className="underline underline-offset-2 hover:text-stone-900"
+                >
+                  Quitar filtros
+                </Link>
+              )}
+            </p>
+          )}
+        </section>
+      )}
+
+      {/* ¿Qué dejé armado? — el panel de tranquilidad. Filtrando, una tabla sin
+          coincidencias no se muestra. */}
+      {(!hayFiltros || armadasVisibles.length > 0) && (
       <section className="overflow-hidden rounded-lg border border-stone-200 bg-white">
         <div className="flex flex-wrap items-baseline gap-3 border-b border-stone-100 px-4 py-3">
           <h2 className="font-medium">¿Qué dejé armado?</h2>
           <p className="text-xs text-stone-500">
+            {hayFiltros && 'En toda la sede: '}
             {numero(totalLibres)} unidades listas · {numero(totalArmable)} más se
             podrían armar
             {escondidos > 0 && (
@@ -524,14 +723,15 @@ export default async function Armado() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-stone-100">
-                {conArmadas.map((c) => filaDe(c))}
+                {armadasVisibles.map((c) => filaDe(c))}
               </tbody>
             </table>
           </div>
         )}
       </section>
+      )}
 
-      {simples.length > 0 && (
+      {simplesVisibles.length > 0 && (
         <section className="overflow-hidden rounded-lg border border-stone-200 bg-white">
           <div className="border-b border-stone-100 px-4 py-3">
             <h2 className="font-medium">Packs de productos simples</h2>
@@ -555,7 +755,7 @@ export default async function Armado() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-stone-100">
-                {simples.map((c) => filaDe(c))}
+                {simplesVisibles.map((c) => filaDe(c))}
               </tbody>
             </table>
           </div>

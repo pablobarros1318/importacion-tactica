@@ -146,7 +146,9 @@ sugerencias de armado. También se le puede anotar dónde está guardado
 
 La pantalla de Armado arranca con **¿qué dejé armado?**: cuánto hay listo para
 salir, cuánto está comprometido, cuánto más se podría armar y — cuando no
-alcanza — **qué insumo es el que corta**.
+alcanza — **qué insumo es el que corta**. Arriba de las tablas hay filtros
+rápidos (nombre o SKU, armados o simples, categoría y capacidad) que valen tanto
+para los armados como para los packs de productos simples.
 
 Registrar un armado es un solo formulario: qué, cuántas, y si se rompió algo. El
 consumo normal de la receta se descuenta solo; en el recuadro de rotura va
