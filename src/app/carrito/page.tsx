@@ -4,6 +4,7 @@ import { CabeceraPublica } from '@/components/portal/cabecera-publica'
 import { Carrito } from '@/components/portal/carrito'
 import { PieTienda, WhatsAppFlotante } from '@/components/portal/portada'
 import { leerCatalogo } from '@/lib/catalogo-publico'
+import { ocultarPrecios } from '@/lib/ocultar-precios'
 
 export const metadata = { title: 'Carrito · Importación Táctica' }
 
@@ -13,7 +14,7 @@ export default async function CarritoPublico() {
   if (perfil) redirect(perfil.rol === 'admin' ? '/panel' : '/portal/carrito')
 
   // Si falla, que falle: con el catálogo vacío diría "tu carrito está vacío".
-  const { productos, categorias, fotosCategoria, promociones } = await leerCatalogo()
+  const { productos, categorias, fotosCategoria, promociones } = ocultarPrecios(await leerCatalogo())
 
   return (
     <div className="marca min-h-dvh">

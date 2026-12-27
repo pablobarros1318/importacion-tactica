@@ -24,6 +24,7 @@ import { valorAtributo, valoresDe } from '@/lib/arbol-variantes'
 import { Monograma } from '@/components/marca'
 import { ContadorCantidad } from '@/components/portal/contador-cantidad'
 import { CartelOferta, PrecioTachado } from '@/components/portal/precio-oferta'
+import { VerPrecio, useSinPrecios } from '@/components/portal/sin-precios'
 import { ConsultarIngreso } from '@/components/portal/consultar-ingreso'
 
 /**
@@ -56,6 +57,7 @@ export function FichaProducto({
     ficha.variantes.some((x) => x.sku === inicial) ? (inicial as string) : ficha.portada.sku,
   )
   const v = ficha.variantes.find((x) => x.sku === activa) ?? ficha.portada
+  const sinPrecios = useSinPrecios()
   const grupos = bloques(ficha)
 
   // La jerarquía del producto: se elige nivel por nivel (tamaño) y abajo queda
@@ -323,6 +325,11 @@ export function FichaProducto({
                 <CartelOferta oferta={v.oferta} />
               </p>
             )}
+            {sinPrecios ? (
+              <p className="mb-1">
+                <VerPrecio className="text-base" />
+              </p>
+            ) : (
             <p className="text-2xl font-semibold tabular-nums text-tinta">
               {!enPaquetes && <PrecioTachado visto={visto} unidad={v.unidad} />}
               {enPaquetes
@@ -338,6 +345,7 @@ export function FichaProducto({
                 </span>
               )}
             </p>
+            )}
             {!enPaquetes && minimo > 1 && (
               <p className="text-xs text-tinta-suave">
                 se vende desde {cantidadLarga(minimo, v.unidad)}
@@ -550,6 +558,7 @@ function Recuadro({
   activo: boolean
   elegir: () => void
 }) {
+  const sinPrecios = useSinPrecios()
   const hay = suyas.some((y) => y.hay_stock)
   // Cuántas de acá ya están en el carrito, para no perderlas al cambiar.
   const puestas = suyas.filter((y) => (cesta.carrito[y.sku]?.paquetes ?? 0) > 0).length
@@ -576,7 +585,7 @@ function Recuadro({
       <span className={`text-base font-semibold tabular-nums ${hay ? 'text-tinta' : 'text-tinta-suave'}`}>
         {valor || 'Otros'}
       </span>
-      {precios.length > 0 && (
+      {precios.length > 0 && !sinPrecios && (
         <span className="text-[11px] tabular-nums text-tinta-suave">
           {Math.max(...precios) > barato && 'desde '}
           {precioPorUnidad(barato, suyas[0].unidad)}
@@ -597,7 +606,8 @@ function Recuadro({
 
 /** Los escalones de precio, marcando el que se está pagando. */
 function Escalones({ p, cesta }: { p: Producto; cesta: Cesta }) {
-  if ((p.presentaciones ?? []).length > 0) return null
+  const sinPrecios = useSinPrecios()
+  if (sinPrecios || (p.presentaciones ?? []).length > 0) return null
   const { enOferta } = cesta.visible(p)
   // Los de lista se marcan sólo si son los que se están pagando.
   const paraLista = enOferta ? 0 : p.oferta ? cesta.delGrupo(p) : cesta.cuentaPara(p)
@@ -686,6 +696,7 @@ function Renglon({
   activa: boolean
   mirar: () => void
 }) {
+  const sinPrecios = useSinPrecios()
   const enCarrito = cesta.carrito[p.sku]?.paquetes ?? 0
   const paquetes = p.presentaciones ?? []
   const enPaquetes = paquetes.length > 0
@@ -749,10 +760,12 @@ function Renglon({
         )}
       </div>
 
-      <p className="w-24 text-right text-sm tabular-nums text-tinta">
-        {!enPaquetes && <PrecioTachado visto={visto} unidad={p.unidad} />}
-        {enPaquetes ? pesos(precio) : precioPorUnidad(precio, p.unidad)}
-      </p>
+      {!sinPrecios && (
+        <p className="w-24 text-right text-sm tabular-nums text-tinta">
+          {!enPaquetes && <PrecioTachado visto={visto} unidad={p.unidad} />}
+          {enPaquetes ? pesos(precio) : precioPorUnidad(precio, p.unidad)}
+        </p>
+      )}
 
       <div className="w-36">
         {enPaquetes && paquetes.length > 1 && p.hay_stock && (
@@ -801,9 +814,11 @@ function Renglon({
         )}
       </div>
 
-      <p className="w-24 text-right text-sm tabular-nums text-tinta-suave">
-        {enCarrito > 0 ? pesos(subtotal) : ''}
-      </p>
+      {!sinPrecios && (
+        <p className="w-24 text-right text-sm tabular-nums text-tinta-suave">
+          {enCarrito > 0 ? pesos(subtotal) : ''}
+        </p>
+      )}
     </li>
   )
 }

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Monograma } from '@/components/marca'
 import { retrasoDe, useRevelar } from '@/components/portal/revelar'
+import { VerPrecio, useSinPrecios } from '@/components/portal/sin-precios'
 import { ponerPromo, usePromosGuardadas } from '@/components/portal/use-cesta'
 import { pesos, numero } from '@/lib/format'
 import { urlDeFoto } from '@/lib/imagenes'
@@ -50,6 +51,7 @@ export function TarjetaPromo({
   elegir: () => void
 }) {
   const [ref, visto] = useRevelar<HTMLElement>()
+  const sinPrecios = useSinPrecios()
   const enCarrito = usePromosGuardadas()[String(vista.promo.id)]
   const foto = urlDeFoto(fotoDePromo(vista))
   const { promo } = vista
@@ -134,11 +136,19 @@ export function TarjetaPromo({
                 {pesos(vista.lista)}
               </p>
             )}
-            <p className="text-base font-semibold leading-snug tabular-nums text-red-700 sm:text-lg">
-              {pesos(promo.precio)}
-            </p>
+            {!sinPrecios && (
+              <p className="text-base font-semibold leading-snug tabular-nums text-red-700 sm:text-lg">
+                {pesos(promo.precio)}
+              </p>
+            )}
           </div>
         </div>
+
+        {sinPrecios && (
+          <p>
+            <VerPrecio />
+          </p>
+        )}
 
         <p className="text-[11px] leading-snug text-tinta-suave">{resumenPromo(vista)}</p>
 
@@ -178,6 +188,7 @@ export function ElegirPromo({ vista, cerrar }: { vista: PromoVista; cerrar: () =
     guardada && eleccionValida(vista, guardada) ? guardada : eleccionInicial(vista),
   )
   const caja = useRef<HTMLDivElement>(null)
+  const sinPrecios = useSinPrecios()
 
   useEffect(() => {
     caja.current?.focus()
@@ -277,10 +288,16 @@ export function ElegirPromo({ vista, cerrar }: { vista: PromoVista; cerrar: () =
 
         <div className="mt-5 flex items-center gap-3 border-t border-arena pt-4">
           <p className="min-w-0 flex-1">
-            <span className="block text-xs text-tinta-suave">Total</span>
-            <span className="text-xl font-semibold tabular-nums text-tinta">
-              {pesos(vista.promo.precio * e.veces)}
-            </span>
+            {sinPrecios ? (
+              <VerPrecio />
+            ) : (
+              <>
+                <span className="block text-xs text-tinta-suave">Total</span>
+                <span className="text-xl font-semibold tabular-nums text-tinta">
+                  {pesos(vista.promo.precio * e.veces)}
+                </span>
+              </>
+            )}
           </p>
           {guardada && (
             <button

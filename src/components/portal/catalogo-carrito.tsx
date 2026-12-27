@@ -26,6 +26,7 @@ import { useCesta } from '@/components/portal/use-cesta'
 import { FichaProducto } from '@/components/portal/ficha-producto'
 import { ContadorCantidad } from '@/components/portal/contador-cantidad'
 import { CartelOferta, PrecioTachado } from '@/components/portal/precio-oferta'
+import { SinPrecios, VerPrecio, useSinPrecios } from '@/components/portal/sin-precios'
 import { ConsultarIngreso } from '@/components/portal/consultar-ingreso'
 import { MAS_VENDIDOS, MenuRubros, RUBRO_PROMOS, lineasDe } from '@/components/portal/menu-rubros'
 import { Revelar, retrasoDe, useRevelar } from '@/components/portal/revelar'
@@ -317,6 +318,7 @@ export function CatalogoCarrito({
           : (categorias.find((c) => c.id === rubro)?.nombre ?? 'Productos')
 
   return (
+    <SinPrecios value={publico}>
     <div className="space-y-7 sm:space-y-9">
       {/* La primera fila, lo primero que se ve al pasar la portada. Si hay
           promociones, son ellas, con el banner de novedades pegado abajo (lo
@@ -528,8 +530,12 @@ export function CatalogoCarrito({
                       className="rounded-full border border-arena bg-crema-hueso px-3 py-1.5 text-sm text-tinta outline-none focus:border-oro"
                     >
                       <option value="destacados">Destacados</option>
-                      <option value="precio-asc">Menor precio</option>
-                      <option value="precio-desc">Mayor precio</option>
+                      {!publico && (
+                        <>
+                          <option value="precio-asc">Menor precio</option>
+                          <option value="precio-desc">Mayor precio</option>
+                        </>
+                      )}
                       <option value="nombre">A — Z</option>
                     </select>
                   </label>
@@ -571,7 +577,13 @@ export function CatalogoCarrito({
           >
             <div className="flex items-center gap-3">
               <p className="titulo min-w-0 flex-1 text-lg text-tinta">
-                {resumenCantidad} · <span className="tabular-nums">{pesos(total)}</span>
+                {resumenCantidad}
+                {!publico && (
+                  <>
+                    {' '}
+                    · <span className="tabular-nums">{pesos(total)}</span>
+                  </>
+                )}
               </p>
               <Link
                 href={publico ? '/carrito' : '/portal/carrito'}
@@ -589,6 +601,7 @@ export function CatalogoCarrito({
         )}
       </div>
     </div>
+    </SinPrecios>
   )
 }
 
@@ -857,6 +870,7 @@ function Tarjeta({
   orden?: number
 }) {
   const [ref, vista] = useRevelar<HTMLElement>()
+  const sinPrecios = useSinPrecios()
   // La foto entra con un fundido cuando termina de bajar; mientras tanto, el
   // reflejo que barre el recuadro dice que algo está por llegar.
   const [cargada, setCargada] = useState(false)
@@ -1075,6 +1089,7 @@ function Tarjeta({
           </h3>
 
           <div className="shrink-0 text-right">
+            {!sinPrecios && (
             <p className="text-base font-semibold leading-snug tabular-nums text-tinta sm:text-lg">
               {/* "desde" sólo cuando los colores no valen todos lo mismo: si
                   valen igual, decirlo insinúa una variación que no existe. */}
@@ -1091,6 +1106,7 @@ function Tarjeta({
                 </span>
               )}
             </p>
+            )}
             {enPaquetes && una && (
               <p className="text-[11px] text-tinta-suave">
                 paquete de {enUnidad(Number(pres?.contenido ?? 0), unidad)}
@@ -1103,6 +1119,12 @@ function Tarjeta({
             )}
           </div>
         </div>
+
+        {sinPrecios && (
+          <p>
+            <VerPrecio />
+          </p>
+        )}
 
         {adentro && <p className="text-xs tabular-nums text-tinta-suave">{adentro}</p>}
 
@@ -1163,7 +1185,7 @@ function Tarjeta({
             <ContadorCantidad p={una} cesta={cesta} />
           )}
 
-          {una && enCarrito > 0 && (
+          {una && enCarrito > 0 && !sinPrecios && (
             <p className="mt-1.5 text-[11px] tabular-nums text-tinta-suave">
               {enPaquetes
                 ? `${enUnidad(enCarrito * Number(pres?.contenido ?? 0), unidad)} · ${pesos(

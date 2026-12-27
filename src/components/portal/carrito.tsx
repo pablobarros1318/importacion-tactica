@@ -13,6 +13,7 @@ import {
   type DestinoEnvio,
 } from '@/components/portal/estimacion-envio'
 import { ponerPromo, useCesta, type LineaPromo } from '@/components/portal/use-cesta'
+import { SinPrecios, useSinPrecios } from '@/components/portal/sin-precios'
 import { CartelOferta, PrecioTachado } from '@/components/portal/precio-oferta'
 import { ElegirPromo } from '@/components/portal/promociones'
 import { vaciarCarrito } from '@/lib/carrito'
@@ -156,6 +157,7 @@ export function Carrito({
   const avisados = new Set<string>()
 
   return (
+    <SinPrecios value={publico}>
     <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_24rem]">
       {/* -------------------------------------------------------- productos - */}
       <section aria-label="Productos del carrito" className="space-y-4">
@@ -205,8 +207,12 @@ export function Carrito({
                         <p className="mt-0.5 text-xs text-tinta-suave">
                           {l.visto && <PrecioTachado visto={l.visto} unidad={l.p.unidad} />}
                           {l.pres
-                            ? `Paquete de ${enUnidad(Number(l.pres.contenido), l.p.unidad)} · ${pesos(l.precio)}`
-                            : `${precioPorUnidad(l.precio, l.p.unidad)}${
+                            ? `Paquete de ${enUnidad(Number(l.pres.contenido), l.p.unidad)}${
+                                publico ? '' : ` · ${pesos(l.precio)}`
+                              }`
+                            : publico
+                              ? null
+                              : `${precioPorUnidad(l.precio, l.p.unidad)}${
                                 esGranel(l.p.unidad) ? '' : ' c/u'
                               }`}
                         </p>
@@ -216,9 +222,11 @@ export function Carrito({
                           </p>
                         )}
                       </div>
-                      <p className="shrink-0 text-sm font-semibold tabular-nums text-tinta">
-                        {pesos(l.subtotal)}
-                      </p>
+                      {!publico && (
+                        <p className="shrink-0 text-sm font-semibold tabular-nums text-tinta">
+                          {pesos(l.subtotal)}
+                        </p>
+                      )}
                     </div>
 
                     <div className="mt-2 flex items-center gap-3">
@@ -268,12 +276,14 @@ export function Carrito({
       >
         <div>
           <p className="text-sm text-tinta-suave">{resumenCantidad}</p>
-          <p className="flex items-baseline justify-between gap-3">
-            <span className="titulo text-xl text-tinta">Total</span>
-            <span data-total className="text-2xl font-semibold tabular-nums text-tinta">
-              {pesos(total)}
-            </span>
-          </p>
+          {!publico && (
+            <p className="flex items-baseline justify-between gap-3">
+              <span className="titulo text-xl text-tinta">Total</span>
+              <span data-total className="text-2xl font-semibold tabular-nums text-tinta">
+                {pesos(total)}
+              </span>
+            </p>
+          )}
           <p className="mt-1 text-xs text-tinta-suave">El envío se coordina aparte.</p>
         </div>
 
@@ -291,8 +301,8 @@ export function Carrito({
         {publico ? (
           <div className="space-y-3 border-t border-arena pt-4">
             <p className="text-sm text-tinta-suave">
-              Para confirmar el pedido necesitás una cuenta. Es un minuto, y el carrito te
-              espera acá.
+              Para ver los precios y confirmar el pedido necesitás una cuenta. Es un minuto, y
+              el carrito te espera acá.
             </p>
             <Link
               href="/registro"
@@ -399,12 +409,14 @@ export function Carrito({
         )}
       </section>
     </div>
+    </SinPrecios>
   )
 }
 
 /** Un renglón de promoción: qué trae, cuántas veces, y cambiar o quitar. */
 function RenglonPromo({ l, cambiar }: { l: LineaPromo; cambiar: () => void }) {
   const { promo } = l.vista
+  const sinPrecios = useSinPrecios()
   const foto = urlDeFoto(fotoDePromo(l.vista))
   const nombreDe = new Map(
     l.vista.componentes.flatMap((c) => c.opciones.map((o) => [o.sku, o.nombre_corto ?? o.producto])),
@@ -440,9 +452,11 @@ function RenglonPromo({ l, cambiar }: { l: LineaPromo; cambiar: () => void }) {
             </p>
             <p className="mt-0.5 text-xs text-tinta-suave">{detalle.join(' · ')}</p>
           </div>
-          <p className="shrink-0 text-sm font-semibold tabular-nums text-tinta">
-            {pesos(l.subtotal)}
-          </p>
+          {!sinPrecios && (
+            <p className="shrink-0 text-sm font-semibold tabular-nums text-tinta">
+              {pesos(l.subtotal)}
+            </p>
+          )}
         </div>
         <div className="mt-2 flex items-center gap-4">
           <button
