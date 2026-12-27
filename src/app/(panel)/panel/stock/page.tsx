@@ -52,7 +52,7 @@ export default async function Stock({
     // Los insumos no están en v_disponibilidad a propósito (no se venden)
     supabase
       .from('variantes')
-      .select('id, sku, nombre_corto, es_insumo, es_compuesto, unidad, costo_actual, packs_armado, productos(nombre)')
+      .select('id, sku, nombre_corto, es_insumo, es_compuesto, unidad, costo_actual, peso_gr, packs_armado, productos(nombre)')
       .eq('activo', true)
       .order('sku'),
     supabase
@@ -78,6 +78,7 @@ export default async function Stock({
     es_compuesto: boolean
     costo_actual: number
     unidad: string | null
+    peso_gr: number | null
     packs_armado: number[] | null
     productos: { nombre: string } | { nombre: string }[] | null
   }[]
@@ -109,6 +110,7 @@ export default async function Stock({
       variante_id: Number(v.id),
       sku: v.sku,
       producto: nombreProducto(v),
+      unidad: v.unidad,
       clase: v.es_insumo ? 'insumo' : v.es_compuesto ? 'armado' : 'simple',
       fisico: Number(s?.cantidad ?? 0),
       reservado: Number(s?.cantidad_reservada ?? 0),
@@ -182,7 +184,8 @@ export default async function Stock({
       nombre: c.nombre_corto ?? c.producto,
       tiene_stock: cantidad > 0,
       cantidad,
-      // Los insumos y lo que va por peso no se cargan en packs
+      medida: { unidad: v?.unidad, pesoGr: v?.peso_gr },
+      // Los insumos no se cargan en packs
       packs: v && llevaPacks(v) ? (v.packs_armado ?? []).map(Number) : undefined,
     }
   })

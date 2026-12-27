@@ -8,6 +8,7 @@ import {
   type EstadoStock,
 } from '@/app/(panel)/panel/stock/acciones'
 import { numero } from '@/lib/format'
+import { cantidad, esGranel } from '@/lib/unidades'
 
 const inicial: EstadoStock = {}
 const campo =
@@ -17,6 +18,7 @@ export type FilaStock = {
   variante_id: number
   sku: string
   producto: string
+  unidad?: string | null
   clase: 'insumo' | 'armado' | 'simple'
   fisico: number
   reservado: number
@@ -46,6 +48,8 @@ export function FilaStockDetalle({
   const [estadoAjuste, accionAjuste, ajustando] = useActionState(ajustarStock, inicial)
   const [estadoParam, accionParam, guardando] = useActionState(guardarParametros, inicial)
 
+  // Lo que va por peso se lee en gramos y con sus decimales
+  const cuanto = (n: number) => (esGranel(fila.unidad) ? cantidad(n, fila.unidad) : numero(n))
   const bajo = fila.minimo > 0 && fila.fisico <= fila.minimo
 
   return (
@@ -68,16 +72,16 @@ export function FilaStockDetalle({
             {fila.clase}
           </span>
         </td>
-        <td className="px-2 py-2 text-right tabular-nums">{numero(fila.fisico)}</td>
+        <td className="px-2 py-2 text-right tabular-nums">{cuanto(fila.fisico)}</td>
         <td className="px-2 py-2 text-right tabular-nums text-stone-500">
-          {fila.reservado > 0 ? numero(fila.reservado) : '—'}
+          {fila.reservado > 0 ? cuanto(fila.reservado) : '—'}
         </td>
         <td className="px-2 py-2 text-right tabular-nums">
           {fila.clase === 'insumo' ? (
             <span className="text-stone-300">—</span>
           ) : (
             <>
-              {numero(fila.vendible)}
+              {cuanto(fila.vendible)}
               {fila.armable > 0 && (
                 <span className="ml-1 text-xs text-stone-400">
                   ({numero(fila.armable)} a armar)
@@ -89,7 +93,7 @@ export function FilaStockDetalle({
         <td className="px-2 py-2 text-right tabular-nums text-stone-500">
           {fila.minimo > 0 ? (
             <span className={bajo ? 'font-medium text-amber-700' : undefined}>
-              {numero(fila.minimo)}
+              {cuanto(fila.minimo)}
             </span>
           ) : (
             '—'

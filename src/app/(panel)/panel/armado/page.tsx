@@ -7,7 +7,14 @@ import { FormArmar, type Armable, type Insumo, type Embarque } from '@/component
 import { FormDesarmar, type Desarmable } from '@/components/armado/form-desarmar'
 import { CerrarOrden } from '@/components/armado/cerrar-orden'
 import { EmpaqueArmado } from '@/components/armado/empaque-armado'
-import { llevaPacks, packsDeJson, repartirEmpaque, type PackArmado } from '@/lib/packs'
+import {
+  llevaPacks,
+  packsDeJson,
+  repartirEmpaque,
+  type Medida,
+  type PackArmado,
+} from '@/lib/packs'
+import { cantidad as conUnidad, esGranel } from '@/lib/unidades'
 import { ChipsEmpaque } from '@/components/stock/chips-empaque'
 import { ordenarPor } from '@/lib/orden'
 import { BuscadorEnVivo } from '@/components/buscador-en-vivo'
@@ -114,7 +121,7 @@ export default async function Armado({
     // En qué tamaños se arma cada uno, aunque hoy no haya nada armado
     supabase
       .from('variantes')
-      .select('id, packs_armado, es_compuesto, es_insumo, unidad, atributos, productos(categoria_id)')
+      .select('id, packs_armado, es_compuesto, es_insumo, unidad, peso_gr, atributos, productos(categoria_id)')
       .eq('es_insumo', false)
       .eq('activo', true),
     // Los packs que no están elegidos para un pedido ni una transferencia
@@ -174,8 +181,12 @@ export default async function Armado({
       es_compuesto: boolean
       es_insumo: boolean
       unidad: string | null
+      peso_gr: number | null
     }[]
   ).filter(llevaPacks)
+  const medidaDe = new Map<number, Medida>(
+    conPacks.map((v) => [Number(v.id), { unidad: v.unidad, pesoGr: v.peso_gr }]),
+  )
   const tamaniosDe = new Map(
     conPacks.map((v) => [
       Number(v.id),
@@ -445,6 +456,8 @@ export default async function Armado({
     const tam = tamaniosDe.get(vid) ?? []
     const emp = empaqueDe(c)
     const { libre, comprometido, sinElegir } = repartir(c)
+    const medida = medidaDe.get(vid) ?? {}
+    const cuanto = (n: number) => (esGranel(medida.unidad) ? conUnidad(n, medida.unidad) : numero(n))
     const nadaLibre = libre.packs.length === 0 && libre.sueltas === 0
     return (
     <tr key={c.variante_id}>
@@ -470,7 +483,7 @@ export default async function Armado({
                 ) : nadaLibre ? (
                   'Todo comprometido'
                 ) : (
-                  <ChipsEmpaque packs={libre.packs} sueltas={libre.sueltas} />
+                  <ChipsEmpaque packs={libre.packs} sueltas={libre.sueltas} medida={medida} />
                 )}
               </summary>
               <div className="mt-2">
@@ -486,6 +499,7 @@ export default async function Armado({
                   fisico={Number(c.armado_fisico)}
                   tamanios={tam}
                   packs={emp.packs}
+                  medida={medida}
                 />
               </div>
             </details>
@@ -498,26 +512,28 @@ export default async function Armado({
             Number(c.armado_disponible) > 0 ? 'font-medium' : 'text-stone-400'
           }
         >
-          {numero(Number(c.armado_disponible))}
+          {cuanto(Number(c.armado_disponible))}
         </span>
       </td>
       <td className="px-2 py-2 text-right tabular-nums text-stone-500">
-        {Number(c.reservado) > 0 ? numero(Number(c.reservado)) : '—'}
+        {Number(c.reservado) > 0 ? cuanto(Number(c.reservado)) : '—'}
         {comprometido.packs.length > 0 && (
           <div>
             <ChipsEmpaque
               packs={comprometido.packs}
               sueltas={comprometido.sueltas}
+              medida={medida}
             />
           </div>
         )}
         {sinElegir > 0 && (
           <div className="mt-1 space-y-0.5 text-xs text-amber-700">
             <p>
-              {numero(sinElegir)}{' '}
-              {sinElegir === 1
-                ? 'unidad reservada está'
-                : 'unidades reservadas están'}{' '}
+              {esGranel(medida.unidad)
+                ? `${cuanto(sinElegir)} reservados están`
+                : `${numero(sinElegir)} ${
+                    sinElegir === 1 ? 'unidad reservada está' : 'unidades reservadas están'
+                  }`}{' '}
               en packs cerrados: elegí los packs en el pedido o abrí uno.
             </p>
             {(sinPacksDe.get(vid) ?? []).map((p) => (
@@ -528,7 +544,7 @@ export default async function Armado({
                 >
                   {p.numero}
                 </Link>{' '}
-                · {numero(p.unidades)} sin pack
+                · {cuanto(p.unidades)} sin pack
               </p>
             ))}
           </div>

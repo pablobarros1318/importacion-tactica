@@ -3,7 +3,9 @@
 import { useActionState, useState } from 'react'
 import { agregarStock, type EstadoStock } from '@/app/(panel)/panel/stock/acciones'
 import { ComboBusqueda } from '@/components/combo-busqueda'
-import { numero } from '@/lib/format'
+import { aNumero, numero } from '@/lib/format'
+import { cantidad as conUnidad, esGranel, simbolo } from '@/lib/unidades'
+import { aproxPack, redondo, tamanioPack, type Medida } from '@/lib/packs'
 
 const inicial: EstadoStock = {}
 const campo =
@@ -16,10 +18,11 @@ export type OpcionSku = {
   /** Cuánto hay hoy en esta sede. Sirve para mostrar en qué queda la suma. */
   cantidad?: number
   /**
-   * Tamaños de pack de la ficha. Viene en armados y simples por unidad
+   * Tamaños de pack de la ficha. Viene en todo lo que no es insumo
    * (aunque esté vacío): es lo que dice que se puede cargar en packs.
    */
   packs?: number[]
+  medida?: Medida
 }
 
 /**
@@ -75,14 +78,17 @@ export function FormCarga({
       : packsDelElegido.includes(pack)
         ? pack
         : 0
+  const medida = elegido?.medida ?? {}
+  const granel = esGranel(medida.unidad)
+  const cuanto = (n: number) => (granel ? conUnidad(n, medida.unidad) : String(n))
   const elegirPack = (t: number) => {
     setOtro(false)
     setPack(t)
   }
   const hay = Number(elegido?.cantidad ?? 0)
-  const escrita = Number(String(cantidad).replace(',', '.'))
+  const escrita = aNumero(String(cantidad))
   const suma = tamPack ? escrita * tamPack : escrita
-  const queda = Number.isFinite(suma) && suma > 0 ? hay + suma : null
+  const queda = Number.isFinite(suma) && suma > 0 ? redondo(hay + suma) : null
 
   return (
     <section className="rounded-lg border border-stone-200 bg-white">
@@ -131,7 +137,11 @@ export function FormCarga({
 
         <label className="text-sm">
           <span className="mb-1 block font-medium">
-            {tamPack ? `Packs de ${numero(tamPack)} que entraron` : 'Unidades que entraron'}
+            {tamPack
+              ? `Packs de ${granel ? tamanioPack(tamPack, medida) : numero(tamPack)} que entraron`
+              : granel
+                ? `Cuánto entró, en ${simbolo(medida.unidad)}`
+                : 'Unidades que entraron'}
           </span>
           <input
             type="text"
@@ -144,14 +154,18 @@ export function FormCarga({
           />
           {elegido && (
             <span className="mt-1 block text-xs text-stone-500">
-              {tamPack > 0 && suma > 0 && `${numero(suma)} unidades · `}
-              Hoy hay {hay}
+              {tamPack > 0 &&
+                suma > 0 &&
+                (granel
+                  ? `${cuanto(suma)}${aproxPack(suma, medida) ? ` ${aproxPack(suma, medida)}` : ''} · `
+                  : `${numero(suma)} unidades · `)}
+              Hoy hay {cuanto(hay)}
               {queda != null && (
                 <>
                   {' '}
                   · quedan{' '}
                   <strong className="font-medium text-stone-900 tabular-nums">
-                    {queda}
+                    {cuanto(queda)}
                   </strong>
                 </>
               )}
@@ -179,7 +193,14 @@ export function FormCarga({
                         : 'border-stone-300 text-stone-600 hover:bg-stone-100',
                     ].join(' ')}
                   >
-                    {t ? `Packs de ${numero(t)}` : 'Sueltas'}
+                    {t
+                      ? `Packs de ${granel ? tamanioPack(t, medida) : numero(t)}`
+                      : granel
+                        ? 'Suelto'
+                        : 'Sueltas'}
+                    {t > 0 && aproxPack(t, medida) && (
+                      <span className="ml-1 text-xs opacity-70">{aproxPack(t, medida)}</span>
+                    )}
                   </button>
                 )
               })}
@@ -202,15 +223,15 @@ export function FormCarga({
                     setOtro(true)
                   }}
                   placeholder="50"
-                  aria-label="Unidades por pack"
+                  aria-label={`${granel ? 'Cantidad' : 'Unidades'} por pack`}
                   className="w-16 rounded border border-stone-300 px-1.5 py-0.5 text-sm tabular-nums outline-none focus:border-stone-900"
                 />
-                <span className="text-stone-500">u.</span>
+                <span className="text-stone-500">{simbolo(medida.unidad)}</span>
               </span>
             </div>
             {otro && otroTam !== '' && tamPack === 0 && (
               <span className="mt-1 block text-xs text-amber-700">
-                Un pack trae por lo menos 2 unidades.
+                Un pack trae por lo menos {granel ? tamanioPack(2, medida) : '2 unidades'}.
               </span>
             )}
             {otro && tamPack > 0 && !packsDelElegido.includes(tamPack) && (

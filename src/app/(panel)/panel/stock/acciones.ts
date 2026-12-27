@@ -5,6 +5,7 @@ import { stockCambio } from '@/lib/catalogo-publico'
 import { createClient } from '@/lib/supabase/server'
 import { requireAdmin } from '@/lib/auth'
 import { aNumero } from '@/lib/format'
+import { cantidad as conUnidad, esGranel } from '@/lib/unidades'
 
 export type EstadoStock = {
   error?: string
@@ -118,7 +119,7 @@ export async function agregarStock(
     }
   }
   if (pack && (!Number.isInteger(pack) || pack < 2)) {
-    return { error: 'Un pack trae por lo menos 2 unidades.', valores }
+    return { error: 'El tamaño del pack tiene que ser un número entero de 2 en adelante.', valores }
   }
   if (pack && !Number.isInteger(escrita)) {
     return { error: 'Los packs se cuentan enteros.', valores }
@@ -147,16 +148,18 @@ export async function agregarStock(
   revalidatePath('/panel/stock')
   revalidatePath('/panel')
   const total = Number(data ?? 0)
-  const enPacks = `${escrita} ${escrita === 1 ? 'pack' : 'packs'} de ${pack}`
+  const { data: variante } = await supabase
+    .from('variantes')
+    .select('id, unidad')
+    .eq('sku', sku)
+    .maybeSingle()
+  const granel = esGranel(variante?.unidad)
+  const cuanto = (n: number) => (granel ? conUnidad(n, variante?.unidad) : String(n))
+  const enPacks = `${escrita} ${escrita === 1 ? 'pack' : 'packs'} de ${cuanto(pack)}`
 
   // Las unidades ya entraron como sueltas; ahora se marcan cerradas en packs.
   // Si falla, el stock igual quedó bien: sólo falta decir cómo está armado.
   if (pack) {
-    const { data: variante } = await supabase
-      .from('variantes')
-      .select('id')
-      .eq('sku', sku)
-      .maybeSingle()
     const { error: errPacks } = variante
       ? await supabase.rpc('fn_ajustar_packs', {
           p_sede_id: sede_id,
@@ -170,7 +173,7 @@ export async function agregarStock(
       loguear('agregarStock/packs', errPacks)
       return {
         error:
-          `${sku}: entraron ${cantidad} unidades, pero no se pudieron marcar como ` +
+          `${sku}: entraron ${cuanto(cantidad)}${granel ? '' : ' unidades'}, pero no se pudieron marcar como ` +
           `${enPacks} (${errPacks.message}). Quedaron como sueltas: corregilo ` +
           'desde la pantalla de Armado.',
       }
@@ -179,9 +182,9 @@ export async function agregarStock(
 
   return {
     ok:
-      `${sku}: entraron ${cantidad}` +
+      `${sku}: entraron ${cuanto(cantidad)}` +
       (pack ? ` en ${enPacks}` : '') +
-      `. Ahora hay ${total} en total.`,
+      `. Ahora hay ${cuanto(total)} en total.`,
   }
 }
 

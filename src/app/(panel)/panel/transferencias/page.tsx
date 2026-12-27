@@ -9,7 +9,8 @@ import {
   type PackLibre,
 } from '@/components/transferencias/form-transferencia'
 import { borrar } from './acciones'
-import { packsDeJson } from '@/lib/packs'
+import { packsDeJson, type Medida } from '@/lib/packs'
+import { cantidad as conUnidad } from '@/lib/unidades'
 import { ChipsEmpaque } from '@/components/stock/chips-empaque'
 import { ordenarPor } from '@/lib/orden'
 
@@ -38,17 +39,17 @@ type Item = {
 }
 
 /** "Decant 5 ml × 1.550 [10 × 100u] [10 × 50u] [50 sueltas]" */
-function ItemTransferencia({ i }: { i: Item }) {
+function ItemTransferencia({ i, medida }: { i: Item; medida?: Medida }) {
   const packs = packsDeJson(i.packs)
   const cantidad = Number(i.cantidad)
   const enPacks = packs.reduce((a, p) => a + p.tamanio * p.packs, 0)
   return (
     <>
-      {i.producto} × {numero(cantidad)}
+      {i.producto} × {medida ? conUnidad(cantidad, medida.unidad) : numero(cantidad)}
       {packs.length > 0 && (
         <>
           {' '}
-          <ChipsEmpaque packs={packs} sueltas={cantidad - enPacks} />
+          <ChipsEmpaque packs={packs} sueltas={cantidad - enPacks} medida={medida} />
         </>
       )}
     </>
@@ -65,7 +66,7 @@ export default async function Transferencias({
   const [sedes, sedeActiva] = await Promise.all([getSedes(), getSedeActiva()])
   const supabase = await createClient()
 
-  const [trfRes, itemsRes, stockRes, sugRes, packsRes] = await Promise.all([
+  const [trfRes, itemsRes, stockRes, sugRes, packsRes, granelRes] = await Promise.all([
     supabase.from('v_transferencias').select('*').order('id', { ascending: false }).limit(40),
     supabase.from('v_transferencia_items').select('*'),
     supabase.from('v_stock_disponible').select('sede_id, sku, producto, disponible').order('producto'),
@@ -73,7 +74,16 @@ export default async function Transferencias({
     // Los packs armados que se pueden mandar: los que no están elegidos para
     // un pedido ni para otra transferencia
     supabase.from('v_packs_libres').select('sede_id, sku, tamanio, libres'),
+    // Lo que va por peso, para mostrarlo en gramos
+    supabase.from('variantes').select('sku, unidad, peso_gr').neq('unidad', 'unidad'),
   ])
+
+  if (granelRes.error) console.error('[transferencias] unidades', granelRes.error.message)
+  const medidas: Record<string, Medida> = Object.fromEntries(
+    ((granelRes.data ?? []) as { sku: string; unidad: string; peso_gr: number | null }[]).map(
+      (v) => [v.sku, { unidad: v.unidad, pesoGr: v.peso_gr }],
+    ),
+  )
 
   if (packsRes.error) console.error('[transferencias] packs', packsRes.error.message)
   const packsLibres: PackLibre[] = (
@@ -161,6 +171,7 @@ export default async function Transferencias({
             origenPorDefecto={Number(sedeActiva?.id ?? sedes[0]?.id ?? 0)}
             disponibles={disponiblesOrdenados}
             packsLibres={packsLibres}
+            medidas={medidas}
             skuInicial={sugerido?.sku}
             cantidadInicial={sugerido ? Number(sugerido.sugerido) : undefined}
           />
@@ -213,7 +224,7 @@ export default async function Transferencias({
                 <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-stone-500">
                   {itemsDe(Number(t.id)).map((i) => (
                     <li key={i.sku}>
-                      <ItemTransferencia i={i} />
+                      <ItemTransferencia i={i} medida={medidas[i.sku]} />
                     </li>
                   ))}
                 </ul>

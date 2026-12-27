@@ -176,10 +176,18 @@ saber cómo está armado lo que hay: en *¿Qué dejé armado?* cada producto dic
 por ejemplo, *1 × 100 · 2 × 50 · 30 sueltas*, y desde ahí se corrige (abrir un
 pack de 100 en dos de 50, cerrar sueltas en un pack).
 
-Los **simples** que se cuentan por unidad también se cierran en packs: al
-cargar stock o en *Packs de productos simples*, en Armado. No gastan insumos.
-Los insumos y lo que se vende por peso no llevan packs. Requiere haber corrido
-`supabase/packs-en-simples.sql`.
+Los **simples** también se cierran en packs: al cargar stock o en *Packs de
+productos simples*, en Armado. No gastan insumos. Los insumos no llevan packs.
+Requiere haber corrido `supabase/packs-en-simples.sql`.
+
+Lo que va **por peso** (los acoples) también, con el tamaño en gramos enteros:
+bolsas de 100 g, de 500 g… Al lado se ve cuántas piezas son, más o menos, si está
+cargado lo que pesa una (*Panel → Envíos*). Los **packs** son las bolsas que hay
+hechas; los **paquetes**, lo que el cliente puede comprar y a qué precio. Por eso
+puede haber una bolsita de 2 g (unas 10 piezas) para armar jeringas que no se
+vende. Al armar se usa primero lo suelto y después las bolsas más chicas. Un
+pedido de «2 paquetes de 100 g» sale en 2 bolsas de 100 aunque no se elijan.
+Requiere haber corrido `supabase/packs-por-peso.sql`.
 
 Los packs se eligen al moverlos:
 

@@ -32,7 +32,7 @@ import {
 import { BotonEliminarPedido } from '@/components/pedidos/boton-eliminar-pedido'
 import { FormPrecios } from '@/components/pedidos/form-precios'
 import { ElegirPacks } from '@/components/pedidos/elegir-packs'
-import { packsDeJson } from '@/lib/packs'
+import { packsDeJson, type Medida } from '@/lib/packs'
 import { ChipsEmpaque } from '@/components/stock/chips-empaque'
 import { ordenarPor } from '@/lib/orden'
 import { correoConfigurado } from '@/lib/correo'
@@ -92,6 +92,9 @@ type Item = {
   promocion_nombre?: string | null
   promocion_veces?: number | null
   promocion_componente_id?: number | null
+  /** Si se vendió por paquete: cuántos y de cuánto. */
+  paquetes?: number | null
+  contenido_paquete?: number | null
 }
 
 /** "Liquidación 8 ml × 2": de qué promo salió un renglón, para leerlo. */
@@ -332,11 +335,23 @@ export default async function DetallePedido({
   const packsDe = new Map(
     ((packsRes.data ?? []) as {
       item_id: number
+      variante_id: number
       sku: string
       cantidad: number
       elegidos: Record<string, number>
       disponibles: Record<string, number>
-    }[]).map((x) => [x.sku, x]),
+    }[]).map((x) => [Number(x.item_id), x]),
+  )
+  // Lo que va por peso se muestra en gramos, con las piezas aproximadas
+  const idsConPacks = [...new Set([...packsDe.values()].map((x) => Number(x.variante_id)))]
+  const medidasRes = idsConPacks.length
+    ? await supabase.from('variantes').select('id, unidad, peso_gr').in('id', idsConPacks)
+    : { data: [], error: null }
+  if (medidasRes.error) console.error('[pedido] unidades', medidasRes.error.message)
+  const medidaDe = new Map<number, Medida>(
+    ((medidasRes.data ?? []) as { id: number; unidad: string; peso_gr: number | null }[]).map(
+      (v) => [Number(v.id), { unidad: v.unidad, pesoGr: v.peso_gr }],
+    ),
   )
   const sePuedenElegirPacks = p.estado !== 'cancelado' && p.entregado_at == null
 
@@ -844,7 +859,7 @@ export default async function DetallePedido({
                           </span>
                         )}
                         {(() => {
-                          const pk = packsDe.get(i.sku)
+                          const pk = packsDe.get(Number(i.id))
                           if (!pk) return null
                           if (sePuedenElegirPacks) {
                             return (
@@ -854,6 +869,15 @@ export default async function DetallePedido({
                                 cantidad={Number(pk.cantidad)}
                                 elegidos={pk.elegidos ?? {}}
                                 disponibles={pk.disponibles ?? {}}
+                                medida={medidaDe.get(Number(pk.variante_id))}
+                                sugerido={
+                                  i.paquetes && i.contenido_paquete
+                                    ? {
+                                        tamanio: Number(i.contenido_paquete),
+                                        packs: Number(i.paquetes),
+                                      }
+                                    : undefined
+                                }
                               />
                             )
                           }
@@ -866,6 +890,7 @@ export default async function DetallePedido({
                               <ChipsEmpaque
                                 packs={elegidos}
                                 sueltas={Number(pk.cantidad) - enPacks}
+                                medida={medidaDe.get(Number(pk.variante_id))}
                               />
                             </div>
                           )

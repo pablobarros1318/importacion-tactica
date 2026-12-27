@@ -3,6 +3,8 @@
 import { useActionState, useState } from 'react'
 import { elegirPacks, type EstadoPed } from '@/app/(panel)/panel/pedidos/acciones'
 import { numero } from '@/lib/format'
+import { esGranel } from '@/lib/unidades'
+import { aproxPack, redondo, tamanioPack, textoSueltas, type Medida } from '@/lib/packs'
 
 const inicial: EstadoPed = {}
 
@@ -15,7 +17,8 @@ const inicial: EstadoPed = {}
  * transferencia— y sale del stock al despachar. El resto va suelto.
  *
  * `disponibles` ya descuenta lo que eligieron otros pedidos y transferencias,
- * pero no lo que eligió este mismo renglón.
+ * pero no lo que eligió este mismo renglón. `sugerido` es el paquete que se
+ * vendió: viene escrito, falta guardarlo.
  */
 export function ElegirPacks({
   pedidoId,
@@ -23,12 +26,16 @@ export function ElegirPacks({
   cantidad,
   elegidos,
   disponibles,
+  medida = {},
+  sugerido,
 }: {
   pedidoId: number
   itemId: number
   cantidad: number
   elegidos: Record<string, number>
   disponibles: Record<string, number>
+  medida?: Medida
+  sugerido?: { tamanio: number; packs: number }
 }) {
   const [estado, accion, pendiente] = useActionState(elegirPacks, inicial)
 
@@ -40,13 +47,22 @@ export function ElegirPacks({
     .sort((a, b) => b - a)
 
   const [valores, setValores] = useState<Record<number, string>>(() =>
-    Object.fromEntries(tamanios.map((t) => [t, elegidos[t] ? String(elegidos[t]) : ''])),
+    Object.fromEntries(
+      tamanios.map((t) => {
+        const sinElegir = Object.keys(elegidos).length === 0
+        const n =
+          sinElegir && sugerido?.tamanio === t
+            ? Math.min(sugerido.packs, Number(disponibles[t] ?? 0))
+            : Number(elegidos[t] ?? 0)
+        return [t, n > 0 ? String(n) : '']
+      }),
+    ),
   )
 
   if (tamanios.length === 0) return null
 
   const enPacks = tamanios.reduce((a, t) => a + t * (Number(valores[t]) || 0), 0)
-  const sueltas = cantidad - enPacks
+  const sueltas = redondo(cantidad - enPacks)
   const pasado = tamanios.some((t) => (Number(valores[t]) || 0) > Number(disponibles[t] ?? 0))
   const cambiado = tamanios.some((t) => (Number(valores[t]) || 0) !== Number(elegidos[t] ?? 0))
 
@@ -75,7 +91,10 @@ export function ElegirPacks({
             ].join(' ')}
           />
           <span>
-            × {numero(t)}{' '}
+            × {esGranel(medida.unidad) ? tamanioPack(t, medida) : numero(t)}{' '}
+            {aproxPack(t, medida) && (
+              <span className="text-stone-400">{aproxPack(t, medida)} </span>
+            )}
             <span className="text-stone-400">(hay {numero(Number(disponibles[t] ?? 0))})</span>
           </span>
         </label>
@@ -83,7 +102,7 @@ export function ElegirPacks({
       <span className={['pb-1', sueltas < 0 ? 'text-red-700' : ''].join(' ')}>
         {sueltas < 0
           ? `· los packs suman ${numero(enPacks)} y el pedido lleva ${numero(cantidad)}`
-          : `· ${numero(sueltas)} sueltas`}
+          : `· ${textoSueltas(sueltas, medida)}`}
       </span>
       {cambiado && (
         <button

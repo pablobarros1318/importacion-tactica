@@ -6,7 +6,9 @@ import {
   transferir,
   type EstadoTrf,
 } from '@/app/(panel)/panel/transferencias/acciones'
-import { numero } from '@/lib/format'
+import { aNumero, numero } from '@/lib/format'
+import { cantidad, esGranel } from '@/lib/unidades'
+import { aproxPack, redondo, tamanioPack, type Medida } from '@/lib/packs'
 import { ComboBusqueda } from '@/components/combo-busqueda'
 
 const inicial: EstadoTrf = {}
@@ -35,6 +37,7 @@ export function FormTransferencia({
   origenPorDefecto,
   disponibles,
   packsLibres = [],
+  medidas = {},
   skuInicial,
   cantidadInicial,
 }: {
@@ -42,6 +45,8 @@ export function FormTransferencia({
   origenPorDefecto: number
   disponibles: Disponible[]
   packsLibres?: PackLibre[]
+  /** Por SKU, lo que no se cuenta de a uno. */
+  medidas?: Record<string, Medida>
   /** Viene de la sugerencia del inicio: llega con el renglón ya elegido. */
   skuInicial?: string
   cantidadInicial?: number
@@ -74,9 +79,9 @@ export function FormTransferencia({
   const unidadesDe = (f: Fila) => {
     const tam = packsDe(f.sku)
     if (tam.length === 0) return Number(f.cantidad.replace(',', '.')) || 0
-    return (
+    return redondo(
       tam.reduce((a, t) => a + t.tamanio * (Number(f.packs[t.tamanio]) || 0), 0) +
-      (Number(f.sueltas) || 0)
+        (aNumero(f.sueltas) || 0),
     )
   }
   const packsJson = (f: Fila) => {
@@ -136,6 +141,8 @@ export function FormTransferencia({
         {filas.map((f, i) => {
           const tam = packsDe(f.sku)
           const unidades = unidadesDe(f)
+          const medida = medidas[f.sku] ?? {}
+          const granel = esGranel(medida.unidad)
           return (
             <div key={i} className="space-y-2">
               <div className="flex flex-wrap items-end gap-2">
@@ -150,7 +157,11 @@ export function FormTransferencia({
                     opciones={delOrigen.map((d) => ({
                       valor: d.sku,
                       etiqueta: d.nombre,
-                      detalle: `${d.sku} · hay ${numero(Number(d.disponible))}`,
+                      detalle: `${d.sku} · hay ${
+                        medidas[d.sku]
+                          ? cantidad(Number(d.disponible), medidas[d.sku].unidad)
+                          : numero(Number(d.disponible))
+                      }`,
                     }))}
                   />
                 </label>
@@ -158,14 +169,14 @@ export function FormTransferencia({
                 {/* La cantidad viaja siempre en unidades. Con packs se calcula. */}
                 <input type="hidden" name="item_packs" value={packsJson(f)} />
                 {tam.length > 0 && (
-                  <input type="hidden" name="item_cantidad" value={unidades || ''} />
+                  <input type="hidden" name="item_cantidad" value={unidades ? String(unidades).replace('.', ',') : ''} />
                 )}
 
                 <label className="w-32 text-sm">
                   {i === 0 && <span className="mb-1 block text-xs text-stone-500">Cuántas</span>}
                   {tam.length > 0 ? (
                     <span className="block rounded-md border border-stone-200 bg-stone-50 px-2.5 py-1.5 text-sm tabular-nums">
-                      {numero(unidades)}
+                      {granel ? cantidad(unidades, medida.unidad) : numero(unidades)}
                     </span>
                   ) : (
                     <input
@@ -204,7 +215,8 @@ export function FormTransferencia({
                     return (
                       <label key={t.tamanio} className="text-xs text-stone-500">
                         <span className="mb-1 block">
-                          Packs de {numero(t.tamanio)}{' '}
+                          Packs de {granel ? tamanioPack(t.tamanio, medida) : numero(t.tamanio)}{' '}
+                          {aproxPack(t.tamanio, medida)}{' '}
                           <span className="text-stone-400">(hay {numero(t.libres)})</span>
                         </span>
                         <input
@@ -224,13 +236,17 @@ export function FormTransferencia({
                     )
                   })}
                   <label className="text-xs text-stone-500">
-                    <span className="mb-1 block">Sueltas</span>
+                    <span className="mb-1 block">{granel ? 'Suelto' : 'Sueltas'}</span>
                     <input
-                      inputMode="numeric"
+                      inputMode={granel ? 'decimal' : 'numeric'}
                       value={f.sueltas}
                       placeholder="0"
                       onChange={(e) => {
-                        const v = entero(e.target.value)
+                        const v = granel
+                          ? /^[\d.,]*$/.test(e.target.value)
+                            ? e.target.value
+                            : null
+                          : entero(e.target.value)
                         if (v !== null) cambiar(i, { sueltas: v })
                       }}
                       className="w-20 rounded-md border border-stone-300 px-2 py-1 text-sm tabular-nums text-stone-900 outline-none focus:border-stone-900"

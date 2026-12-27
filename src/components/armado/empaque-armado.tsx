@@ -3,7 +3,15 @@
 import { useActionState, useState } from 'react'
 import { ajustarPacks, type EstadoArmado } from '@/app/(panel)/panel/armado/acciones'
 import { numero } from '@/lib/format'
-import type { PackArmado } from '@/lib/packs'
+import { esGranel, simbolo } from '@/lib/unidades'
+import {
+  aproxPack,
+  redondo,
+  tamanioPack,
+  textoSueltas,
+  type Medida,
+  type PackArmado,
+} from '@/lib/packs'
 
 const inicial: EstadoArmado = {}
 
@@ -18,12 +26,14 @@ export function EmpaqueArmado({
   fisico,
   tamanios,
   packs,
+  medida = {},
 }: {
   sedeId: number
   varianteId: number
   fisico: number
   tamanios: number[]
   packs: PackArmado[]
+  medida?: Medida
 }) {
   const [estado, accion, pendiente] = useActionState(ajustarPacks, inicial)
 
@@ -52,7 +62,8 @@ export function EmpaqueArmado({
   )
 
   const enPacks = todos.reduce((a, t) => a + t * (Number(valores[t]) || 0), 0)
-  const sueltas = fisico - enPacks
+  const sueltas = redondo(fisico - enPacks)
+  const granel = esGranel(medida.unidad)
 
   return (
     <form action={accion} className="space-y-2">
@@ -62,7 +73,12 @@ export function EmpaqueArmado({
       <div className="flex flex-wrap items-end gap-3">
         {todos.map((t) => (
           <label key={t} className="text-xs text-stone-500">
-            <span className="mb-1 block">Packs de {numero(t)}</span>
+            <span className="mb-1 block">
+              Packs de {granel ? tamanioPack(t, medida) : numero(t)}
+              {aproxPack(t, medida) && (
+                <span className="block text-stone-400">{aproxPack(t, medida)}</span>
+              )}
+            </span>
             <input type="hidden" name="pack_tamanio" value={t} />
             <input
               name="pack_cantidad"
@@ -77,7 +93,7 @@ export function EmpaqueArmado({
           </label>
         ))}
         <label className="text-xs text-stone-500">
-          <span className="mb-1 block">{todos.length ? 'Otro tamaño' : 'Unidades por pack'}</span>
+          <span className="mb-1 block">{todos.length ? 'Otro tamaño' : `${granel ? 'Cantidad' : 'Unidades'} por pack`}</span>
           <span className="flex items-center gap-1">
             <input
               inputMode="numeric"
@@ -89,7 +105,7 @@ export function EmpaqueArmado({
                   agregarTamanio()
                 }
               }}
-              placeholder="u. por pack"
+              placeholder={`${simbolo(medida.unidad)} por pack`}
               className="w-24 rounded-md border border-stone-300 px-2 py-1 text-sm tabular-nums text-stone-900 outline-none focus:border-stone-900"
             />
             <button
@@ -110,7 +126,7 @@ export function EmpaqueArmado({
         >
           {sueltas < 0
             ? `Son ${numero(enPacks)} en packs y hay ${numero(fisico)}.`
-            : `Quedan ${numero(sueltas)} sueltas.`}
+            : `Quedan ${textoSueltas(sueltas, medida)}.`}
         </span>
         <button
           type="submit"

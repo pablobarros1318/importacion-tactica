@@ -6,6 +6,9 @@ import {
   type EstadoABM,
 } from '@/app/(panel)/panel/catalogo/acciones'
 
+import { aproxPack, tamanioPack, type Medida } from '@/lib/packs'
+import { esGranel, simbolo } from '@/lib/unidades'
+
 const inicial: EstadoABM = {}
 
 /**
@@ -19,12 +22,16 @@ export function EditorPacksArmado({
   varianteId,
   productoId,
   tamanios,
+  medida = {},
 }: {
   varianteId: number
   productoId: number
   tamanios: number[]
+  medida?: Medida
 }) {
   const [estado, accion, pendiente] = useActionState(guardarPacksArmado, inicial)
+  const granel = esGranel(medida.unidad)
+  const conAprox = tamanios.filter((t) => aproxPack(t, medida))
 
   return (
     <form action={accion} className="space-y-3">
@@ -33,7 +40,8 @@ export function EditorPacksArmado({
 
       <label className="block text-sm">
         <span className="mb-1 block text-xs text-stone-500">
-          Tamaños de pack, en unidades, separados por coma
+          Tamaños de pack, en {granel ? `${simbolo(medida.unidad)} enteros` : 'unidades'}, separados por
+          coma
         </span>
         <input
           name="tamanios"
@@ -43,8 +51,20 @@ export function EditorPacksArmado({
           className="w-48 rounded-md border border-stone-300 px-2.5 py-1.5 text-sm outline-none focus:border-stone-900 focus:ring-1 focus:ring-stone-900"
         />
         <span className="mt-1 block text-xs text-stone-500">
-          Dejalo vacío si va sólo suelto. El precio no cambia: sigue por escalones.
+          {granel
+            ? 'Son las bolsas que tenés hechas, también las que no se venden. Lo que ve y paga el cliente son los Paquetes, aparte.'
+            : 'Dejalo vacío si va sólo suelto. El precio no cambia: sigue por escalones.'}
         </span>
+        {conAprox.length > 0 && (
+          <span className="mt-1 block text-xs text-stone-500">
+            {conAprox.map((t) => `${tamanioPack(t, medida)} ${aproxPack(t, medida)}`).join(' · ')}
+          </span>
+        )}
+        {medida.unidad === 'gramo' && !medida.pesoGr && (
+          <span className="mt-1 block text-xs text-stone-500">
+            Cargá cuánto pesa una pieza en Envíos y acá se ve cuántas son, más o menos.
+          </span>
+        )}
       </label>
 
       {estado.error && (

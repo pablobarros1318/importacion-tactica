@@ -1,16 +1,35 @@
+import { numero } from '@/lib/format'
+import { esGranel, simbolo, textoEquivalencia } from '@/lib/unidades'
+
 export type PackArmado = { tamanio: number; packs: number }
 
 /**
- * Qué se puede cerrar en packs: los armados y los simples que se cuentan por
- * unidad. La misma regla está en la base (supabase/packs-en-simples.sql).
+ * Qué se puede cerrar en packs: todo menos los insumos. En lo que va por peso
+ * el tamaño del pack son gramos enteros. La misma regla está en la base
+ * (supabase/packs-por-peso.sql).
  */
-export function llevaPacks(v: {
-  es_compuesto: boolean
-  es_insumo: boolean
-  unidad: string | null
-}): boolean {
-  return !v.es_insumo && (v.es_compuesto || (v.unidad ?? 'unidad') === 'unidad')
+export function llevaPacks(v: { es_insumo: boolean }): boolean {
+  return !v.es_insumo
 }
+
+/** En qué se mide lo que va en el pack, y cuánto pesa una pieza si va por peso. */
+export type Medida = { unidad?: string | null; pesoGr?: number | null }
+
+/** "100 g", "50 u." */
+export const tamanioPack = (t: number, m: Medida = {}) => `${numero(t)} ${simbolo(m.unidad)}`
+
+/** "≈ 500 unidades", si va en gramos y se sabe cuánto pesa una pieza. */
+export const aproxPack = (t: number, m: Medida = {}) =>
+  textoEquivalencia(t, m.pesoGr, m.unidad)
+
+/** Lo que no está en packs: "30 sueltas", "12,5 g sueltos". */
+export const textoSueltas = (n: number, m: Medida = {}) =>
+  esGranel(m.unidad)
+    ? `${tamanioPack(n, m)} sueltos`
+    : `${numero(n)} ${n === 1 ? 'suelta' : 'sueltas'}`
+
+/** Restar gramos con decimales deja colas como 0,30000000000000004. */
+export const redondo = (n: number) => Math.round(n * 1000) / 1000
 
 /** {"100": 1, "50": 2} → [{tamanio: 100, packs: 1}, {tamanio: 50, packs: 2}] */
 export function packsDeJson(j: Record<string, number | string> | null | undefined): PackArmado[] {
@@ -51,13 +70,13 @@ export function repartirEmpaque(params: {
   }))
   const enPacks = unidades(comprometidos)
   const comprometidas = Math.max(params.reservado, enPacks)
-  const sueltas = params.fisico - comprometidas - unidades(libres)
+  const sueltas = redondo(params.fisico - comprometidas - unidades(libres))
 
   return {
     libre: { packs: libres.filter((p) => p.packs > 0), sueltas: Math.max(sueltas, 0) },
     comprometido: {
       packs: comprometidos.filter((p) => p.packs > 0),
-      sueltas: comprometidas - enPacks,
+      sueltas: redondo(comprometidas - enPacks),
     },
     sinElegir: Math.max(-sueltas, 0),
   }
