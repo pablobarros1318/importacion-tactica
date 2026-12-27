@@ -40,6 +40,11 @@ export function motivoFacturaInvalida(archivo: File): string | null {
  * evita que dos archivos con el mismo nombre se pisen.
  */
 export function rutaParaFactura(importacionId: number, nombreOriginal: string, ahora: number): string {
+  return `importacion-${importacionId}/${nombreUnico(nombreOriginal, ahora, 'factura')}`
+}
+
+/** `Factura Final.pdf` → `factura-final-lzx9k2.pdf`. */
+export function nombreUnico(nombreOriginal: string, ahora: number, porDefecto: string): string {
   const partes = nombreOriginal.split('.')
   const ext = partes.length > 1 ? partes.pop()!.toLowerCase().replace(/[^a-z0-9]/g, '') : ''
   const base =
@@ -50,8 +55,8 @@ export function rutaParaFactura(importacionId: number, nombreOriginal: string, a
       .replace(/[\u0300-\u036f]/g, '')
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-|-$/g, '')
-      .slice(0, 60) || 'factura'
-  return `importacion-${importacionId}/${base}-${ahora.toString(36)}${ext ? `.${ext}` : ''}`
+      .slice(0, 60) || porDefecto
+  return `${base}-${ahora.toString(36)}${ext ? `.${ext}` : ''}`
 }
 
 export function tamanoLegible(bytes: number | null | undefined): string {

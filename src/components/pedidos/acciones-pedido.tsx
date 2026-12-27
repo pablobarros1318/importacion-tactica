@@ -26,6 +26,12 @@ import {
   type ValoresEnvio,
 } from '@/components/clientes/campos-cliente'
 import { CampoDecimal } from '@/components/campo-decimal'
+import {
+  ComprobantesPago,
+  ElegirComprobante,
+  subirComprobante,
+  type Comprobante,
+} from '@/components/pedidos/comprobantes'
 
 const inicial: EstadoPed = {}
 
@@ -264,10 +270,21 @@ export function FormPago({
   const [senia, setSenia] = useState(pagado === 0 && estado === 'pendiente')
   const [tocado, setTocado] = useState(false)
   const [monto, setMonto] = useState('')
+  // Va en el estado y no en el input: el formulario se limpia al enviarlo, y
+  // si el pago falla no hay que volver a buscar el archivo.
+  const [comprobante, setComprobante] = useState<File | null>(null)
 
   const [res, accion, pendiente] = useActionState(async (prev: EstadoPed, fd: FormData) => {
+    // Primero el archivo: si no se puede subir, se avisa antes de anotar nada.
+    if (comprobante && fd.get('metodo_pago') === 'transferencia') {
+      const s = await subirComprobante(pedidoId, comprobante)
+      if ('error' in s) return { error: `${s.error} El pago no se anotó.` }
+      fd.set('comprobante_path', s.path)
+      fd.set('comprobante_nombre', comprobante.name)
+    }
     const r = await agregarPago(prev, fd)
     if (r.ok) {
+      setComprobante(null)
       // El próximo pago arranca de nuevo en lo que falte.
       setTocado(false)
       setMonto('')
@@ -367,6 +384,35 @@ export function FormPago({
           />
         </label>
       </div>
+
+      {metodo === 'transferencia' && (
+        <div className="flex flex-wrap items-center gap-3 text-xs text-stone-500">
+          <span>
+            Comprobante <span className="text-stone-400">(opcional)</span>
+          </span>
+          <ElegirComprobante
+            texto={comprobante ? 'Cambiar' : 'Elegir archivo'}
+            deshabilitado={pendiente}
+            alElegir={setComprobante}
+            className="rounded-md border border-stone-300 px-2.5 py-1 text-stone-700 hover:border-stone-900"
+          />
+          {comprobante ? (
+            <>
+              <span className="min-w-0 break-all text-stone-900">{comprobante.name}</span>
+              <button
+                type="button"
+                disabled={pendiente}
+                onClick={() => setComprobante(null)}
+                className="underline underline-offset-4 hover:text-red-700"
+              >
+                Sacar
+              </button>
+            </>
+          ) : (
+            <span className="text-stone-400">PDF o imagen · hasta 10 MB</span>
+          )}
+        </div>
+      )}
 
       <div className="space-y-2 rounded-md bg-stone-50 px-3 py-2.5">
         {enEfectivo && d > 0 && (
@@ -471,6 +517,7 @@ export type PagoPedido = {
   referencia: string | null
   es_senia: boolean
   created_at: string
+  comprobantes: Comprobante[]
 }
 
 const NOMBRE_METODO: Record<string, string> = {
@@ -509,6 +556,9 @@ export function ListaPagos({
           )}
           {x.referencia && <span className="text-xs text-stone-500">{x.referencia}</span>}
           <span className="text-xs text-stone-400">{fechaHora(x.created_at)}</span>
+          {(x.metodo === 'transferencia' || x.comprobantes.length > 0) && (
+            <ComprobantesPago pedidoId={pedidoId} pagoId={x.id} comprobantes={x.comprobantes} />
+          )}
           {puedeQuitar && (
             <span className="ml-auto">
               <BotonQuitarPago pedidoId={pedidoId} pagoId={x.id} />

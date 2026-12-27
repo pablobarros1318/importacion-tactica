@@ -11,6 +11,7 @@ import { getOrigen } from '@/lib/url'
 import { coberturaEnvio, cubreEnvio, esProveedor } from '@/lib/envios'
 import { correoConfigurado } from '@/lib/correo'
 import { mandarCorreoPedido } from '@/lib/correo-pedidos'
+import { BUCKET_COMPROBANTES, carpetaDelPedido } from '@/lib/comprobantes'
 import { leerEnvioPedido, validarEnvioPedido } from '@/lib/datos-cliente'
 
 export type EstadoPed = {
@@ -505,7 +506,7 @@ export async function agregarPago(
   _prev: EstadoPed,
   formData: FormData,
 ): Promise<EstadoPed> {
-  await requireAdmin()
+  const perfil = await requireAdmin()
   const pedido_id = Number(formData.get('pedido_id'))
   const metodo = String(formData.get('metodo_pago') ?? '').trim()
   const crudo = String(formData.get('monto') ?? '').trim()
@@ -515,6 +516,12 @@ export async function agregarPago(
 
   if (!Number.isFinite(monto) || monto < 0 || (monto === 0 && !saldar)) {
     return { error: 'Poné cuánto pagó: un número mayor a cero.', valores }
+  }
+
+  // El comprobante es opcional y ya lo subió el navegador: acá llega la ruta.
+  const comprobante = String(formData.get('comprobante_path') ?? '')
+  if (comprobante && !comprobante.startsWith(carpetaDelPedido(pedido_id))) {
+    return { error: 'El comprobante no corresponde a este pedido.', valores }
   }
 
   const supabase = await createClient()
@@ -530,7 +537,29 @@ export async function agregarPago(
 
   if (error) {
     loguear('agregarPago', error)
+    // Sin pago, el archivo quedaría suelto en el bucket.
+    if (comprobante) await sacarArchivos(supabase, [comprobante])
     return { error: error.message, valores }
+  }
+
+  // El pago ya está anotado: si el comprobante falla se avisa, no se deshace.
+  let aviso = ''
+  if (comprobante) {
+    // La función devuelve lo que falta y no el id: es el último de este pedido.
+    const { data: pago } = await supabase
+      .from('pedido_pagos')
+      .select('id')
+      .eq('pedido_id', pedido_id)
+      .order('id', { ascending: false })
+      .limit(1)
+      .maybeSingle<{ id: number }>()
+    const falla = await anotarComprobante(supabase, {
+      pago_id: Number(pago?.id ?? 0),
+      path: comprobante,
+      nombre: String(formData.get('comprobante_nombre') ?? ''),
+      subido_por: perfil.id,
+    })
+    if (falla) aviso = ` El comprobante no se guardó (${falla}): adjuntalo desde la lista de pagos.`
   }
 
   revalidatePath(`/panel/pedidos/${pedido_id}`)
@@ -540,9 +569,96 @@ export async function agregarPago(
   return {
     ok:
       falta > 0
-        ? `Pago anotado: ${pesosOk(monto)}. Falta ${pesosOk(falta)} para poder entregarlo.`
-        : `Pago anotado: ${pesosOk(monto)}. El pedido quedó pagado.`,
+        ? `Pago anotado: ${pesosOk(monto)}. Falta ${pesosOk(falta)} para poder entregarlo.${aviso}`
+        : `Pago anotado: ${pesosOk(monto)}. El pedido quedó pagado.${aviso}`,
   }
+}
+
+/* ------------------------------------------------------ comprobantes -- */
+// Los archivos van al bucket privado `comprobantes` y la ruta a
+// `pedido_comprobantes` (supabase/comprobantes-pago.sql).
+
+type Supabase = Awaited<ReturnType<typeof createClient>>
+
+async function sacarArchivos(supabase: Supabase, paths: string[]) {
+  if (paths.length === 0) return
+  const { error } = await supabase.storage.from(BUCKET_COMPROBANTES).remove(paths)
+  if (error) loguear('sacar comprobantes', error)
+}
+
+/** Devuelve el motivo si falla, y en ese caso saca el archivo del bucket. */
+async function anotarComprobante(
+  supabase: Supabase,
+  fila: { pago_id: number; path: string; nombre: string; subido_por: string },
+): Promise<string | null> {
+  const { error } = await supabase
+    .from('pedido_comprobantes')
+    .insert({ ...fila, nombre: fila.nombre.trim() || 'comprobante' })
+  if (!error) return null
+  loguear('anotarComprobante', error)
+  await sacarArchivos(supabase, [fila.path])
+  return error.message.includes('pedido_comprobantes')
+    ? 'falta correr supabase/comprobantes-pago.sql en Supabase'
+    : error.message
+}
+
+/** Sumarle un comprobante a un pago que ya estaba anotado. */
+export async function registrarComprobante(
+  pedido_id: number,
+  pago_id: number,
+  path: string,
+  nombre: string,
+): Promise<EstadoPed> {
+  const perfil = await requireAdmin()
+  if (!String(path).startsWith(carpetaDelPedido(Number(pedido_id)))) {
+    return { error: 'El comprobante no corresponde a este pedido.' }
+  }
+
+  const supabase = await createClient()
+  const { data: pago } = await supabase
+    .from('pedido_pagos')
+    .select('id')
+    .eq('id', Number(pago_id))
+    .eq('pedido_id', Number(pedido_id))
+    .maybeSingle()
+  if (!pago) {
+    await sacarArchivos(supabase, [path])
+    return { error: 'No existe ese pago.' }
+  }
+
+  const falla = await anotarComprobante(supabase, {
+    pago_id: Number(pago_id),
+    path,
+    nombre: String(nombre ?? ''),
+    subido_por: perfil.id,
+  })
+  if (falla) return { error: `No se guardó el comprobante: ${falla}.` }
+
+  revalidatePath(`/panel/pedidos/${Number(pedido_id)}`)
+  return { ok: 'Comprobante guardado.' }
+}
+
+/** Primero la fila y después el archivo, para no dejar un link roto. */
+export async function borrarComprobante(
+  pedido_id: number,
+  comprobante_id: number,
+): Promise<EstadoPed> {
+  await requireAdmin()
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('pedido_comprobantes')
+    .delete()
+    .eq('id', Number(comprobante_id))
+    .select('path')
+    .maybeSingle<{ path: string }>()
+  if (error) {
+    loguear('borrarComprobante', error)
+    return { error: error.message }
+  }
+  if (data) await sacarArchivos(supabase, [data.path])
+
+  revalidatePath(`/panel/pedidos/${Number(pedido_id)}`)
+  return { ok: 'Comprobante borrado.' }
 }
 
 /** Quitar un pago mal cargado, o una seña que se devolvió. */
@@ -555,12 +671,21 @@ export async function quitarPago(
   const pago_id = Number(formData.get('pago_id'))
 
   const supabase = await createClient()
+  // Las filas de comprobantes se van solas con el pago; los archivos no.
+  const { data: comprobantes } = await supabase
+    .from('pedido_comprobantes')
+    .select('path')
+    .eq('pago_id', pago_id)
   const { error } = await supabase.rpc('fn_quitar_pago_pedido', { p_pago_id: pago_id })
 
   if (error) {
     loguear('quitarPago', error)
     return { error: error.message }
   }
+  await sacarArchivos(
+    supabase,
+    ((comprobantes ?? []) as { path: string }[]).map((c) => c.path),
+  )
 
   revalidatePath(`/panel/pedidos/${pedido_id}`)
   revalidatePath('/panel/pedidos')

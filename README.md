@@ -347,6 +347,11 @@ registrado no pasa a *enviado* ni a *entregado*. Tampoco se entrega si quedan
 renglones sin armar. En el listado aparece arriba cuántos pedidos están sin
 cobrar, con acceso directo.
 
+Al anotar un pago por transferencia se puede adjuntar el **comprobante** (PDF o
+imagen, hasta 10 MB). Es opcional, y también se puede sumar después desde la
+lista de pagos del pedido, incluso ya entregado. Los archivos son privados: sólo
+los ve un admin. Requiere haber corrido `supabase/comprobantes-pago.sql`.
+
 ### WhatsApp sin API
 
 Cada pedido muestra los mensajes que corresponden a su estado, con el texto ya
