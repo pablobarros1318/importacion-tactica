@@ -4,6 +4,7 @@ import { CalculadoraEnvio } from '@/components/envios/calculadora-envio'
 import { PesosVariantes, type VariantePeso } from '@/components/envios/pesos-variantes'
 import { FECHA_TARIFAS } from '@/lib/tarifas-correo'
 import { createClient } from '@/lib/supabase/server'
+import { cargarDatosFiltro } from '@/lib/filtro-productos'
 
 export const metadata = { title: 'Envíos' }
 
@@ -18,7 +19,7 @@ export default async function Envios() {
   const columnas = 'id, sku, nombre_corto, unidad, peso_gr, productos(nombre)'
   // Sólo lo que se vende: lo que está en la tienda (v_vidriera) es lo único que
   // puede llegar a un carrito. Los insumos quedan afuera siempre.
-  const [conMedidas, enTienda] = await Promise.all([
+  const [conMedidas, enTienda, datosFiltro] = await Promise.all([
     supabase
       .from('variantes')
       .select(`${columnas}, largo_cm, ancho_cm, alto_cm`)
@@ -26,6 +27,7 @@ export default async function Envios() {
       .eq('es_insumo', false)
       .order('sku'),
     supabase.from('v_vidriera').select('variante_id'),
+    cargarDatosFiltro(supabase),
   ])
   if (enTienda.error) console.error('[envios] v_vidriera —', enTienda.error.message)
   const vendibles = enTienda.error
@@ -90,7 +92,7 @@ export default async function Envios() {
 
       <CalculadoraEnvio cpOrigen={cpOrigenPorDefecto()} aproximado={!configurado} />
 
-      <PesosVariantes variantes={variantes} sinMedidas={sinMedidas} />
+      <PesosVariantes variantes={variantes} datosFiltro={datosFiltro} sinMedidas={sinMedidas} />
 
       {/* Los avisos van al final, lejos de la calculadora: así una captura del
           resultado para mandarle al cliente no los muestra. */}

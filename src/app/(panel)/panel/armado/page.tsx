@@ -90,7 +90,9 @@ export default async function Armado({
   const q = leer('q')
   const clase = leer('clase')
   const cat = Number(leer('cat')) || null
-  const cap = leer('cap')
+  // La capacidad recién con una categoría elegida: sin eso se mezclan los ml de
+  // las jeringas y los decants con los cm de las bolsas.
+  const cap = cat ? leer('cap') : ''
   const sede = await getSedeActiva()
 
   if (!sede) {
@@ -660,7 +662,7 @@ export default async function Armado({
               ))}
             </div>
           ))}
-          {(capacidades.length > 1 || cap) && (
+          {cat && (capacidades.length > 1 || cap) && (
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="w-28 shrink-0 text-xs text-stone-500">Capacidad</span>
               <Link href={filtro({ cap: '' })} scroll={false} className={chip(!cap)}>

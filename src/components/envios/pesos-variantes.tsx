@@ -1,6 +1,9 @@
 'use client'
 
 import { useActionState, useMemo, useState } from 'react'
+import { FiltrosProductos } from '@/components/filtros-productos'
+import { paraBuscar } from '@/lib/buscar'
+import { filtrarProductos, type DatosFiltro } from '@/lib/filtro-productos'
 import { guardarPesos, type EstadoPesos } from '@/app/(panel)/panel/envios/pesos'
 
 const inicial: EstadoPesos = {}
@@ -33,21 +36,35 @@ const texto = (n: number | null) => (n && n > 0 ? String(n).replace('.', ',') : 
  */
 export function PesosVariantes({
   variantes,
+  datosFiltro,
   sinMedidas = false,
 }: {
   variantes: VariantePeso[]
+  datosFiltro: DatosFiltro
   /** La base todavía no tiene las columnas de medidas. */
   sinMedidas?: boolean
 }) {
   const [estado, accion, pendiente] = useActionState(guardarPesos, inicial)
   const [soloFaltan, setSoloFaltan] = useState(false)
+  const [q, setQ] = useState('')
+  const [elegido, setElegido] = useState<{ cat: number | null; cap: string }>({ cat: null, cap: '' })
 
   const porPieza = variantes
   const faltan = porPieza.filter((v) => !completa(v)).length
-  const visibles = useMemo(
-    () => (soloFaltan ? porPieza.filter((v) => !completa(v)) : porPieza),
-    [soloFaltan, porPieza],
-  )
+  const rapido = useMemo(() => {
+    const busqueda = paraBuscar(q)
+    return filtrarProductos({
+      datos: datosFiltro,
+      filas: soloFaltan ? porPieza.filter((v) => !completa(v)) : porPieza,
+      idDe: (v) => v.id,
+      coincide: (v) =>
+        !busqueda ||
+        paraBuscar(v.sku).includes(busqueda) ||
+        paraBuscar(v.nombre).includes(busqueda),
+      ...elegido,
+    })
+  }, [datosFiltro, soloFaltan, porPieza, q, elegido])
+  const visibles = new Set(rapido.filas)
   const campos = sinMedidas ? CAMPOS.slice(0, 1) : CAMPOS
 
   return (
@@ -83,6 +100,22 @@ export function PesosVariantes({
         Mostrar sólo los que faltan
       </label>
 
+      <input
+        type="search"
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+        // Enter guardaría el formulario
+        onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()}
+        placeholder="Buscar por nombre o SKU…"
+        aria-label="Buscar producto"
+        autoComplete="off"
+        className="w-full rounded-md border border-stone-300 px-2.5 py-1.5 text-sm outline-none focus:border-stone-900"
+      />
+      <FiltrosProductos
+        filtro={rapido}
+        alElegir={(e) => setElegido({ cat: Number(e.cat) || null, cap: e.cap })}
+      />
+
       <div className="max-h-[28rem] overflow-y-auto rounded-md border border-stone-200">
         <table className="w-full text-sm">
           <thead className="sticky top-0 bg-stone-50 text-left text-xs text-stone-500">
@@ -99,7 +132,7 @@ export function PesosVariantes({
           <tbody className="divide-y divide-stone-100">
             {porPieza.map((v) => (
               // Las ocultas siguen en el form (hidden), así no se pierde lo tipeado.
-              <tr key={v.id} hidden={!visibles.includes(v)}>
+              <tr key={v.id} hidden={!visibles.has(v)}>
                 <td className="px-3 py-1.5">{v.nombre}</td>
                 <td className="px-3 py-1.5 font-mono text-xs text-stone-500">{v.sku}</td>
                 {campos.map((c) => (
@@ -121,6 +154,13 @@ export function PesosVariantes({
                 ))}
               </tr>
             ))}
+            {visibles.size === 0 && (
+              <tr>
+                <td colSpan={2 + campos.length} className="px-3 py-8 text-center text-stone-400">
+                  Ningún producto coincide con el filtro.
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
       </div>

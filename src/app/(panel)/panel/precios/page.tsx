@@ -10,6 +10,8 @@ import { PreciosArbol } from '@/components/precios/precios-arbol'
 import { CostosArbol } from '@/components/precios/costos-arbol'
 import { BuscadorEnVivo } from '@/components/buscador-en-vivo'
 import { paraBuscar } from '@/lib/buscar'
+import { FiltrosProductos } from '@/components/filtros-productos'
+import { cargarDatosFiltro, filtrarProductos, filtroEnUrl, leerFiltro } from '@/lib/filtro-productos'
 
 export const metadata = { title: 'Precios' }
 
@@ -29,10 +31,11 @@ type FilaPrecio = {
 export default async function Precios({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; margen?: string; ver?: string }>
+  searchParams: Promise<{ q?: string; margen?: string; ver?: string; cat?: string; cap?: string }>
 }) {
   await requireAdmin()
-  const { q = '', margen, ver } = await searchParams
+  const sp = await searchParams
+  const { q = '', margen, ver } = sp
   const verCostos = ver === 'costos'
   const soloBajos = margen === 'bajo'
   const supabase = await createClient()
@@ -41,7 +44,7 @@ export default async function Precios({
   // márgenes antes de leerlos.
   const dolar = await obtenerDolar()
 
-  const [preciosRes, catalogoRes, margenRes, costos, margenMinimo, variantesRes, productosRes] = await Promise.all([
+  const [preciosRes, catalogoRes, margenRes, costos, margenMinimo, variantesRes, productosRes, datosFiltro] = await Promise.all([
     supabase.from('v_precios_vigentes').select('*').order('sku').order('cantidad_desde'),
     supabase
       .from('v_catalogo_admin')
@@ -55,6 +58,7 @@ export default async function Precios({
       .from('variantes')
       .select('id, sku, nombre_corto, producto_id, atributos, unidad, costo_actual, es_compuesto, activo'),
     supabase.from('productos').select('id, nombre, atributo_variante'),
+    cargarDatosFiltro(supabase),
   ])
 
   if (preciosRes.error) console.error('[precios]', preciosRes.error.message)
@@ -121,15 +125,6 @@ export default async function Precios({
     return m != null && m < margenMinimo
   })
 
-  const visibles = filas
-    .filter(coincide)
-    .filter((f) => !soloBajos || skusBajos.includes(f.sku))
-  const sinPrecio = catalogo.filter((c) => Number(c.escalas_de_precio) === 0).filter(coincide)
-  const porSku = [...new Set(visibles.map((f) => f.sku))]
-
-  // Un árbol por producto. Se busca y se filtra por PRODUCTO: si una variante
-  // coincide va el producto entero, porque un nivel a medias mentiría sobre a
-  // cuántas les cambia el precio.
   const variantes = (variantesRes.data ?? []) as {
     id: number
     sku: string
@@ -146,6 +141,52 @@ export default async function Precios({
     nombre: string
     atributo_variante: string | null
   }[]
+
+  // El filtro rápido, sobre lo que lista cada solapa. En Costos entran también
+  // los insumos, y no los productos que son todo armado: no se les carga costo.
+  const conCosto = new Set(
+    variantes.filter((v) => v.activo && !v.es_compuesto).map((v) => Number(v.producto_id)),
+  )
+  const nombreDe = new Map(productos.map((p) => [Number(p.id), p.nombre]))
+  const rapido = filtrarProductos({
+    datos: datosFiltro,
+    filas: verCostos
+      ? variantes
+          .filter((v) => v.activo && conCosto.has(Number(v.producto_id)))
+          .map((v) => ({
+            id: Number(v.id),
+            sku: v.sku,
+            nombre_corto: v.nombre_corto,
+            producto: nombreDe.get(Number(v.producto_id)) ?? '',
+          }))
+      : catalogo
+          .filter(
+            (c) =>
+              !soloBajos || skusBajos.includes(c.sku) || Number(c.escalas_de_precio) === 0,
+          )
+          .map((c) => ({
+            id: Number(c.variante_id),
+            sku: c.sku,
+            nombre_corto: c.nombre_corto,
+            producto: c.producto,
+          })),
+    idDe: (f) => f.id,
+    coincide,
+    ...leerFiltro(sp),
+  })
+  const skusRapido = new Set(rapido.filas.map((f) => f.sku))
+  const pasa = (t: { sku: string; producto: string; nombre_corto: string | null }) =>
+    rapido.cat ? skusRapido.has(t.sku) : coincide(t)
+
+  const visibles = filas
+    .filter(pasa)
+    .filter((f) => !soloBajos || skusBajos.includes(f.sku))
+  const sinPrecio = catalogo.filter((c) => Number(c.escalas_de_precio) === 0).filter(pasa)
+  const porSku = [...new Set(visibles.map((f) => f.sku))]
+
+  // Un árbol por producto. Se busca y se filtra por PRODUCTO: si una variante
+  // coincide va el producto entero, porque un nivel a medias mentiría sobre a
+  // cuántas les cambia el precio.
   const extra = new Map(variantes.map((v) => [Number(v.id), v]))
   const ordenDe = new Map(productos.map((p) => [Number(p.id), listaAtributos(p.atributo_variante)]))
   const escalasDe = new Map<string, { desde: number; precio: number }[]>()
@@ -163,7 +204,7 @@ export default async function Precios({
   )
   const mostrados = new Set(
     porUnidad
-      .filter((c) => coincide(c) && (!soloBajos || skusBajos.includes(c.sku)))
+      .filter((c) => pasa(c) && (!soloBajos || skusBajos.includes(c.sku)))
       .map((c) => Number(c.producto_id)),
   )
   const arboles = [...mostrados].map((id) => {
@@ -196,7 +237,7 @@ export default async function Precios({
         )
         if (
           suyas.every((v) => v.es_compuesto) ||
-          !suyas.some((v) => coincide({ sku: v.sku, producto: p.nombre, nombre_corto: v.nombre_corto }))
+          !suyas.some((v) => pasa({ sku: v.sku, producto: p.nombre, nombre_corto: v.nombre_corto }))
         ) {
           return []
         }
@@ -220,8 +261,16 @@ export default async function Precios({
           },
         ]
       })
-  const conBusqueda = (extraParams: Record<string, string>) => {
-    const t = new URLSearchParams({ ...extraParams, ...(q ? { q } : {}) }).toString()
+  // Cambiar una cosa no borra las otras.
+  const actuales = {
+    ver: verCostos ? 'costos' : '',
+    margen: soloBajos ? 'bajo' : '',
+    ...filtroEnUrl(rapido),
+  }
+  const enlace = (cambios: Record<string, string>) => {
+    const p = new URLSearchParams()
+    for (const [k, v] of Object.entries({ q, ...actuales, ...cambios })) if (v) p.set(k, v)
+    const t = p.toString()
     return `/panel/precios${t ? `?${t}` : ''}`
   }
 
@@ -257,8 +306,8 @@ export default async function Precios({
 
       <nav aria-label="Qué ver" className="flex w-fit rounded-md border border-stone-300 bg-white p-0.5 text-sm">
         {[
-          { texto: 'Precios', href: conBusqueda({}), activo: !verCostos },
-          { texto: 'Costos', href: conBusqueda({ ver: 'costos' }), activo: verCostos },
+          { texto: 'Precios', href: enlace({ ver: '', margen: '' }), activo: !verCostos },
+          { texto: 'Costos', href: enlace({ ver: 'costos', margen: '' }), activo: verCostos },
         ].map((x) => (
           <Link
             key={x.texto}
@@ -302,9 +351,9 @@ export default async function Precios({
 
       <div className="flex flex-wrap items-center gap-3 rounded-lg border border-stone-200 bg-white px-4 py-3">
         <BuscadorEnVivo valorInicial={q ?? ''} placeholder="Buscar por nombre o SKU…"
-          conservar={{ ver: verCostos ? 'costos' : undefined }}
+          conservar={actuales}
         />
-        {busqueda && (
+        {(busqueda || rapido.cat) && (
           <Link
             href={verCostos ? '/panel/precios?ver=costos' : '/panel/precios'}
             className="text-sm text-stone-500 underline-offset-4 hover:text-stone-900 hover:underline"
@@ -312,12 +361,19 @@ export default async function Precios({
             Ver todos
           </Link>
         )}
-        {busqueda && (
+        {(busqueda || rapido.cat) && (
           <span className="text-xs text-stone-500">
             {encontrados === 0
               ? 'ningún producto coincide'
               : `${numero(encontrados)} ${encontrados === 1 ? 'producto' : 'productos'}`}
           </span>
+        )}
+        <FiltrosProductos filtro={rapido} href={enlace} />
+        {rapido.cap && (
+          <p className="text-xs text-stone-500">
+            {verCostos ? 'Los costos se cargan' : 'Los precios se cargan'} por producto: se muestran
+            enteros los que tienen {rapido.cap}, con sus otras capacidades.
+          </p>
         )}
       </div>
 
@@ -339,7 +395,11 @@ export default async function Precios({
           ))}
           {arbolesCosto.length === 0 && (
             <p className="rounded-lg border border-dashed border-stone-300 bg-white px-6 py-16 text-center text-sm text-stone-400">
-              {busqueda ? `Nada coincide con "${q.trim()}".` : 'Todavía no hay productos.'}
+              {rapido.cat
+                ? 'Nada coincide con los filtros.'
+                : busqueda
+                  ? `Nada coincide con "${q.trim()}".`
+                  : 'Todavía no hay productos.'}
             </p>
           )}
         </>
@@ -379,7 +439,9 @@ export default async function Precios({
 
       {verCostos ? null : porSku.length === 0 ? (arboles.length > 0 ? null : (
         <p className="rounded-lg border border-dashed border-stone-300 bg-white px-6 py-16 text-center text-sm text-stone-400">
-          {busqueda
+          {rapido.cat
+            ? 'Nada coincide con los filtros.'
+            : busqueda
             ? `Nada coincide con "${q.trim()}".`
             : 'Todavía no hay precios cargados.'}
         </p>

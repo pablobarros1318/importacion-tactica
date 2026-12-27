@@ -1,4 +1,8 @@
 import { requireAdmin } from '@/lib/auth'
+import { BuscadorEnVivo } from '@/components/buscador-en-vivo'
+import { paraBuscar } from '@/lib/buscar'
+import { FiltrosProductos } from '@/components/filtros-productos'
+import { cargarDatosFiltro, filtrarProductos, filtroEnUrl, leerFiltro } from '@/lib/filtro-productos'
 import { createClient } from '@/lib/supabase/server'
 import { numero, haceCuanto } from '@/lib/format'
 import { SolapasReportes, Encabezado, Metrica, Vacio, Etiqueta } from '@/components/reportes/marco'
@@ -45,14 +49,20 @@ const EXPLICACION: Record<string, string> = {
  * algo que sale de a diez por día es poco, y 200 de algo que sale de a una por
  * semana es plata dormida en un estante.
  */
-export default async function Rotacion() {
+export default async function Rotacion({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string; cat?: string; cap?: string }>
+}) {
   await requireAdmin()
+  const sp = await searchParams
+  const { q = '' } = sp
 
   const supabase = await createClient()
-  const { data, error } = await supabase
-    .from('v_rotacion')
-    .select('*')
-    .order('vendido_90d', { ascending: false })
+  const [{ data, error }, datosFiltro] = await Promise.all([
+    supabase.from('v_rotacion').select('*').order('vendido_90d', { ascending: false }),
+    cargarDatosFiltro(supabase),
+  ])
   if (error) console.error('[rotacion]', error.message)
 
   const filas = ((data ?? []) as Fila[])
@@ -69,6 +79,26 @@ export default async function Rotacion() {
         (PRIORIDAD[a.situacion] ?? 9) - (PRIORIDAD[b.situacion] ?? 9) ||
         b.vendido_90d - a.vendido_90d,
     )
+
+  const busqueda = paraBuscar(q)
+  const rapido = filtrarProductos({
+    datos: datosFiltro,
+    filas,
+    idDe: (f) => f.variante_id,
+    coincide: (f) =>
+      !busqueda ||
+      paraBuscar(f.sku).includes(busqueda) ||
+      paraBuscar(f.producto).includes(busqueda),
+    ...leerFiltro(sp),
+  })
+  const visibles = rapido.filas
+  const enlace = (cambios: Record<string, string>) => {
+    const p = new URLSearchParams()
+    const todo = { q, ...filtroEnUrl(rapido), ...cambios }
+    for (const [k, v] of Object.entries(todo)) if (v) p.set(k, v)
+    const s = p.toString()
+    return `/panel/reportes/rotacion${s ? `?${s}` : ''}`
+  }
 
   const cuenta = (s: string) => filas.filter((f) => f.situacion === s).length
 
@@ -96,6 +126,14 @@ export default async function Rotacion() {
         <Vacio>Todavía no hay productos para analizar.</Vacio>
       ) : (
         <section className="overflow-hidden rounded-lg border border-stone-200 bg-white">
+          <div className="flex flex-wrap items-center gap-3 border-b border-stone-100 px-4 py-3">
+            <BuscadorEnVivo
+              valorInicial={q}
+              placeholder="Buscar por nombre o SKU…"
+              conservar={filtroEnUrl(rapido)}
+            />
+            <FiltrosProductos filtro={rapido} href={enlace} />
+          </div>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
@@ -111,7 +149,14 @@ export default async function Rotacion() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-stone-100">
-                {filas.map((f) => (
+                {visibles.length === 0 && (
+                  <tr>
+                    <td colSpan={8} className="px-4 py-10 text-center text-stone-400">
+                      Ningún producto coincide con el filtro.
+                    </td>
+                  </tr>
+                )}
+                {visibles.map((f) => (
                   <tr key={f.variante_id}>
                     <td className="px-4 py-2">
                       <span className="font-medium">{f.producto}</span>

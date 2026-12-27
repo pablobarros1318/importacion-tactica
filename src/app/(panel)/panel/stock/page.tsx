@@ -10,6 +10,8 @@ import { llevaPacks } from '@/lib/packs'
 import { ordenarPor } from '@/lib/orden'
 import { BuscadorEnVivo } from '@/components/buscador-en-vivo'
 import { paraBuscar } from '@/lib/buscar'
+import { FiltrosProductos } from '@/components/filtros-productos'
+import { cargarDatosFiltro, filtrarProductos, filtroEnUrl, leerFiltro } from '@/lib/filtro-productos'
 
 export const metadata = { title: 'Stock' }
 
@@ -31,10 +33,11 @@ type FilaDisponibilidad = {
 export default async function Stock({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; clase?: string; bajo?: string; con?: string }>
+  searchParams: Promise<{ q?: string; clase?: string; bajo?: string; con?: string; cat?: string; cap?: string }>
 }) {
   await requireAdmin()
-  const { q = '', clase = '', bajo = '', con = '' } = await searchParams
+  const sp = await searchParams
+  const { q = '', clase = '', bajo = '', con = '' } = sp
   const sede = await getSedeActiva()
 
   if (!sede) {
@@ -46,7 +49,7 @@ export default async function Stock({
   }
 
   const supabase = await createClient()
-  const [dispRes, insumosRes, stockRes, catalogoRes, enDolares] = await Promise.all([
+  const [dispRes, insumosRes, stockRes, catalogoRes, enDolares, datosFiltro] = await Promise.all([
     // Vendibles: trae armado, armable y reservado ya calculados
     supabase.from('v_disponibilidad').select('*').eq('sede_id', sede.id).order('sku'),
     // Los insumos no están en v_disponibilidad a propósito (no se venden)
@@ -61,6 +64,7 @@ export default async function Stock({
       .eq('sede_id', sede.id),
     supabase.from('v_catalogo_admin').select('sku, nombre_corto, producto').eq('activo', true),
     costosEnDolares(),
+    cargarDatosFiltro(supabase),
   ])
 
   if (dispRes.error) console.error('[stock]', dispRes.error.message)
@@ -139,7 +143,7 @@ export default async function Stock({
   // que FRA-5ML, que es justo lo que se quería evitar. Y ahora lo que no hay se
   // va al fondo: la lista completa sigue estando —hace falta para contar y para
   // cargar lo que llegó— pero deja de tapar lo que sí se puede mover hoy.
-  const visibles = ordenarPor(
+  const enOrden = ordenarPor(
     filas,
     (f) => (hayAlgo(f) ? 0 : 1),
     // Entre los que hay algo, primero lo que está armado y en la estantería.
@@ -149,12 +153,19 @@ export default async function Stock({
   ).filter((f) => {
     if (clase && f.clase !== clase) return false
     if (bajo && !(f.minimo > 0 && f.fisico <= f.minimo)) return false
-    if (con && !hayAlgo(f)) return false
-    if (!busqueda) return true
-    return (
-      paraBuscar(f.sku).includes(busqueda) || paraBuscar(f.producto).includes(busqueda)
-    )
+    return !con || hayAlgo(f)
   })
+  const rapido = filtrarProductos({
+    datos: datosFiltro,
+    filas: enOrden,
+    idDe: (f) => f.variante_id,
+    coincide: (f) =>
+      !busqueda ||
+      paraBuscar(f.sku).includes(busqueda) ||
+      paraBuscar(f.producto).includes(busqueda),
+    ...leerFiltro(sp),
+  })
+  const visibles = rapido.filas
 
   const enCero = filas.filter((f) => !hayAlgo(f)).length
 
@@ -192,7 +203,14 @@ export default async function Stock({
 
   const filtro = (cambios: Record<string, string>) => {
     const p = new URLSearchParams()
-    const base: Record<string, string> = { q, clase, bajo, con, ...cambios }
+    const base: Record<string, string> = {
+      q,
+      clase,
+      bajo,
+      con,
+      ...filtroEnUrl(rapido),
+      ...cambios,
+    }
     Object.entries(base).forEach(([k, v]) => v && p.set(k, v))
     const s = p.toString()
     return `/panel/stock${s ? `?${s}` : ''}`
@@ -247,7 +265,7 @@ export default async function Stock({
         <BuscadorEnVivo
           valorInicial={q ?? ''}
           placeholder="Buscar por nombre o SKU…"
-          conservar={{ clase, bajo, con }}
+          conservar={{ clase, bajo, con, ...filtroEnUrl(rapido) }}
         />
         <div className="flex gap-1">
           {[
@@ -289,6 +307,7 @@ export default async function Stock({
             Bajo mínimo
           </Link>
         </div>
+        <FiltrosProductos filtro={rapido} href={filtro} />
       </div>
 
       {visibles.length === 0 ? (

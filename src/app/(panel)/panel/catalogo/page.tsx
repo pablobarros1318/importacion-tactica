@@ -114,7 +114,9 @@ export default async function Catalogo({
   }
 
   const PREFIJO = 'a.'
-  const elegidosAtributo = Object.entries(sp)
+  // Recién con una categoría elegida: sin eso se mezclan los ml de las jeringas
+  // y los decants con los cm de las bolsas. Sin categoría, el de la URL se ignora.
+  const elegidosAtributo = (cat ? Object.entries(sp) : [])
     .filter(([k, v]) => k.startsWith(PREFIJO) && typeof v === 'string' && v)
     .map(([k, v]) => [k.slice(PREFIJO.length), v as string] as const)
     .filter(([k]) => ATRIBUTOS_EN_LISTA.includes(k))
@@ -148,8 +150,8 @@ export default async function Catalogo({
   // En la lista general sólo la capacidad: con todos los atributos de todos
   // los productos juntos (colores, tapas, terminaciones) se hacía confuso. El
   // detalle por atributo está en la ficha de cada producto.
-  const nombresAtributo = ATRIBUTOS_EN_LISTA.filter((n) =>
-    antesDeAtributos.some((f) => atributosDe(f).has(n)),
+  const nombresAtributo = ATRIBUTOS_EN_LISTA.filter(
+    (n) => cat && antesDeAtributos.some((f) => atributosDe(f).has(n)),
   )
   const filtrosAtributo = nombresAtributo
     .map((nombre) => {

@@ -1,4 +1,8 @@
 import { requireAdmin } from '@/lib/auth'
+import { BuscadorEnVivo } from '@/components/buscador-en-vivo'
+import { paraBuscar } from '@/lib/buscar'
+import { FiltrosProductos } from '@/components/filtros-productos'
+import { cargarDatosFiltro, filtrarProductos, filtroEnUrl, leerFiltro } from '@/lib/filtro-productos'
 import { createClient } from '@/lib/supabase/server'
 import { pesos, numero, hoyLocal, sumarDias, pesosCosto } from '@/lib/format'
 import {
@@ -34,10 +38,11 @@ type Fila = {
 export default async function Margen({
   searchParams,
 }: {
-  searchParams: Promise<{ desde?: string; hasta?: string }>
+  searchParams: Promise<{ desde?: string; hasta?: string; q?: string; cat?: string; cap?: string }>
 }) {
   await requireAdmin()
   const sp = await searchParams
+  const { q = '' } = sp
 
   const hoy = hoyLocal()
   const esISO = (v?: string) => !!v && /^\d{4}-\d{2}-\d{2}$/.test(v)
@@ -45,10 +50,10 @@ export default async function Margen({
   const hasta = esISO(sp.hasta) ? sp.hasta! : hoy
 
   const supabase = await createClient()
-  const { data, error } = await supabase.rpc('fn_reporte_margen', {
-    p_desde: desde,
-    p_hasta: hasta,
-  })
+  const [{ data, error }, datosFiltro] = await Promise.all([
+    supabase.rpc('fn_reporte_margen', { p_desde: desde, p_hasta: hasta }),
+    cargarDatosFiltro(supabase),
+  ])
   if (error) console.error('[margen]', error.message)
 
   const filas = ((data ?? []) as Fila[]).map((f) => ({
@@ -65,7 +70,32 @@ export default async function Margen({
   const costo = filas.reduce((a, f) => a + f.costo, 0)
   const margen = venta - costo
   const pct = venta > 0 ? (margen / venta) * 100 : 0
-  const mejorMargen = Math.max(0, ...filas.map((f) => f.margen))
+  const busqueda = paraBuscar(q)
+  const rapido = filtrarProductos({
+    datos: datosFiltro,
+    filas,
+    idDe: (f) => f.variante_id,
+    coincide: (f) =>
+      !busqueda ||
+      paraBuscar(f.sku).includes(busqueda) ||
+      paraBuscar(f.producto).includes(busqueda),
+    ...leerFiltro(sp),
+  })
+  const visibles = rapido.filas
+  const enlace = (cambios: Record<string, string>) => {
+    const p = new URLSearchParams()
+    const todo = { desde, hasta, q, ...filtroEnUrl(rapido), ...cambios }
+    for (const [k, v] of Object.entries(todo)) if (v) p.set(k, v)
+    const s = p.toString()
+    return `/panel/reportes/margen${s ? `?${s}` : ''}`
+  }
+  // El pie de la tabla suma lo que se ve; las tarjetas, el período entero.
+  const filtrando = !!busqueda || !!rapido.cat
+  const ventaVisible = visibles.reduce((a, f) => a + f.venta, 0)
+  const costoVisible = visibles.reduce((a, f) => a + f.costo, 0)
+  const margenVisible = ventaVisible - costoVisible
+  const pctVisible = ventaVisible > 0 ? (margenVisible / ventaVisible) * 100 : 0
+  const mejorMargen = Math.max(0, ...visibles.map((f) => f.margen))
 
   return (
     <div className="space-y-6">
@@ -97,6 +127,10 @@ export default async function Margen({
             className="rounded-md border border-stone-300 px-2.5 py-1.5 text-sm"
           />
         </label>
+        {/* Cambiar las fechas no saca el filtro de productos */}
+        {Object.entries({ q, ...filtroEnUrl(rapido) }).map(
+          ([k, v]) => v && <input key={k} type="hidden" name={k} value={v} />,
+        )}
         <button
           type="submit"
           className="rounded-md bg-stone-900 px-3 py-2 text-sm font-medium text-white hover:bg-stone-800"
@@ -116,6 +150,14 @@ export default async function Margen({
         <Vacio>No hay pedidos entregados en este período.</Vacio>
       ) : (
         <section className="overflow-hidden rounded-lg border border-stone-200 bg-white">
+          <div className="flex flex-wrap items-center gap-3 border-b border-stone-100 px-4 py-3">
+            <BuscadorEnVivo
+              valorInicial={q}
+              placeholder="Buscar por nombre o SKU…"
+              conservar={{ desde, hasta, ...filtroEnUrl(rapido) }}
+            />
+            <FiltrosProductos filtro={rapido} href={enlace} />
+          </div>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
@@ -130,7 +172,14 @@ export default async function Margen({
                 </tr>
               </thead>
               <tbody className="divide-y divide-stone-100">
-                {filas.map((f) => (
+                {visibles.length === 0 && (
+                  <tr>
+                    <td colSpan={7} className="px-4 py-10 text-center text-stone-400">
+                      Ningún producto coincide con el filtro.
+                    </td>
+                  </tr>
+                )}
+                {visibles.map((f) => (
                   <tr key={f.variante_id}>
                     <td className="px-4 py-2">
                       <span className="font-medium">{f.producto}</span>
@@ -161,14 +210,14 @@ export default async function Margen({
               </tbody>
               <tfoot>
                 <tr className="border-t-2 border-stone-200 bg-stone-50 font-medium">
-                  <td className="px-4 py-2">Total</td>
+                  <td className="px-4 py-2">{filtrando ? 'Total de lo filtrado' : 'Total'}</td>
                   <td className="px-4 py-2 text-right tabular-nums">
-                    {numero(filas.reduce((a, f) => a + f.unidades, 0))}
+                    {numero(visibles.reduce((a, f) => a + f.unidades, 0))}
                   </td>
-                  <td className="px-4 py-2 text-right tabular-nums">{pesos(venta)}</td>
-                  <td className="px-4 py-2 text-right tabular-nums">{pesos(costo)}</td>
-                  <td className="px-4 py-2 text-right tabular-nums">{pesos(margen)}</td>
-                  <td className="px-4 py-2 text-right tabular-nums">{pct.toFixed(1)}%</td>
+                  <td className="px-4 py-2 text-right tabular-nums">{pesos(ventaVisible)}</td>
+                  <td className="px-4 py-2 text-right tabular-nums">{pesos(costoVisible)}</td>
+                  <td className="px-4 py-2 text-right tabular-nums">{pesos(margenVisible)}</td>
+                  <td className="px-4 py-2 text-right tabular-nums">{pctVisible.toFixed(1)}%</td>
                   <td className="px-4 py-2" />
                 </tr>
               </tfoot>

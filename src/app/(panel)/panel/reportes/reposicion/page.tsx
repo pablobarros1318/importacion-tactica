@@ -1,5 +1,9 @@
 import Link from 'next/link'
 import { requireAdmin } from '@/lib/auth'
+import { BuscadorEnVivo } from '@/components/buscador-en-vivo'
+import { paraBuscar } from '@/lib/buscar'
+import { FiltrosProductos } from '@/components/filtros-productos'
+import { cargarDatosFiltro, filtrarProductos, filtroEnUrl, leerFiltro } from '@/lib/filtro-productos'
 import { createClient } from '@/lib/supabase/server'
 import { pesos, numero } from '@/lib/format'
 import { SolapasReportes, Encabezado, Metrica, Vacio } from '@/components/reportes/marco'
@@ -32,16 +36,20 @@ const HORIZONTES = [60, 90, 120, 180]
 export default async function Reposicion({
   searchParams,
 }: {
-  searchParams: Promise<{ dias?: string }>
+  searchParams: Promise<{ dias?: string; q?: string; cat?: string; cap?: string }>
 }) {
   await requireAdmin()
   const sp = await searchParams
+  const { q = '' } = sp
 
   const pedido = Number(sp.dias)
   const dias = HORIZONTES.includes(pedido) ? pedido : 90
 
   const supabase = await createClient()
-  const { data, error } = await supabase.rpc('fn_reposicion', { p_dias: dias })
+  const [{ data, error }, datosFiltro] = await Promise.all([
+    supabase.rpc('fn_reposicion', { p_dias: dias }),
+    cargarDatosFiltro(supabase),
+  ])
   if (error) console.error('[reposicion]', error.message)
 
   const filas = ((data ?? []) as Fila[]).map((f) => ({
@@ -56,6 +64,29 @@ export default async function Reposicion({
 
   const aPedir = filas.filter((f) => f.sugerido > 0)
   const total = aPedir.reduce((a, f) => a + f.costo_estimado, 0)
+
+  const busqueda = paraBuscar(q)
+  const rapido = filtrarProductos({
+    datos: datosFiltro,
+    filas,
+    idDe: (f) => f.variante_id,
+    coincide: (f) =>
+      !busqueda ||
+      paraBuscar(f.sku).includes(busqueda) ||
+      paraBuscar(f.producto).includes(busqueda),
+    ...leerFiltro(sp),
+  })
+  const visibles = rapido.filas
+  const enlace = (cambios: Record<string, string>) => {
+    const p = new URLSearchParams()
+    const todo = { dias: String(dias), q, ...filtroEnUrl(rapido), ...cambios }
+    for (const [k, v] of Object.entries(todo)) if (v) p.set(k, v)
+    const s = p.toString()
+    return `/panel/reportes/reposicion${s ? `?${s}` : ''}`
+  }
+  // El pie de la tabla suma lo que se ve; las tarjetas, el embarque entero.
+  const aPedirVisibles = visibles.filter((f) => f.sugerido > 0)
+  const filtrando = !!busqueda || !!rapido.cat
 
   return (
     <div className="space-y-6">
@@ -72,7 +103,7 @@ export default async function Reposicion({
           {HORIZONTES.map((d) => (
             <Link
               key={d}
-              href={`/panel/reportes/reposicion?dias=${d}`}
+              href={enlace({ dias: String(d) })}
               aria-current={d === dias ? 'page' : undefined}
               className={[
                 'rounded-md px-3 py-1.5 text-sm transition',
@@ -108,6 +139,14 @@ export default async function Reposicion({
               mandan.
             </p>
           </div>
+          <div className="flex flex-wrap items-center gap-3 border-b border-stone-100 px-4 py-3">
+            <BuscadorEnVivo
+              valorInicial={q}
+              placeholder="Buscar por nombre o SKU…"
+              conservar={{ dias: String(dias), ...filtroEnUrl(rapido) }}
+            />
+            <FiltrosProductos filtro={rapido} href={enlace} />
+          </div>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
@@ -123,7 +162,14 @@ export default async function Reposicion({
                 </tr>
               </thead>
               <tbody className="divide-y divide-stone-100">
-                {filas.map((f) => (
+                {visibles.length === 0 && (
+                  <tr>
+                    <td colSpan={8} className="px-4 py-10 text-center text-stone-400">
+                      Ningún producto coincide con el filtro.
+                    </td>
+                  </tr>
+                )}
+                {visibles.map((f) => (
                   <tr key={f.variante_id} className={f.sugerido > 0 ? '' : 'text-stone-400'}>
                     <td className="px-4 py-2">
                       <span className={f.sugerido > 0 ? 'font-medium' : ''}>{f.producto}</span>
@@ -153,16 +199,18 @@ export default async function Reposicion({
                   </tr>
                 ))}
               </tbody>
-              {aPedir.length > 0 && (
+              {aPedirVisibles.length > 0 && (
                 <tfoot>
                   <tr className="border-t-2 border-stone-200 bg-stone-50 font-medium">
                     <td className="px-4 py-2" colSpan={6}>
-                      Total a pedir
+                      {filtrando ? 'Total a pedir de lo filtrado' : 'Total a pedir'}
                     </td>
                     <td className="px-4 py-2 text-right tabular-nums">
-                      {numero(aPedir.reduce((a, f) => a + f.sugerido, 0))}
+                      {numero(aPedirVisibles.reduce((a, f) => a + f.sugerido, 0))}
                     </td>
-                    <td className="px-4 py-2 text-right tabular-nums">{pesos(total)}</td>
+                    <td className="px-4 py-2 text-right tabular-nums">
+                      {pesos(aPedirVisibles.reduce((a, f) => a + f.costo_estimado, 0))}
+                    </td>
                   </tr>
                 </tfoot>
               )}
