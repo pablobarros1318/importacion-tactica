@@ -80,6 +80,8 @@ export type Producto = {
   grupo_precio: string | null
   /** La oferta prendida en la que está. La pega `leerCatalogo` (`src/lib/ofertas.ts`). */
   oferta?: OfertaDeProducto | null
+  /** Los textos de su categoría, su medida y suyos. Los pega `leerCatalogo`. */
+  descripciones?: { categoria: string | null; puntuales: string[] }
   /** Si ese grupo suma entre variantes o cada una cuenta sola. */
   agrupa_cantidades: boolean
   /** Cuántas variantes publicadas hay en el grupo, ésta incluida. */

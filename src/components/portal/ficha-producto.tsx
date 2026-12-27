@@ -272,10 +272,14 @@ export function FichaProducto({
             </p>
           </div>
 
-          {ficha.descripcion && (
-            <p className="text-sm leading-relaxed text-tinta-suave">
-              {ficha.descripcion}
-            </p>
+          {/* Lo general arriba; lo de la opción elegida, abajo de los recuadros. */}
+          {[v.descripciones?.categoria, ficha.descripcion].map(
+            (t, i) =>
+              t && (
+                <p key={i} className="whitespace-pre-line text-sm leading-relaxed text-tinta-suave">
+                  {t}
+                </p>
+              ),
           )}
 
           {enRecuadros.map((a, i) => {
@@ -302,6 +306,16 @@ export function FichaProducto({
               </div>
             )
           })}
+
+          {(v.descripciones?.puntuales ?? []).length > 0 && (
+            <div data-descripcion aria-live="polite" className="space-y-1.5 border-l-2 border-oro pl-3">
+              {v.descripciones?.puntuales.map((t, i) => (
+                <p key={i} className="whitespace-pre-line text-sm leading-relaxed text-tinta">
+                  {t}
+                </p>
+              ))}
+            </div>
+          )}
 
           <div>
             {v.oferta && (

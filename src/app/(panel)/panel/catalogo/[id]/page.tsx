@@ -26,6 +26,13 @@ import { EditorPacksArmado } from '@/components/catalogo/editor-packs-armado'
 import { EditorCosto, type Desglose } from '@/components/catalogo/editor-costo'
 import { BotonEliminar } from '@/components/catalogo/boton-eliminar'
 import { EditorFotos, type Foto } from '@/components/catalogo/editor-fotos'
+import { EditorDescripcion } from '@/components/catalogo/editor-descripcion'
+import {
+  claveDescripcion,
+  COLUMNAS_DESCRIPCION,
+  textosPorClave,
+  type Descripcion,
+} from '@/lib/descripciones'
 import { archivarVariante, destacarVariante } from '../acciones'
 
 type Variante = {
@@ -160,7 +167,7 @@ export default async function DetalleProducto({
 
   // Recetas y precios de todas las variantes, en dos consultas
   const ids = variantes.map((v) => v.id)
-  const [recetasRes, preciosRes] = await Promise.all([
+  const [recetasRes, preciosRes, descRes] = await Promise.all([
     ids.length
       ? supabase
           .from('composiciones')
@@ -175,6 +182,11 @@ export default async function DetalleProducto({
           .in('variante_id', ids)
           .order('cantidad_desde')
       : Promise.resolve({ data: [] }),
+    // Falla sola si todavía no se corrió supabase/descripciones.sql.
+    supabase
+      .from('descripciones')
+      .select(COLUMNAS_DESCRIPCION)
+      .or([`producto_id.eq.${productoId}`, ids.length && `variante_id.in.(${ids})`].filter(Boolean).join(',')),
   ])
 
   type FilaReceta = {
@@ -189,6 +201,33 @@ export default async function DetalleProducto({
     cantidad_desde: number
     precio_unitario: number
   }[]
+
+  // Las descripciones: una por cada valor de lo que distingue a las variantes.
+  // Las que quedaron de un valor que ya no existe se muestran para poder
+  // borrarlas o copiarlas.
+  const textos = textosPorClave(descRes.data)
+  const textoDeVariante = (id: number) => textos.get(claveDescripcion({ variante_id: id })) ?? ''
+  const descripciones = atributos
+    .map((atributo) => {
+      const valores = valoresDe(variantes.filter((v) => v.activo && !v.es_insumo), atributo)
+        .filter(Boolean)
+        .map((valor) => ({ valor, usado: true }))
+      const igual = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
+      const sueltos = ((descRes.data ?? []) as Descripcion[])
+        .filter((d) => d.atributo != null && igual(d.atributo, atributo))
+        .filter((d) => !valores.some((x) => igual(x.valor, d.valor ?? '')))
+        .map((d) => ({ valor: d.valor ?? '', usado: false }))
+      return {
+        atributo,
+        valores: [...valores, ...sueltos].map((x) => ({
+          ...x,
+          texto:
+            textos.get(claveDescripcion({ producto_id: productoId, atributo, valor: x.valor })) ?? '',
+        })),
+      }
+    })
+    // Con un solo valor alcanza con la descripción del producto.
+    .filter((d) => d.valores.length > 1 || d.valores.some((x) => x.texto))
 
   // ---------------------------------------------------------------- filtros -
   // Con muchas variantes, editar las de 10 ml o las de Facetado era buscarlas
@@ -469,6 +508,24 @@ export default async function DetalleProducto({
                       </details>
                     )}
 
+                    {!v.es_insumo && !descRes.error && (
+                      <details className="rounded-md bg-stone-50 px-3 py-2">
+                        <summary className="cursor-pointer text-sm font-medium">
+                          Descripción{' '}
+                          <span className="font-normal text-stone-500">
+                            {textoDeVariante(v.id) ? '· propia' : '· opcional, sólo de esta variante'}
+                          </span>
+                        </summary>
+                        <div className="mt-3">
+                          <EditorDescripcion
+                            destino={{ variante_id: v.id }}
+                            texto={textoDeVariante(v.id)}
+                            etiqueta={v.sku}
+                          />
+                        </div>
+                      </details>
+                    )}
+
                     {v.es_compuesto && (
                       <details open={receta.length === 0} className="rounded-md bg-stone-50 px-3 py-2">
                         <summary className="cursor-pointer text-sm font-medium">
@@ -615,6 +672,65 @@ export default async function DetalleProducto({
           </div>
         </div>
       </section>
+
+      {descripciones.length > 0 && (
+        <section className="rounded-lg border border-stone-200 bg-white">
+          <div className="border-b border-stone-100 px-4 py-3">
+            <h2 className="font-medium">Descripciones</h2>
+            <p className="mt-0.5 text-xs text-stone-500">
+              Opcionales. Lo que escribís en un valor se lee en la tienda al elegirlo, en todas las
+              variantes que lo tengan. La general es la «Descripción corta» de arriba; la de una
+              sola variante va en la variante, y la de la categoría en{' '}
+              <Link href="/panel/catalogo/categorias" className="underline underline-offset-2">
+                Categorías
+              </Link>
+              .
+            </p>
+            {descRes.error && (
+              <p className="mt-2 rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                Para cargarlas falta correr <code>supabase/descripciones.sql</code> en Supabase.
+              </p>
+            )}
+          </div>
+          {!descRes.error && (
+            <div className="divide-y divide-stone-100">
+              {descripciones.map((d) => {
+                const con = d.valores.filter((x) => x.texto).length
+                return (
+                  <details key={d.atributo} className="px-4 py-2">
+                    <summary className="cursor-pointer text-sm">
+                      <span className="font-medium capitalize">{d.atributo}</span>{' '}
+                      <span className="text-xs text-stone-500">
+                        · {con ? `${numero(con)} de ${numero(d.valores.length)} con descripción` : 'sin descripciones'}
+                      </span>
+                    </summary>
+                    <ul className="mt-3 space-y-4 pb-2">
+                      {d.valores.map((x) => (
+                        <li key={x.valor}>
+                          <p className="mb-1 text-sm">
+                            {x.valor}
+                            {!x.usado && (
+                              <span className="ml-2 text-xs text-amber-700">
+                                ninguna variante tiene este valor: no se ve
+                              </span>
+                            )}
+                          </p>
+                          <EditorDescripcion
+                            destino={{ producto_id: productoId, atributo: d.atributo, valor: x.valor }}
+                            texto={x.texto}
+                            etiqueta={`${d.atributo} ${x.valor}`}
+                            ejemplo="Para qué sirve, qué entra…"
+                          />
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                )
+              })}
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Las fotos generales se cargan por subcategoría, en Catálogo ›
           Categorías › Fotos de grupo. Acá sólo quedan, para poder quitarlas,

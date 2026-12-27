@@ -9,6 +9,7 @@ import { aNumero, aPesos } from '@/lib/format'
 import { aSlug, listaAtributos } from '@/lib/catalogo'
 import { claveCosto, heredada, precioHeredado, type EscalaPrecio } from '@/lib/arbol-variantes'
 import { BUCKET } from '@/lib/imagenes'
+import { claveDescripcion, type DestinoDescripcion } from '@/lib/descripciones'
 
 export type EstadoABM = {
   error?: string
@@ -776,6 +777,57 @@ export async function hacerPortada(formData: FormData): Promise<void> {
   catalogoCambio()
   revalidatePath(`/panel/catalogo/${producto_id}`)
   revalidatePath('/portal')
+}
+
+/* --------------------------------------------------------- descripciones -- */
+
+/**
+ * El texto que explica en la tienda una categoría, un valor de atributo de un
+ * producto ("10x15cm") o una variante. Vacío lo borra.
+ */
+export async function guardarDescripcion(
+  _prev: EstadoABM,
+  formData: FormData,
+): Promise<EstadoABM> {
+  await requireAdmin()
+
+  const categoria_id = Number(formData.get('categoria_id')) || null
+  const producto_id = Number(formData.get('producto_id')) || null
+  const variante_id = Number(formData.get('variante_id')) || null
+  const atributo = String(formData.get('atributo') ?? '').trim()
+  const valor = String(formData.get('valor') ?? '').trim()
+  const texto = String(formData.get('texto') ?? '').trim()
+
+  const destino: DestinoDescripcion | null = categoria_id
+    ? { categoria_id }
+    : variante_id
+      ? { variante_id }
+      : producto_id && atributo && valor
+        ? { producto_id, atributo, valor }
+        : null
+  if (!destino) return { error: 'Falta decir de qué es la descripción.' }
+  if (texto.length > 1000) return { error: 'Es muy larga: hasta 1000 letras.' }
+
+  const clave = claveDescripcion(destino)
+  const supabase = await createClient()
+  const { error } = texto
+    ? await supabase
+        .from('descripciones')
+        .upsert({ clave, ...destino, texto, updated_at: new Date().toISOString() })
+    : await supabase.from('descripciones').delete().eq('clave', clave)
+
+  if (error) {
+    loguear('guardarDescripcion', error)
+    // PGRST205: la tabla no existe, la base quedó atrás de la app.
+    if (error.code === 'PGRST205') {
+      return { error: 'Falta correr supabase/descripciones.sql en el editor SQL de Supabase.' }
+    }
+    return { error: mensajeDeBase(error.message) }
+  }
+
+  catalogoCambio()
+  revalidatePath('/panel/catalogo', 'layout')
+  return { ok: texto ? 'Guardada.' : 'Borrada.' }
 }
 
 /* ---------------------------------------------------------------- receta -- */

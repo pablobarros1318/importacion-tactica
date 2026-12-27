@@ -88,6 +88,19 @@ Cada renglón de la receta lleva una **merma esperada** en porcentaje — los
 frascos que se rompen al armar. Sirve después para comparar contra la merma
 real de cada orden de armado.
 
+### Descripciones por nivel
+
+Son opcionales y se leen en la ficha de la tienda, de lo general a lo puntual:
+
+- **Categoría** (*Catálogo › Categorías*): si una subcategoría no tiene, usa la de
+  la categoría de arriba.
+- **Producto**: su *Descripción corta*.
+- **Valor de un atributo** (ficha del producto, *Descripciones*): la de *10x15cm*
+  aparece al elegir esa medida, en cualquier color o línea.
+- **Variante**: adentro de la variante, sólo para ella.
+
+Se suman, no se pisan. Requiere haber corrido `supabase/descripciones.sql`.
+
 ### Precios por rango
 
 El precio se carga por escalones de cantidad: *desde 1 → $1.500*, *desde 10 →

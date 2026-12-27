@@ -6,7 +6,9 @@ import {
   type CategoriaPanel,
 } from '@/components/catalogo/arbol-categorias'
 import { EditorFotos, type Foto } from '@/components/catalogo/editor-fotos'
+import { EditorDescripcion } from '@/components/catalogo/editor-descripcion'
 import { conSangria } from '@/lib/categorias'
+import { claveDescripcion, COLUMNAS_DESCRIPCION, textosPorClave } from '@/lib/descripciones'
 
 export const metadata = { title: 'Categorías' }
 
@@ -14,7 +16,7 @@ export default async function Categorias() {
   await requireAdmin()
 
   const supabase = await createClient()
-  const [{ data }, fotosRes, minimosRes] = await Promise.all([
+  const [{ data }, fotosRes, minimosRes, descRes] = await Promise.all([
     supabase.from('v_arbol_categorias').select('*').order('orden').order('nombre'),
     // Falla sola si todavía no se corrió supabase/fotos-categoria.sql.
     supabase
@@ -24,6 +26,8 @@ export default async function Categorias() {
     // Falla sola si todavía no se corrió supabase/minimo-por-linea.sql: ahí el
     // formulario no muestra el campo y todo sigue con el 10 de siempre.
     supabase.from('categorias').select('id, minimo_por_variante'),
+    // Falla sola si todavía no se corrió supabase/descripciones.sql.
+    supabase.from('descripciones').select(COLUMNAS_DESCRIPCION).not('categoria_id', 'is', null),
   ])
 
   const minimos = minimosRes.error
@@ -34,6 +38,8 @@ export default async function Categorias() {
     minimo_por_variante: minimos ? (minimos.get(Number(c.id)) ?? 10) : null,
   }))
   const fotos = (fotosRes.data ?? []) as (Foto & { categoria_id: number })[]
+  const textos = textosPorClave(descRes.data)
+  const textoDe = (id: number) => textos.get(claveDescripcion({ categoria_id: id })) ?? ''
   const fotosDe = (id: number) => fotos.filter((x) => Number(x.categoria_id) === id)
 
   return (
@@ -73,6 +79,45 @@ export default async function Categorias() {
 
       <section className="rounded-lg border border-stone-200 bg-white px-4 py-4">
         <ArbolCategorias categorias={categorias} />
+      </section>
+
+      <section className="rounded-lg border border-stone-200 bg-white">
+        <div className="border-b border-stone-200 px-4 py-3">
+          <h2 className="text-sm font-semibold">Descripciones</h2>
+          <p className="mt-0.5 text-xs text-stone-500">
+            Opcionales. Se leen en la tienda al abrir un producto de la categoría, arriba de la
+            descripción del producto. Si una subcategoría no tiene, usa la de la categoría de
+            arriba.
+          </p>
+          {descRes.error && (
+            <p className="mt-2 rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-800">
+              Para cargarlas falta correr <code>supabase/descripciones.sql</code> en Supabase.
+            </p>
+          )}
+        </div>
+        {!descRes.error && (
+          <ul className="divide-y divide-stone-100">
+            {conSangria(categorias.filter((c) => c.activo)).map(({ cat, etiqueta }) => (
+              <li key={cat.id} className="px-4 py-2">
+                <details>
+                  <summary className="cursor-pointer text-sm">
+                    {etiqueta}{' '}
+                    <span className="text-xs text-stone-500">
+                      {textoDe(Number(cat.id)) ? '· con descripción' : '· sin descripción'}
+                    </span>
+                  </summary>
+                  <div className="mt-3">
+                    <EditorDescripcion
+                      destino={{ categoria_id: Number(cat.id) }}
+                      texto={textoDe(Number(cat.id))}
+                      etiqueta={cat.nombre}
+                    />
+                  </div>
+                </details>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
 
       <section className="rounded-lg border border-stone-200 bg-white">
