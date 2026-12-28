@@ -118,6 +118,11 @@ export function ElegirPacks({
           {estado.error}
         </span>
       )}
+      {estado.aviso && !cambiado && (
+        <span role="status" className="w-full text-amber-700">
+          {estado.aviso}
+        </span>
+      )}
       {estado.ok && !cambiado && (
         <span role="status" className="pb-1 text-emerald-700">
           {estado.ok}

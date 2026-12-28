@@ -212,7 +212,10 @@ Los packs se eligen al moverlos:
   de cada tamaño y cuántas sueltas van. Salen del origen y llegan al destino
   como packs.
 - **Pedidos:** con el pedido confirmado, cada renglón con packs dice *Sale en* y
-  se eligen los packs. Al despachar salen esos.
+  se eligen los packs. Al despachar salen esos. Si el renglón decía *hay que
+  armar*, pasa a salir del stock y su orden de armado se achica o se cancela
+  (salvo que esas unidades estén reservadas para otro pedido: ahí lo avisa).
+  Requiere haber corrido `supabase/packs-cubren-armado.sql`.
 
 Lo elegido queda **comprometido**: un pack apartado para un pedido abierto o
 una transferencia preparada no se ofrece para otra cosa. En *¿Qué dejé armado?*

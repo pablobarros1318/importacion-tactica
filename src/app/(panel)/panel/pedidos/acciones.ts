@@ -6,7 +6,7 @@ import { redirect } from 'next/navigation'
 import { after } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { requireAdmin } from '@/lib/auth'
-import { aNumero, aPesos, cantidadesLegibles, fecha as fechaLegible, hoyLocal } from '@/lib/format'
+import { aNumero, aPesos, cantidadesLegibles, fecha as fechaLegible, hoyLocal, numero } from '@/lib/format'
 import { getOrigen } from '@/lib/url'
 import { coberturaEnvio, cubreEnvio, esProveedor } from '@/lib/envios'
 import { correoConfigurado } from '@/lib/correo'
@@ -17,6 +17,8 @@ import { leerEnvioPedido, validarEnvioPedido } from '@/lib/datos-cliente'
 export type EstadoPed = {
   error?: string
   ok?: string
+  /** Se guardó, pero hay algo que conviene saber. */
+  aviso?: string
   valores?: Record<string, string>
 }
 
@@ -1100,6 +1102,9 @@ export async function cerrarArmadoDelPedido(
  * Con qué packs armados sale un renglón: "estas 150 van en 1 pack de 100 y 1
  * de 50". Quedan apartados para este pedido y salen al despacharlo. Lo que no
  * está en packs sale suelto.
+ *
+ * Si el renglón estaba "a armar", la base lo pasa a que salga del stock y
+ * achica o cancela la orden de armado (supabase/packs-cubren-armado.sql).
  */
 export async function elegirPacks(_prev: EstadoPed, formData: FormData): Promise<EstadoPed> {
   await requireAdmin()
@@ -1132,7 +1137,26 @@ export async function elegirPacks(_prev: EstadoPed, formData: FormData): Promise
   }
 
   revalidatePath(`/panel/pedidos/${pedido_id}`)
+  revalidatePath('/panel/pedidos')
   revalidatePath('/panel/armado')
   revalidatePath('/panel/transferencias')
+
+  // Los packs pueden estar cerrados en el estante y sus unidades reservadas
+  // para otro pedido que no eligió packs. Ahí sigue faltando armar: se dice.
+  const { data: item, error: errItem } = await supabase
+    .from('v_pedido_items')
+    .select('cantidad_desde_armado')
+    .eq('id', item_id)
+    .maybeSingle()
+  if (errItem) loguear('elegirPacks/renglón', errItem)
+  const enPacks = Object.entries(packs).reduce((a, [t, n]) => a + Number(t) * n, 0)
+  const faltan = item ? enPacks - Number(item.cantidad_desde_armado) : 0
+  if (faltan > 0) {
+    return {
+      aviso:
+        `Packs guardados, pero ${numero(faltan)} de esas unidades están reservadas ` +
+        'para otro pedido: igual hay que armarlas.',
+    }
+  }
   return { ok: 'Guardado.' }
 }
