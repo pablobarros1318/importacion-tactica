@@ -86,7 +86,10 @@ export default async function Pedidos({
   const abiertos = todos.filter(
     (p) => !['entregado', 'cancelado'].includes(p.estado),
   )
-  const filas = estado ? todos.filter((p) => p.estado === estado) : todos
+  // Un envío termina en "enviado" y un retiro en "entregado": los dos ya
+  // salieron, así que van juntos en el mismo filtro.
+  const buscados = estado === 'entregado' ? ['enviado', 'entregado'] : [estado]
+  const filas = estado ? todos.filter((p) => buscados.includes(p.estado)) : todos
 
   const sinPago = abiertos.filter((p) => p.estado_pago !== 'pagado' && !aCuenta.has(p.id))
   const conArmado = abiertos.filter((p) => Number(p.a_armar) > 0)
@@ -153,7 +156,7 @@ export default async function Pedidos({
           { v: 'confirmado', l: 'Confirmados' },
           { v: 'armando', l: 'En armado' },
           { v: 'listo', l: 'Listos' },
-          { v: 'entregado', l: 'Entregados' },
+          { v: 'entregado', l: 'Enviados y entregados' },
           { v: 'cancelado', l: 'Cancelados' },
         ].map((x) => (
           <Link
