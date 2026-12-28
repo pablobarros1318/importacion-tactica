@@ -8,6 +8,7 @@ import {
   agregarPago,
   quitarPago,
   corregirCobro,
+  guardarComentarioPago,
   generarArmados,
   cambiarSede,
   guardarCostoEnvio,
@@ -853,6 +854,74 @@ export function FormCorregirCobro({
         </p>
       )}
     </form>
+  )
+}
+
+/**
+ * Nota interna sobre el cobro: un descuento, una diferencia por el envío.
+ * Una solapa cerrada; si hay algo escrito, se lee sin abrirla.
+ */
+export function FormComentarioPago({
+  pedidoId,
+  comentario,
+}: {
+  pedidoId: number
+  comentario: string
+}) {
+  const [res, accion, pendiente] = useActionState(guardarComentarioPago, inicial)
+  const [abierto, setAbierto] = useState(false)
+  const [texto, setTexto] = useState(comentario)
+
+  return (
+    <section className="rounded-lg border border-stone-200 bg-white text-sm">
+      <button
+        type="button"
+        aria-expanded={abierto}
+        onClick={() => setAbierto(!abierto)}
+        className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left"
+      >
+        <span className="font-medium">Comentarios del pago</span>
+        <span className="text-xs text-stone-500 underline underline-offset-4">
+          {abierto ? 'Cerrar' : comentario ? 'Editar' : 'Agregar'}
+        </span>
+      </button>
+
+      {!abierto && comentario && (
+        <p className="whitespace-pre-wrap break-words px-4 pb-3 text-stone-600">{comentario}</p>
+      )}
+
+      {abierto && (
+        <form action={accion} className="space-y-2 px-4 pb-4">
+          <input type="hidden" name="pedido_id" value={pedidoId} />
+          <textarea
+            name="comentario"
+            rows={3}
+            value={texto}
+            onChange={(e) => setTexto(e.target.value)}
+            aria-label="Comentarios del pago"
+            placeholder="Le hicimos un descuento de $5.000 / pagó $2.000 de diferencia por el envío"
+            className="w-full rounded-md border border-stone-300 px-2.5 py-1.5 text-sm outline-none focus:border-stone-900"
+          />
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="submit"
+              disabled={pendiente || texto.trim() === comentario}
+              className="rounded-md border border-stone-300 px-3 py-1.5 text-sm font-medium hover:bg-stone-50 disabled:opacity-60"
+            >
+              {pendiente ? 'Guardando…' : 'Guardar'}
+            </button>
+            <span className="text-xs text-stone-500">
+              Sólo se ve en el panel. No cambia lo cobrado.
+            </span>
+          </div>
+          {res.error && (
+            <p role="alert" className="text-sm text-red-700">
+              {res.error}
+            </p>
+          )}
+        </form>
+      )}
+    </section>
   )
 }
 

@@ -15,6 +15,7 @@ import { leerPromocionesPanel } from '@/lib/promociones-panel'
 import {
   AccionesPedido,
   FormPago,
+  FormComentarioPago,
   FormCorregirCobro,
   FormDarACuenta,
   BotonSacarDeCuenta,
@@ -166,7 +167,7 @@ export default async function DetallePedido({
 
   // Cuenta corriente: si este pedido está a cuenta, y si el cliente tiene
   // cuenta (con su saldo). Va aparte de v_pedidos para no tocar esa vista.
-  const [ctaPedRes, ctaCliRes, pagosRes, provRes, domRes, acuerdoRes, compRes, regRes] = await Promise.all([
+  const [ctaPedRes, ctaCliRes, pagosRes, provRes, domRes, acuerdoRes, compRes, regRes, comentRes] = await Promise.all([
     supabase
       .from('v_cuenta_pedidos')
       .select('monto, pendiente, a_cuenta_at')
@@ -221,6 +222,12 @@ export default async function DetallePedido({
       .order('id'),
     // Existe recién después de supabase/regalo-primeros-100.sql.
     supabase.rpc('fn_panel_regalos'),
+    // Existe recién después de supabase/comentario-pago.sql.
+    supabase
+      .from('pedido_comentario_pago')
+      .select('texto')
+      .eq('pedido_id', pedidoId)
+      .maybeSingle<{ texto: string }>(),
   ])
   if (provRes.error) console.error('[pedido] proveedor', provRes.error.message)
   const proveedorEnvio = provRes.data?.proveedor_envio ?? null
@@ -239,6 +246,8 @@ export default async function DetallePedido({
   if (pagosRes.error) console.error('[pedido] pagos', pagosRes.error.message)
   if (compRes.error) console.error('[pedido] comprobantes', compRes.error.message)
   if (regRes.error) console.error('[pedido] regalo', regRes.error.message)
+  if (comentRes.error) console.error('[pedido] comentario del pago', comentRes.error.message)
+  const comentarioPago = comentRes.data?.texto ?? ''
   const regalo = ((regRes.data ?? []) as { pedido_id: number; asignado: boolean }[]).find(
     (x) => Number(x.pedido_id) === pedidoId,
   )
@@ -808,6 +817,9 @@ export default async function DetallePedido({
           <ListaPagos pedidoId={pedidoId} pagos={pagos} puedeQuitar />
         </div>
       )}
+
+      {/* La key lo vuelve a armar, ya cerrado, cuando se guarda otro texto. */}
+      <FormComentarioPago key={comentarioPago} pedidoId={pedidoId} comentario={comentarioPago} />
 
       {(p.seguimiento || (esEnvio && p.estado === 'enviado')) && (
         <div className="space-y-2 rounded-lg border border-stone-200 bg-white px-4 py-3 text-sm">

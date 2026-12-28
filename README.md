@@ -381,6 +381,11 @@ imagen, hasta 10 MB). Es opcional, y también se puede sumar después desde la
 lista de pagos del pedido, incluso ya entregado. Los archivos son privados: sólo
 los ve un admin. Requiere haber corrido `supabase/comprobantes-pago.sql`.
 
+En la solapa **Comentarios del pago** del pedido se anota lo que haga falta
+aclarar del cobro (un descuento, una diferencia por el envío). Es una nota
+interna: el cliente no la ve y no cambia ningún monto. Requiere haber corrido
+`supabase/comentario-pago.sql`.
+
 ### WhatsApp sin API
 
 Cada pedido muestra los mensajes que corresponden a su estado, con el texto ya

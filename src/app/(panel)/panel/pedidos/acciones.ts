@@ -745,6 +745,39 @@ export async function quitarPago(
   return { ok: 'Pago quitado.' }
 }
 
+/** La nota interna sobre el cobro. Vacía, se borra. No toca ningún monto. */
+export async function guardarComentarioPago(
+  _prev: EstadoPed,
+  formData: FormData,
+): Promise<EstadoPed> {
+  const perfil = await requireAdmin()
+  const pedido_id = Number(formData.get('pedido_id'))
+  const texto = String(formData.get('comentario') ?? '').trim()
+  if (!pedido_id) return { error: 'Falta el pedido.' }
+
+  const supabase = await createClient()
+  const tabla = supabase.from('pedido_comentario_pago')
+  const { error } = texto
+    ? await tabla.upsert({
+        pedido_id,
+        texto,
+        usuario_id: perfil.id,
+        updated_at: new Date().toISOString(),
+      })
+    : await tabla.delete().eq('pedido_id', pedido_id)
+  if (error) {
+    loguear('guardarComentarioPago', error)
+    return {
+      error: ['PGRST205', '42P01'].includes(error.code)
+        ? 'Para dejar comentarios falta correr supabase/comentario-pago.sql en Supabase.'
+        : `No se guardó el comentario: ${error.message}`,
+    }
+  }
+
+  revalidatePath(`/panel/pedidos/${pedido_id}`)
+  return { ok: texto ? 'Comentario guardado.' : 'Comentario borrado.' }
+}
+
 function pesosOk(n: number) {
   return `$${n.toLocaleString('es-AR', { minimumFractionDigits: 2 })}`
 }
