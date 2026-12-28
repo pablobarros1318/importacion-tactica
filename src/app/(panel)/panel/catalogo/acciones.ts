@@ -970,7 +970,17 @@ export async function guardarCategoria(
   ) {
     return { error: 'El mínimo por variante tiene que ser un número entero, 1 o más.' }
   }
-  const extra = minimo_por_variante === undefined ? {} : { minimo_por_variante }
+  // Igual: sólo viene si la base tiene la columna. Vacío es "lo que diga la de arriba".
+  const crudoSalto = formData.get('salto_cantidad')
+  const salto_cantidad =
+    crudoSalto == null ? undefined : String(crudoSalto).trim() === '' ? null : Number(crudoSalto)
+  if (salto_cantidad != null && (!Number.isInteger(salto_cantidad) || salto_cantidad < 1)) {
+    return { error: 'El salto de cantidades tiene que ser un número entero, 1 o más, o quedar vacío.' }
+  }
+  const extra = {
+    ...(minimo_por_variante === undefined ? {} : { minimo_por_variante }),
+    ...(salto_cantidad === undefined ? {} : { salto_cantidad }),
+  }
 
   if (!nombre) return { error: 'Ponele un nombre a la categoría.' }
   if (id && padre_id === id) {

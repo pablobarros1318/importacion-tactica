@@ -114,6 +114,7 @@ export function FormPedido({
   sedeNombre,
   items = [],
   ofertas,
+  saltos,
   promociones = [],
   promosIniciales = [],
   manualesIniciales = [],
@@ -131,6 +132,8 @@ export function FormPedido({
   items?: Renglon[]
   /** SKU → su oferta vigente. */
   ofertas?: Record<string, OfertaDeProducto>
+  /** SKU → de a cuánto se pide en la tienda. Acá sólo se avisa. */
+  saltos?: Record<string, number>
   /** Todas las promociones (prendidas o no): desde el panel se puede cargar cualquiera. */
   promociones?: PromoPanel[]
   /** Las promos que el pedido ya tiene. */
@@ -366,6 +369,8 @@ export function FormPedido({
           // portal sí es una regla.
           const minimo = d ? Math.max(1, Math.floor(Number(d.minimo_compra ?? 1))) : 1
           const bajoMinimo = n > 0 && n < minimo
+          const salto = d && !d.insumo ? (saltos?.[d.sku] ?? 1) : 1
+          const fueraDeSalto = n > 0 && n % salto !== 0
           return (
             <div key={i} className="flex flex-wrap items-end gap-2">
               <label className="min-w-0 flex-1 text-sm">
@@ -455,7 +460,12 @@ export function FormPedido({
                     )}
                     {bajoMinimo && (
                       <span className="ml-2 text-amber-700">
-                        se vende de a {numero(minimo)}
+                        el mínimo es {numero(minimo)}
+                      </span>
+                    )}
+                    {fueraDeSalto && (
+                      <span className="ml-2 text-amber-700">
+                        va de a {numero(salto)}: hay que desarmar
                       </span>
                     )}
                     {d.insumo ? (

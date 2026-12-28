@@ -111,6 +111,14 @@ Al lado de cada escalón aparece el **margen** contra el costo real de la
 variante. En la pantalla **Precios** se ve todo junto, con
 el margen mínimo de cada producto marcado en ámbar cuando baja del 100 %.
 
+### Cantidades de a saltos
+
+En *Catálogo › Categorías*, **Se pide de a** hace que en la tienda sólo se pidan
+múltiplos: Decants de a 50, Color de a 10. Una subcategoría sin valor usa el de
+la de arriba; con **1** se pide cualquier cantidad. Es aparte del mínimo y de los
+escalones de precio. Desde el panel se avisa pero no traba, y los paquetes y las
+promociones quedan afuera. Requiere `supabase/saltos-por-categoria.sql`.
+
 ### Qué falta para poder vender
 
 Arriba del catálogo hay un aviso con las variantes que todavía no se pueden

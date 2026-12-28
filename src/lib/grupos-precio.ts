@@ -72,6 +72,24 @@ export function minimoDeVariante(
 }
 
 /**
+ * De a cuánto se pide, según la rama de categorías (de la raíz a la propia):
+ * manda la más cercana que tenga un salto cargado. 1 si no hay ninguno.
+ * Repite `fn_salto_de_variante` de la base (supabase/saltos-por-categoria.sql).
+ */
+export function saltoDeRama(rama: number[], saltos: Map<number, number | null>): number {
+  for (let i = rama.length - 1; i >= 0; i--) {
+    const s = saltos.get(rama[i])
+    if (s != null && Number(s) > 0) return Number(s)
+  }
+  return 1
+}
+
+/** La cantidad que se puede pedir más cercana hacia arriba: 23 de a 10 → 30. */
+export function subirASalto(n: number, salto: number): number {
+  return salto > 1 ? Math.ceil(n / salto) * salto : n
+}
+
+/**
  * La categoría que arma el grupo de una variante, sacada de su clave: la base
  * la manda como `cat:<id>` cuando el grupo es una línea. Null si no lo es.
  */

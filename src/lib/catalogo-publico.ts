@@ -1,7 +1,7 @@
 import { createClient } from '@supabase/supabase-js'
 import { revalidateTag, unstable_cache, updateTag } from 'next/cache'
 import { normalizarCategorias, normalizarRama } from '@/lib/categorias'
-import { lineaDelGrupo } from '@/lib/grupos-precio'
+import { lineaDelGrupo, saltoDeRama } from '@/lib/grupos-precio'
 import { normalizarOfertas, ofertaPorVariante } from '@/lib/ofertas'
 import { COLUMNAS_DESCRIPCION, descripcionesDe, textosPorClave } from '@/lib/descripciones'
 import { ordenarPor } from '@/lib/orden'
@@ -71,7 +71,7 @@ export const leerCatalogo = unstable_cache(
       auth: { persistSession: false, autoRefreshToken: false },
     })
 
-    const [catRes, rubrosRes, masRes, fotosRes, minimosRes, promosRes, novRes, ofertasRes, descRes] = await Promise.all([
+    const [catRes, rubrosRes, masRes, fotosRes, minimosRes, promosRes, novRes, ofertasRes, descRes, saltosRes] = await Promise.all([
       supabase.from('v_vidriera').select(COLUMNAS_VIDRIERA).order('producto'),
       // La tabla y no `v_categorias_publicas`: esa vista cuenta los productos
       // de cada rama recorriendo la vidriera, y con 108 variantes ya pasaba
@@ -101,12 +101,18 @@ export const leerCatalogo = unstable_cache(
       // Los textos por nivel (supabase/descripciones.sql). Si la tabla todavía
       // no existe, falla sola y queda la descripción del producto.
       supabase.from('descripciones').select(COLUMNAS_DESCRIPCION),
+      // De a cuánto se pide en cada categoría (supabase/saltos-por-categoria.sql).
+      // Si la columna todavía no existe, falla sola y va cualquier cantidad.
+      supabase.from('categorias').select('id, salto_cantidad').not('salto_cantidad', 'is', null),
     ])
     const error = catRes.error ?? rubrosRes.error
     if (error) throw new Error(`[catalogo] ${error.message}`)
 
     const minimoDeLinea = new Map(
       (minimosRes.data ?? []).map((c) => [Number(c.id), Number(c.minimo_por_variante)]),
+    )
+    const saltos = new Map(
+      (saltosRes.data ?? []).map((c) => [Number(c.id), Number(c.salto_cantidad)]),
     )
     const filas = (catRes.data ?? []) as unknown as Omit<Producto, 'hermanas_de_grupo'>[]
     // Cuántas variantes publicadas comparten el grupo de precio (lo que antes
@@ -127,6 +133,7 @@ export const leerCatalogo = unstable_cache(
             ? null
             : (ofertas.get(Number(fila.variante_id)) ?? null),
         descripciones: descripcionesDe(fila, textos),
+        salto_cantidad: saltoDeRama(normalizarRama(fila.categoria_rama), saltos),
       } as Producto
       const linea = lineaDelGrupo(p)
       const minimo = linea == null ? undefined : minimoDeLinea.get(linea)

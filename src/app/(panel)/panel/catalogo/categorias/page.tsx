@@ -16,7 +16,7 @@ export default async function Categorias() {
   await requireAdmin()
 
   const supabase = await createClient()
-  const [{ data }, fotosRes, minimosRes, descRes] = await Promise.all([
+  const [{ data }, fotosRes, minimosRes, descRes, saltosRes] = await Promise.all([
     supabase.from('v_arbol_categorias').select('*').order('orden').order('nombre'),
     // Falla sola si todavía no se corrió supabase/fotos-categoria.sql.
     supabase
@@ -28,14 +28,26 @@ export default async function Categorias() {
     supabase.from('categorias').select('id, minimo_por_variante'),
     // Falla sola si todavía no se corrió supabase/descripciones.sql.
     supabase.from('descripciones').select(COLUMNAS_DESCRIPCION).not('categoria_id', 'is', null),
+    // Falla sola si todavía no se corrió supabase/saltos-por-categoria.sql.
+    supabase.from('categorias').select('id, salto_cantidad'),
   ])
 
   const minimos = minimosRes.error
     ? null
     : new Map((minimosRes.data ?? []).map((c) => [Number(c.id), Number(c.minimo_por_variante)]))
+  const saltos = saltosRes.error
+    ? null
+    : new Map(
+        (saltosRes.data ?? []).map((c) => [
+          Number(c.id),
+          c.salto_cantidad == null ? null : Number(c.salto_cantidad),
+        ]),
+      )
   const categorias = ((data ?? []) as CategoriaPanel[]).map((c) => ({
     ...c,
     minimo_por_variante: minimos ? (minimos.get(Number(c.id)) ?? 10) : null,
+    // undefined = la base no tiene la columna; null = no tiene uno propio.
+    salto_cantidad: saltos ? (saltos.get(Number(c.id)) ?? null) : undefined,
   }))
   const fotos = (fotosRes.data ?? []) as (Foto & { categoria_id: number })[]
   const textos = textosPorClave(descRes.data)
@@ -74,6 +86,14 @@ export default async function Categorias() {
         <p className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-800">
           Para elegir el mínimo por variante de cada línea falta correr{' '}
           <code>supabase/minimo-por-linea.sql</code> en Supabase. Mientras tanto es 10.
+        </p>
+      )}
+
+      {saltosRes.error && (
+        <p className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-800">
+          Para que se pida de a saltos (de 10 en 10, de 50 en 50) falta correr{' '}
+          <code>supabase/saltos-por-categoria.sql</code> en Supabase. Mientras tanto va
+          cualquier cantidad.
         </p>
       )}
 

@@ -1,6 +1,7 @@
 'use client'
 
 import { aNumero } from '@/lib/format'
+import { subirASalto } from '@/lib/grupos-precio'
 import {
   cantidad as enUnidad,
   esGranel,
@@ -20,7 +21,9 @@ import type { Cesta, Producto } from '@/lib/vidriera'
  *  · lo que se vende por peso NO puede ser `type="number"`, porque ese tipo
  *    valida contra la locale del navegador y se come la coma de "250,5";
  *  · el paso del más y del menos es el mínimo de la variante, no uno: si se
- *    vende de a 50, tocar "+" tiene que sumar 50 (y 10 si combina con su línea);
+ *    vende de a 50, tocar "+" tiene que sumar 50 (y 10 si combina con su línea).
+ *    Si su categoría tiene un salto, el paso es ése, y al salir del casillero
+ *    lo escrito sube al salto que sigue: 23 de a 10 queda en 30;
  *  · mientras alguien escribe, se guarda lo tecleado tal cual — si no, "250,"
  *    se reformatea a "250" y la coma desaparece justo antes de los decimales.
  *    Y borrar el número para escribir otro no saca el producto del carrito.
@@ -41,15 +44,25 @@ export function ContadorCantidad({
   const granel = esGranel(p.unidad) && !enPaquetes
   // De a cuánto suman el más y el menos: el mínimo de la variante (10 si
   // combina con su línea; si va sola, el de siempre).
-  const salto = enPaquetes ? 1 : cesta.minimoVariante(p)
+  const minimo = enPaquetes ? 1 : cesta.minimoVariante(p)
+  // El de su categoría, si tiene: ahí sólo valen los múltiplos.
+  const fijo = enPaquetes ? 1 : cesta.saltoDe(p)
+  const salto = fijo > 1 ? fijo : minimo
   // Bajar por debajo del mínimo la saca del carrito: dejar 5 cuando van al
   // menos 10 sería armar un pedido que después no se puede confirmar.
   const bajar = () => {
-    const n = enCarrito - salto
-    cesta.poner(p.sku, n >= salto ? n : 0)
+    // Con salto fijo, de 23 se baja a 20 y no a 13.
+    const n = fijo > 1 ? (Math.ceil(enCarrito / fijo) - 1) * fijo : enCarrito - salto
+    cesta.poner(p.sku, n >= minimo ? n : 0)
   }
+  const subir = () =>
+    cesta.poner(
+      p.sku,
+      fijo > 1 ? Math.max(minimo, (Math.floor(enCarrito / fijo) + 1) * fijo) : enCarrito + salto,
+    )
 
   return (
+    <div>
     <div className="flex items-stretch overflow-hidden rounded-lg border border-arena bg-white">
       <button
         type="button"
@@ -68,7 +81,7 @@ export function ContadorCantidad({
         type={granel ? 'text' : 'number'}
         inputMode="decimal"
         min={granel ? undefined : '0'}
-        step={granel ? undefined : paso(p.unidad)}
+        step={granel ? undefined : fijo > 1 ? fijo : paso(p.unidad)}
         value={
           cesta.crudos[p.sku] ?? (granel ? String(enCarrito).replace('.', ',') : enCarrito)
         }
@@ -83,7 +96,13 @@ export function ContadorCantidad({
           // Vacío vuelve a lo que había; un cero escrito lo saca del carrito.
           const v = cesta.crudos[p.sku]
           if (v === undefined) return
-          if (v.trim() !== '' && !((granel ? aNumero(v) : Number(v)) > 0)) cesta.poner(p.sku, 0)
+          const n = granel ? aNumero(v) : Number(v)
+          if (v.trim() !== '' && !(n > 0)) cesta.poner(p.sku, 0)
+          else if (fijo > 1) {
+            // Vacío: lo último que quedó puede ser un número a medio borrar.
+            const escrito = v.trim() === '' ? enCarrito : n
+            cesta.poner(p.sku, Math.max(minimo, subirASalto(escrito, fijo)))
+          }
           cesta.escribir(p.sku, null)
         }}
         aria-label={`Cantidad de ${nombre}`}
@@ -98,7 +117,7 @@ export function ContadorCantidad({
 
       <button
         type="button"
-        onClick={() => cesta.poner(p.sku, enCarrito + salto)}
+        onClick={subir}
         aria-label={
           enPaquetes
             ? `Sumar un paquete a ${nombre}`
@@ -108,6 +127,12 @@ export function ContadorCantidad({
       >
         +
       </button>
+    </div>
+    {fijo > 1 && (
+      <p className="mt-1 text-center text-[11px] text-tinta-suave">
+        se pide de a {enUnidad(fijo, p.unidad)}
+      </p>
+    )}
     </div>
   )
 }

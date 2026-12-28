@@ -11,6 +11,7 @@ import {
   type RenglonPromo,
 } from '@/components/pedidos/form-pedido'
 import { ofertasVigentesPorSku } from '@/lib/ofertas-panel'
+import { saltosPorSku } from '@/lib/saltos-panel'
 import { leerPromocionesPanel } from '@/lib/promociones-panel'
 import {
   AccionesPedido,
@@ -379,14 +380,15 @@ export default async function DetallePedido({
   )
   const sePuedenElegirPacks = p.estado !== 'cancelado' && p.entregado_at == null
 
-  const [vendRes, insumos, promociones, ofertas] = editable
+  const [vendRes, insumos, promociones, ofertas, saltos] = editable
     ? await Promise.all([
         supabase.from('v_para_vender').select(COLUMNAS_PARA_VENDER).eq('sede_id', p.sede_id).order('producto'),
         insumosParaVender(supabase, Number(p.sede_id)),
         leerPromocionesPanel(supabase),
         ofertasVigentesPorSku(supabase),
+        saltosPorSku(supabase),
       ])
-    : [{ data: [] }, [] as Vendible[], null, {}]
+    : [{ data: [] }, [] as Vendible[], null, {}, {}]
 
   const vendibles: Vendible[] = [
     ...ordenarPor((vendRes.data ?? []) as Vendible[], (v) => v.producto, (v) => v.sku),
@@ -874,6 +876,7 @@ export default async function DetallePedido({
               sedeNombre={p.sede}
               items={renglones}
               ofertas={ofertas}
+              saltos={saltos}
               promociones={promociones ?? []}
               promosIniciales={promosIniciales}
               manualesIniciales={manualesIniciales}

@@ -350,6 +350,7 @@ export function FichaProducto({
             {!enPaquetes && minimo > 1 && (
               <p className="text-xs text-tinta-suave">
                 se vende desde {cantidadLarga(minimo, v.unidad)}
+                {cesta.saltoDe(v) > 1 && `, de a ${numero(cesta.saltoDe(v))}`}
               </p>
             )}
             {textoEquivalencia(minimo, v.peso_gr, v.unidad) && (
@@ -435,7 +436,7 @@ export function FichaProducto({
           // En promoción suman entre sí aunque su línea no sume.
           const suman = juntas && (g.agrupa || !!primera.oferta)
           const cerca = suman ? cesta.proximo(guia) : null
-          const minGrupo = Math.max(...g.variantes.map((x) => cesta.minimoDe(x)))
+          const minGrupo = Math.max(...g.variantes.map((x) => Number(x.minimo_compra ?? 1)))
           const falta = g.agrupa && total > 0 && total < minGrupo ? minGrupo - total : 0
 
           return (

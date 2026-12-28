@@ -28,6 +28,7 @@ import {
   precioEnPedido,
   precioSolo,
   proximoEnPedido,
+  subirASalto,
 } from '@/lib/grupos-precio'
 import { cantidadLarga, esGranel, normalizar } from '@/lib/unidades'
 import type { Categoria, Cesta, Presentacion, Producto } from '@/lib/vidriera'
@@ -163,11 +164,17 @@ export function useCesta(
 
   // El mínimo sale del escalón de precio más bajo: si el producto se vende de a
   // 50, no tiene sentido dejar cargar 3 y que el pedido se caiga al confirmarlo.
+  // Y si va de a saltos, el mínimo es el primer salto que lo alcanza.
+  const saltoDe = (p: Producto) => p.salto_cantidad ?? 1
   const minimoDe = (p: Producto) =>
-    Math.max(esGranel(p.unidad) ? 0.001 : 1, normalizar(Number(p.minimo_compra ?? 1), p.unidad))
+    subirASalto(
+      Math.max(esGranel(p.unidad) ? 0.001 : 1, normalizar(Number(p.minimo_compra ?? 1), p.unidad)),
+      saltoDe(p),
+    )
 
   // Dentro de una línea se combinan, pero de cada variante van al menos 10.
-  const minimoVariante = (p: Producto) => minimoDeVariante(p, minimoDe(p))
+  const minimoVariante = (p: Producto) =>
+    subirASalto(minimoDeVariante(p, minimoDe(p)), saltoDe(p))
 
   /** Los renglones que participan del escalón: los paquetes tienen precio propio. */
   const sueltos = useMemo(
@@ -200,7 +207,11 @@ export function useCesta(
   const precioDe = (p: Producto) => precioEnPedido(p, cuenta).precio
   const visible = (p: Producto) =>
     cuentaPara(p) > 0 ? precioEnPedido(p, cuenta) : precioSolo(p, minimoDe(p))
-  const proximo = (p: Producto) => proximoEnPedido(p, cuenta)
+  // "Con 5 más" no sirve si va de a 10: se dice lo que de verdad puede sumar.
+  const proximo = (p: Producto) => {
+    const x = proximoEnPedido(p, cuenta)
+    return x && { ...x, faltan: subirASalto(x.faltan, saltoDe(p)) }
+  }
 
   const cesta: Cesta = {
     carrito,
@@ -213,6 +224,7 @@ export function useCesta(
     cuentaPara,
     proximo,
     presentacionDe,
+    saltoDe,
     minimoDe,
     minimoVariante,
   }
@@ -304,7 +316,19 @@ export function useCesta(
         ? [`${p.nombre_corto ?? p.sku}: van al menos ${numero(m)} de cada una`]
         : []
     })
-    return [...delGrupoCorto, ...porVariante]
+    // Lo que no cae en un salto: un carrito de antes de que se configurara.
+    const fueraDeSalto = sueltos.flatMap(({ sku, cantidad }) => {
+      const p = productos.find((x) => x.sku === sku)
+      const s = p?.salto_cantidad ?? 1
+      if (!p || cantidad <= 0 || cantidad % s === 0) return []
+      const abajo = Math.floor(cantidad / s) * s
+      return [
+        `${p.nombre_corto ?? p.sku}: se pide de a ${numero(s)}. Poné ${
+          abajo > 0 ? `${numero(abajo)} o ` : ''
+        }${numero(abajo + s)}`,
+      ]
+    })
+    return [...delGrupoCorto, ...porVariante, ...fueraDeSalto]
   }, [sueltos, productos, categorias])
 
   return { cesta, lineas, lineasPromo, renglones, total, resumenCantidad, cortos }

@@ -29,6 +29,12 @@ export type CategoriaPanel = NodoCategoria & {
    * todavía no tiene la columna (supabase/minimo-por-linea.sql).
    */
   minimo_por_variante: number | null
+  /**
+   * De a cuánto se pide lo que cuelga de acá. Null si no tiene uno propio (vale
+   * el de arriba); undefined si la base todavía no tiene la columna
+   * (supabase/saltos-por-categoria.sql).
+   */
+  salto_cantidad?: number | null
 }
 
 /**
@@ -152,6 +158,14 @@ function Rama({
               mín. {cat.minimo_por_variante} por variante
             </span>
           )}
+          {cat.salto_cantidad != null && (
+            <span
+              title="De cada variante se piden sólo múltiplos de este número. Vale también para las subcategorías que no tengan el suyo."
+              className="rounded-full bg-stone-100 px-2 py-0.5 text-xs text-stone-600"
+            >
+              {cat.salto_cantidad === 1 ? 'sin saltos' : `de a ${cat.salto_cantidad}`}
+            </span>
+          )}
           <span className="text-xs text-stone-500">
             {enUso === 0
               ? 'sin nada adentro'
@@ -247,6 +261,8 @@ function FormCategoria({
   // Al editar, una categoría no se puede colgar de sí misma ni de las suyas.
   // La base lo rechaza igual; sacarlas de la lista evita el viaje.
   const prohibidas = cat ? ramaCompleta(categorias, cat.id) : []
+  // El salto que rige si este queda vacío: el de la más cercana hacia arriba.
+  const heredado = saltoDeArriba(categorias, cat?.padre_id ?? padreId)
   const posibles = conSangria(categorias).filter((x) => !prohibidas.includes(x.cat.id))
 
   return (
@@ -343,6 +359,30 @@ function FormCategoria({
         </label>
       )}
 
+      {/* Igual que el mínimo: sólo si la base ya tiene la columna. */}
+      {categorias.some((c) => c.salto_cantidad !== undefined) && (
+        <label className="flex flex-wrap items-center gap-2 pl-6 text-sm">
+          <span>Se pide de a</span>
+          <input
+            type="number"
+            name="salto_cantidad"
+            min={1}
+            step={1}
+            defaultValue={cat?.salto_cantidad ?? ''}
+            placeholder={heredado ? String(heredado.salto) : '—'}
+            className={`${campo} w-20`}
+          />
+          <span className="block w-full text-xs text-stone-500">
+            Con 50, de cada variante se piden 50, 100, 150… y nunca 73. Vale para
+            todo lo que cuelga de acá, salvo las subcategorías que tengan el suyo.{' '}
+            {heredado
+              ? `Vacío usa el de ${heredado.nombre} (de a ${heredado.salto}); con 1 se pide cualquier cantidad.`
+              : 'Vacío, se pide cualquier cantidad.'}{' '}
+            Desde el panel se puede vender igual cualquier número.
+          </span>
+        </label>
+      )}
+
       {res.error && (
         <p role="alert" className="text-sm text-red-700">
           {res.error}
@@ -372,6 +412,20 @@ function FormCategoria({
       </div>
     </form>
   )
+}
+
+/** La categoría más cercana hacia arriba que tiene un salto, desde `id`. */
+function saltoDeArriba(
+  cats: CategoriaPanel[],
+  id: number | null,
+): { nombre: string; salto: number } | null {
+  for (let i = 0; id != null && i < 12; i++) {
+    const c = cats.find((x) => x.id === id)
+    if (!c) return null
+    if (c.salto_cantidad != null) return { nombre: c.nombre, salto: c.salto_cantidad }
+    id = c.padre_id
+  }
+  return null
 }
 
 /** Ella y todo lo que le cuelga: los lugares donde no se puede mudar. */

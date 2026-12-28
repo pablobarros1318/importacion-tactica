@@ -92,6 +92,11 @@ export type Producto = {
    * Sin él, 10.
    */
   minimo_por_variante?: number
+  /**
+   * De a cuánto se pide (10, 20, 30…). Lo pega `leerCatalogo` desde la
+   * categoría (`categorias.salto_cantidad`). Sin él, cualquier cantidad.
+   */
+  salto_cantidad?: number
   /** Si tiene, este producto se vende SÓLO así: en paquetes de precio fijo. */
   presentaciones: Presentacion[] | null
 }
@@ -333,7 +338,9 @@ export type Cesta = {
   proximo: (p: Producto) => ProximoEscalon | null
   /** El paquete elegido, o el más chico si todavía no eligió. */
   presentacionDe: (p: Producto) => Presentacion | null
-  /** El mínimo de compra ya normalizado a la unidad de la variante. */
+  /** De a cuánto se pide: 50 es 50, 100, 150… 1 si va cualquier cantidad. */
+  saltoDe: (p: Producto) => number
+  /** El mínimo de compra ya normalizado a la unidad de la variante y a su salto. */
   minimoDe: (p: Producto) => number
   /** Lo menos que puede ir de ESTA variante: 10 si suma con su línea. */
   minimoVariante: (p: Producto) => number
