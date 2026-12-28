@@ -7,6 +7,7 @@ import { BuscadorEnVivo } from '@/components/buscador-en-vivo'
 import { BotonAgenda } from '@/components/clientes/boton-agenda'
 import { marcarAgendado } from './acciones'
 import { paraBuscar } from '@/lib/buscar'
+import { compararNatural } from '@/lib/orden'
 
 export const metadata = { title: 'Clientes' }
 
@@ -19,19 +20,39 @@ type Fila = Cliente & {
   agendado_at: string | null
 }
 
+/** `alReves` es lo que se lee cuando se toca de nuevo el que ya está elegido. */
+const ORDENES = [
+  { v: 'nombre', l: 'Nombre A-Z', alReves: 'Nombre Z-A' },
+  { v: 'alta', l: 'Más nuevos', alReves: 'Más antiguos' },
+  { v: 'ultimo', l: 'Compraron hace poco', alReves: 'Hace más que no compran' },
+  { v: 'comprado', l: 'Más compraron', alReves: 'Menos compraron' },
+  { v: 'deuda', l: 'Más deben', alReves: 'Menos deben' },
+] as const
+
 export default async function Clientes({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string }>
+  searchParams: Promise<{ q?: string; orden?: string; dir?: string }>
 }) {
   await requireAdmin()
-  const { q = '' } = await searchParams
+  const { q = '', orden: ordenPedido, dir } = await searchParams
+  const orden = ORDENES.find((o) => o.v === ordenPedido)?.v ?? 'nombre'
+  const alReves = dir === 'inv'
   const supabase = await createClient()
 
-  const [{ data, error }, ctaRes] = await Promise.all([
+  const [{ data, error }, ctaRes, altasRes] = await Promise.all([
     supabase.from('v_clientes').select('*').order('nombre_contacto'),
     supabase.from('v_cuentas_corrientes').select('cliente_id, habilitada, saldo'),
+    // La vista no trae cuándo se dio de alta cada uno
+    supabase.from('clientes').select('id, created_at'),
   ])
+  if (altasRes.error) console.error('[clientes] altas', altasRes.error.message)
+  const altas = new Map(
+    ((altasRes.data ?? []) as { id: number; created_at: string }[]).map((x) => [
+      Number(x.id),
+      x.created_at,
+    ]),
+  )
   const cuentas = new Map(
     ((ctaRes.data ?? []) as { cliente_id: number; habilitada: boolean; saldo: number }[]).map(
       (x) => [Number(x.cliente_id), x],
@@ -42,13 +63,52 @@ export default async function Clientes({
   const todos = (data ?? []) as Fila[]
 
   const busqueda = paraBuscar(q)
-  const filas = busqueda
+  const encontrados = busqueda
     ? todos.filter((c) =>
         [c.nombre_contacto, c.email, c.whatsapp, c.instagram, c.ciudad]
           .filter(Boolean)
           .some((x) => paraBuscar(x).includes(busqueda)),
       )
     : todos
+
+  // Por qué número se ordena. null es "no aplica" —nunca compró, no debe— y va
+  // siempre al final, también al revés: si no, "hace más que no compran"
+  // empezaría por los que no compraron nunca.
+  const valorDe = (c: Fila): number | null => {
+    const positivo = (n: number) => (n > 0 ? n : null)
+    const momento = (iso: string | null | undefined) => (iso ? new Date(iso).getTime() : null)
+    switch (orden) {
+      case 'alta':
+        return momento(altas.get(Number(c.id)))
+      case 'ultimo':
+        return momento(c.ultimo_pedido)
+      case 'comprado':
+        return positivo(Number(c.comprado))
+      case 'deuda':
+        return positivo(Number(cuentas.get(Number(c.id))?.saldo ?? 0))
+      default:
+        return null
+    }
+  }
+  const filas = [...encontrados].sort((a, b) => {
+    const porNombre = compararNatural(a.nombre_contacto, b.nombre_contacto)
+    if (orden === 'nombre') return alReves ? -porNombre : porNombre
+    const va = valorDe(a)
+    const vb = valorDe(b)
+    if (va === vb) return porNombre
+    if (va === null) return 1
+    if (vb === null) return -1
+    return alReves ? va - vb : vb - va
+  })
+  const hayDeuda = [...cuentas.values()].some((x) => Number(x.saldo) > 0)
+  const enlaceOrden = (v: string, inv: boolean) => {
+    const p = new URLSearchParams()
+    if (q) p.set('q', q)
+    if (v !== 'nombre') p.set('orden', v)
+    if (inv) p.set('dir', 'inv')
+    const s = p.toString()
+    return `/panel/clientes${s ? `?${s}` : ''}`
+  }
 
   const sinWhatsapp = todos.filter((c) => !c.whatsapp)
   const tieneCelular = (c: Fila) => Boolean(c.whatsapp?.trim() || c.telefono?.trim())
@@ -82,9 +142,37 @@ export default async function Clientes({
       </section>
 
       <div className="flex flex-wrap items-center gap-3 rounded-lg border border-stone-200 bg-white px-4 py-3">
-        <BuscadorEnVivo valorInicial={q ?? ''} placeholder="Buscar por nombre, mail, WhatsApp…" />
+        <BuscadorEnVivo
+          valorInicial={q}
+          placeholder="Buscar por nombre, mail, WhatsApp…"
+          conservar={{ orden: orden === 'nombre' ? '' : orden, dir: alReves ? 'inv' : '' }}
+        />
         <div className="ml-auto">
           <BotonAgenda pendientes={paraAgendar} />
+        </div>
+        <div className="flex w-full flex-wrap items-center gap-1.5">
+          <span className="text-xs text-stone-500">Ordenar por</span>
+          {ORDENES.filter((o) => o.v !== 'deuda' || hayDeuda || orden === 'deuda').map((o) => {
+            const activo = o.v === orden
+            return (
+              <Link
+                key={o.v}
+                href={enlaceOrden(o.v, activo && !alReves)}
+                scroll={false}
+                aria-current={activo || undefined}
+                title={activo ? 'Tocá de nuevo para darlo vuelta' : undefined}
+                className={[
+                  'rounded-full border px-2.5 py-0.5 text-xs transition',
+                  activo
+                    ? 'border-stone-900 bg-stone-900 text-white'
+                    : 'border-stone-200 bg-white text-stone-600 hover:border-stone-400',
+                ].join(' ')}
+              >
+                {activo && alReves ? o.alReves : o.l}
+                {activo && ' ⇅'}
+              </Link>
+            )
+          })}
         </div>
       </div>
 
@@ -106,6 +194,7 @@ export default async function Clientes({
                     ? `${numero(Number(c.pedidos))} ${Number(c.pedidos) === 1 ? 'pedido' : 'pedidos'} · ${pesos(Number(c.comprado))}`
                     : 'sin pedidos'}
                   {c.ultimo_pedido && ` · último ${haceCuanto(c.ultimo_pedido)}`}
+                  {altas.has(Number(c.id)) && ` · alta ${haceCuanto(altas.get(Number(c.id)))}`}
                 </span>
 
                 {(() => {
