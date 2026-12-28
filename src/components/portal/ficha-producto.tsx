@@ -21,6 +21,7 @@ import {
   type Producto,
 } from '@/lib/vidriera'
 import { valorAtributo, valoresDe } from '@/lib/arbol-variantes'
+import { Foto } from '@/components/foto'
 import { Monograma } from '@/components/marca'
 import { ContadorCantidad } from '@/components/portal/contador-cantidad'
 import { CartelOferta, PrecioTachado } from '@/components/portal/precio-oferta'
@@ -153,10 +154,11 @@ export function FichaProducto({
         <div>
           <div className="aspect-square overflow-hidden rounded-xl border border-arena bg-crema-suave">
             {foto ? (
-              /* eslint-disable-next-line @next/next/no-img-element */
-              <img
+              <Foto
                 src={foto}
                 alt={v.nombre_corto ?? ficha.nombre}
+                sizes="(min-width: 640px) 320px, 100vw"
+                loading="eager"
                 className="h-full w-full bg-white object-contain"
               />
             ) : (
@@ -231,11 +233,10 @@ export function FichaProducto({
                       }
                     >
                       {mini ? (
-                        /* eslint-disable-next-line @next/next/no-img-element */
-                        <img
+                        <Foto
                           src={mini}
                           alt={corta}
-                          loading="lazy"
+                          sizes="96px"
                           className="h-full w-full bg-white object-contain"
                         />
                       ) : (
@@ -723,11 +724,10 @@ function Renglon({
         className="h-11 w-11 shrink-0 overflow-hidden rounded-md border border-arena bg-crema-suave"
       >
         {foto ? (
-          /* eslint-disable-next-line @next/next/no-img-element */
-          <img
+          <Foto
             src={foto}
             alt=""
-            loading="lazy"
+            sizes="44px"
             className="h-full w-full bg-white object-contain"
           />
         ) : (

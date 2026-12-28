@@ -21,6 +21,7 @@ import {
   type Unidad,
 } from '@/lib/unidades'
 import { valoresDe } from '@/lib/arbol-variantes'
+import { Foto, MEDIDA_TARJETA } from '@/components/foto'
 import { Monograma } from '@/components/marca'
 import { useCesta } from '@/components/portal/use-cesta'
 import { FichaProducto } from '@/components/portal/ficha-producto'
@@ -815,11 +816,10 @@ function TarjetaLinea({
       >
         <span className="relative block aspect-square overflow-hidden bg-white">
           {linea.foto ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
+            <Foto
               src={linea.foto}
               alt=""
-              loading="lazy"
+              sizes="(min-width: 1024px) 320px, (min-width: 640px) 33vw, 50vw"
               className="h-full w-full object-contain transition duration-700 group-hover:scale-105"
             />
           ) : (
@@ -1007,12 +1007,11 @@ function Tarjeta({
       >
         {foto ? (
           <>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
+            <Foto
               ref={img}
               src={foto}
               alt={ficha.nombre}
-              loading="lazy"
+              sizes={MEDIDA_TARJETA}
               onLoad={() => setCargada(true)}
               onError={() => setCargada(true)}
               className={[
@@ -1022,13 +1021,13 @@ function Tarjeta({
                 ficha.hayStock ? '' : 'grayscale-[40%]',
               ].join(' ')}
             />
+            {/* Se ve al pasar el mouse. En el celular no hay mouse: escondida, ni se baja. */}
             {otra && (
-              /* eslint-disable-next-line @next/next/no-img-element */
-              <img
+              <Foto
                 src={otra}
                 alt=""
-                loading="lazy"
-                className="absolute inset-0 h-full w-full bg-white object-contain opacity-0 transition duration-500 group-hover:opacity-100"
+                sizes={MEDIDA_TARJETA}
+                className="hidden [@media(hover:hover)]:block absolute inset-0 h-full w-full bg-white object-contain opacity-0 transition duration-500 group-hover:opacity-100"
               />
             )}
           </>

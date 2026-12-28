@@ -7,6 +7,8 @@ import {
   type EstadoNovedad,
 } from '@/app/(panel)/panel/promociones/acciones-novedades'
 import { CarruselAnuncios } from '@/components/portal/carrusel-anuncios'
+import { Foto } from '@/components/foto'
+import { achicarFoto } from '@/lib/achicar-foto'
 import { BUCKET, motivoArchivoInvalido, urlDeFoto } from '@/lib/imagenes'
 import { aAnuncio, rutaFotoNovedad, type Novedad } from '@/lib/novedades'
 import { createClient } from '@/lib/supabase/client'
@@ -314,17 +316,18 @@ function SubirFoto({
   const url = urlDeFoto(valor)
 
   async function alElegir(e: React.ChangeEvent<HTMLInputElement>) {
-    const f = e.target.files?.[0]
-    if (!f) return
+    const elegido = e.target.files?.[0]
+    if (!elegido) return
     setError(null)
-    const motivo = motivoArchivoInvalido(f)
-    if (motivo) {
-      setError(motivo)
-      e.target.value = ''
-      return
-    }
     setSubiendo(true)
     try {
+      // Las láminas ocupan todo el ancho: un poco más grandes que un producto.
+      const f = await achicarFoto(elegido, 1920)
+      const motivo = motivoArchivoInvalido(f)
+      if (motivo) {
+        setError(motivo)
+        return
+      }
       const path = rutaFotoNovedad(f.name, Date.now())
       const { error: eSubida } = await createClient()
         .storage.from(BUCKET)
@@ -344,10 +347,10 @@ function SubirFoto({
       <span className="mb-1 block font-medium">{etiqueta}</span>
       <div className="flex items-center gap-3">
         {url && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
+          <Foto
             src={url}
             alt=""
+            sizes="80px"
             className="h-14 w-20 rounded border border-stone-200 bg-stone-50 object-contain"
           />
         )}

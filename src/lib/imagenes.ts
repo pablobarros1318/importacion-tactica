@@ -27,6 +27,16 @@ export function urlDeFoto(path: string | null | undefined): string | null {
 }
 
 /**
+ * Si la VPS la puede achicar: las del bucket y las de `public/`. Una dirección
+ * de otro sitio se muestra tal cual (ver `remotePatterns` en next.config.ts).
+ */
+export function sePuedeAchicar(url: string): boolean {
+  if (url.startsWith('/')) return true
+  const base = (process.env.NEXT_PUBLIC_SUPABASE_URL ?? '').replace(/\/+$/, '')
+  return !!base && url.startsWith(`${base}/storage/v1/object/public/${BUCKET}/`)
+}
+
+/**
  * Nombre de archivo para una foto nueva. Lleva el SKU adelante para que el
  * bucket se pueda mirar y entender sin consultar la base, y un sufijo de
  * tiempo para que volver a subir una foto no pise la anterior mientras la

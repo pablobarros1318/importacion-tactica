@@ -2,6 +2,9 @@
 
 import { Fragment, useId, useRef, useState } from 'react'
 import type { Anuncio } from '@/lib/anuncios'
+import { getImageProps } from 'next/image'
+import { Foto } from '@/components/foto'
+import { sePuedeAchicar } from '@/lib/imagenes'
 import { Destello, Monograma } from '@/components/marca'
 import { retrasoDe, useRevelar } from '@/components/portal/revelar'
 
@@ -398,10 +401,10 @@ function LaminaCompacta({ a }: { a: Extract<Anuncio, { tipo: 'texto' }> }) {
         {(a.foto || a.boton) && (
           <div className="flex shrink-0 items-center gap-6">
             {a.foto && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
+              <Foto
                 src={a.foto}
                 alt={a.fotoAlt ?? ''}
+                sizes="384px"
                 className="sube hidden h-36 w-auto object-contain drop-shadow-[0_14px_18px_rgba(35,38,44,0.15)] md:block lg:h-52"
                 style={retrasoDe(250)}
               />
@@ -443,10 +446,10 @@ function FotoLamina({ src, alt, claro }: { src: string; alt: string; claro: bool
         ].join(' ')}
       />
       <div className="sube relative" style={retrasoDe(250)}>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
+        <Foto
           src={src}
           alt={alt}
+          sizes="(min-width: 1024px) 512px, (min-width: 448px) 448px, 100vw"
           className="h-auto w-full object-contain drop-shadow-[0_20px_25px_rgba(35,38,44,0.12)]"
         />
       </div>
@@ -528,13 +531,26 @@ function LaminaImagen({
   activa: boolean
   compacto: boolean
 }) {
+  // Dos fotos distintas según el ancho: <picture>, con las medidas de next/image.
+  const props = (src: string) =>
+    getImageProps({
+      src,
+      alt: a.alt,
+      sizes: '100vw',
+      width: 1920,
+      height: 1080,
+      loading: activa ? 'eager' : 'lazy',
+      unoptimized: !sePuedeAchicar(src),
+    }).props
+  const movil = a.srcMovil ? props(a.srcMovil) : null
   const foto = (
     <picture>
-      {a.srcMovil && <source media="(max-width: 640px)" srcSet={a.srcMovil} />}
+      {movil && (
+        <source media="(max-width: 640px)" srcSet={movil.srcSet ?? movil.src} sizes="100vw" />
+      )}
       <img
-        src={a.src}
+        {...props(a.src)}
         alt={a.alt}
-        loading={activa ? 'eager' : 'lazy'}
         className="acerca h-full w-full object-cover"
       />
     </picture>

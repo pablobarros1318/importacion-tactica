@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import { Foto, MEDIDA_TARJETA } from '@/components/foto'
 import { Monograma } from '@/components/marca'
 import { retrasoDe, useRevelar } from '@/components/portal/revelar'
 import { VerPrecio, useSinPrecios } from '@/components/portal/sin-precios'
@@ -77,11 +78,10 @@ export function TarjetaPromo({
         ].join(' ')}
       >
         {foto ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
+          <Foto
             src={foto}
             alt=""
-            loading="lazy"
+            sizes={MEDIDA_TARJETA}
             className={[
               'h-full w-full object-contain transition duration-700 group-hover:scale-105',
               vista.hayStock ? '' : 'grayscale-[40%]',
@@ -351,7 +351,7 @@ function Componente({
     const o = c.opciones[0]
     return (
       <div className="flex items-center gap-3">
-        <Foto p={o} />
+        <Miniatura p={o} />
         <p className="min-w-0 flex-1 text-sm text-tinta">
           <strong className="tabular-nums">{numero(total)}</strong> × {o.nombre_corto ?? o.producto}
         </p>
@@ -382,7 +382,7 @@ function Componente({
           const n = elegidos[o.sku] ?? 0
           return (
             <li key={o.sku} className="flex items-center gap-3">
-              <Foto p={o} />
+              <Miniatura p={o} />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm text-tinta">{o.nombre_corto ?? o.producto}</p>
                 {!o.hay_stock ? (
@@ -416,13 +416,12 @@ function Componente({
   )
 }
 
-function Foto({ p }: { p: { foto: string | null } }) {
+function Miniatura({ p }: { p: { foto: string | null } }) {
   const url = urlDeFoto(p.foto)
   return (
     <span className="h-11 w-11 shrink-0 overflow-hidden rounded-md border border-arena bg-white">
       {url ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={url} alt="" className="h-full w-full object-contain" />
+        <Foto src={url} alt="" sizes="44px" className="h-full w-full object-contain" />
       ) : (
         <span className="flex h-full w-full items-center justify-center">
           <Monograma size={20} className="opacity-25" />

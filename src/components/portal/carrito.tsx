@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { hacerPedido, type EstadoPortal } from '@/app/(portal)/portal/acciones'
 import { CamposEnvioPedido, type DomicilioGuardado } from '@/components/clientes/campos-cliente'
+import { Foto } from '@/components/foto'
 import { Destello, Monograma } from '@/components/marca'
 import { ContadorCantidad } from '@/components/portal/contador-cantidad'
 import {
@@ -191,8 +192,7 @@ export function Carrito({
                     className="h-20 w-20 shrink-0 overflow-hidden rounded-lg border border-arena bg-crema-suave"
                   >
                     {foto ? (
-                      /* eslint-disable-next-line @next/next/no-img-element */
-                      <img src={foto} alt="" className="h-full w-full bg-white object-contain" />
+                      <Foto src={foto} alt="" sizes="80px" className="h-full w-full bg-white object-contain" />
                     ) : (
                       <span className="flex h-full w-full items-center justify-center">
                         <Monograma size={32} className="opacity-25" />
@@ -430,8 +430,7 @@ function RenglonPromo({ l, cambiar }: { l: LineaPromo; cambiar: () => void }) {
     <li data-promo={promo.id} className="flex gap-3 p-3 sm:gap-4 sm:p-4">
       <span className="relative h-20 w-20 shrink-0 overflow-hidden rounded-lg border border-arena bg-white">
         {foto ? (
-          /* eslint-disable-next-line @next/next/no-img-element */
-          <img src={foto} alt="" className="h-full w-full object-contain" />
+          <Foto src={foto} alt="" sizes="80px" className="h-full w-full object-contain" />
         ) : (
           <span className="flex h-full w-full items-center justify-center">
             <Monograma size={32} className="opacity-25" />

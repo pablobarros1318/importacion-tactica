@@ -3,6 +3,7 @@ import {
   borrarNovedad,
   cambiarNovedadActiva,
 } from '@/app/(panel)/panel/promociones/acciones-novedades'
+import { Foto } from '@/components/foto'
 import { FormNovedad } from '@/components/promociones/form-novedad'
 import { urlDeFoto } from '@/lib/imagenes'
 import { COLUMNAS_NOVEDAD, normalizarNovedades, type Novedad } from '@/lib/novedades'
@@ -141,8 +142,7 @@ export function SeccionNovedades({
                   ].join(' ')}
                 >
                   {miniatura ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={miniatura} alt="" className="h-full w-full object-contain" />
+                    <Foto src={miniatura} alt="" sizes="80px" className="h-full w-full object-contain" />
                   ) : (
                     <span className="text-[10px] uppercase tracking-wide text-amber-400">Texto</span>
                   )}

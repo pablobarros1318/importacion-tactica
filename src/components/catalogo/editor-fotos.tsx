@@ -1,6 +1,8 @@
 'use client'
 
 import { useRef, useState, useTransition } from 'react'
+import { Foto } from '@/components/foto'
+import { achicarFoto } from '@/lib/achicar-foto'
 import { createClient } from '@/lib/supabase/client'
 import {
   BUCKET,
@@ -80,7 +82,8 @@ export function EditorFotos({
     try {
       const supabase = createClient()
 
-      for (const archivo of archivos) {
+      for (const elegido of archivos) {
+        const archivo = await achicarFoto(elegido)
         const motivo = motivoArchivoInvalido(archivo)
         if (motivo) {
           setError(`${archivo.name}: ${motivo}`)
@@ -132,13 +135,10 @@ export function EditorFotos({
           {fotos.map((f, i) => (
             <li key={f.id} className="w-28">
               <div className="relative overflow-hidden rounded-md border border-stone-200 bg-white">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
+                <Foto
                   src={urlDeFoto(f.path) ?? ''}
                   alt={f.alt ?? ''}
-                  width={112}
-                  height={112}
-                  loading="lazy"
+                  sizes="112px"
                   className="aspect-square w-full object-contain"
                 />
                 {i === 0 && (
