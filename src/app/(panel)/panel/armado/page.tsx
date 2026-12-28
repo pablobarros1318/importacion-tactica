@@ -7,6 +7,7 @@ import { FormArmar, type Armable, type Insumo, type Embarque } from '@/component
 import { FormDesarmar, type Desarmable } from '@/components/armado/form-desarmar'
 import { CerrarOrden } from '@/components/armado/cerrar-orden'
 import { EmpaqueArmado } from '@/components/armado/empaque-armado'
+import { FormPacks, type Empacable } from '@/components/armado/form-packs'
 import {
   llevaPacks,
   packsDeJson,
@@ -277,10 +278,14 @@ export default async function Armado({
   // el panel de "conviene armar" y el desplegable del formulario.
   const conArmadas = compuestos.filter((c) => Number(c.armado_fisico) > 0)
   const escondidos = compuestos.length - conArmadas.length
-  // Los simples no se arman, pero lo que hay se puede cerrar en packs
-  const simples = disp.filter(
+  // Los simples no se arman, pero lo que hay se puede cerrar en packs. Se eligen
+  // en el formulario; la tabla muestra sólo los que ya tienen alguno cerrado.
+  const simplesConStock = disp.filter(
     (d) =>
       !d.es_compuesto && Number(d.armado_fisico) > 0 && tamaniosDe.has(Number(d.variante_id)),
+  )
+  const simples = simplesConStock.filter(
+    (d) => (packsDe.get(Number(d.variante_id))?.packs.length ?? 0) > 0,
   )
 
   // ---------------------------------------------------------------- filtros -
@@ -393,6 +398,27 @@ export default async function Armado({
     })
   }
 
+  const empacables: Empacable[] = simplesConStock.map((c) => {
+    const vid = Number(c.variante_id)
+    const { packs, sueltas } = empaqueDe(c)
+    return {
+      variante_id: vid,
+      sku: c.sku,
+      producto: c.nombre_corto ?? c.producto,
+      packs,
+      packsLibres: errApartados
+        ? packs
+        : packs.map((p) => ({
+            tamanio: p.tamanio,
+            packs: Math.max(libresDe.get(c.sku)?.get(p.tamanio) ?? 0, 0),
+          })),
+      sueltas,
+      sueltasLibres: repartir(c).libre.sueltas,
+      tamanios: tamaniosDe.get(vid) ?? [],
+      medida: medidaDe.get(vid) ?? {},
+    }
+  })
+
   // De qué pedidos son las reservas que todavía no tienen packs elegidos. Sólo
   // se busca si hay algún aviso para mostrar.
   const conAviso = [...conArmadas, ...simples].filter((c) => repartir(c).sinElegir > 0)
@@ -489,11 +515,10 @@ export default async function Armado({
                 )}
               </summary>
               <div className="mt-2">
-                {Number(c.reservado) > 0 && (
-                  <p className="mb-1 text-xs text-stone-500">
-                    Acá va todo lo que hay, también lo comprometido.
-                  </p>
-                )}
+                <p className="mb-1 text-xs text-stone-500">
+                  Para corregir: poné cuántos packs hay en total
+                  {Number(c.reservado) > 0 && ', también los comprometidos'}.
+                </p>
                 <EmpaqueArmado
                   key={JSON.stringify(emp.packs)}
                   sedeId={Number(sede.id)}
@@ -584,6 +609,8 @@ export default async function Armado({
         armables={armables}
         embarques={embarques}
       />
+
+      <FormPacks sedeId={Number(sede.id)} empacables={empacables} />
 
       {queArmar.length > 0 && (
         <section className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3">
@@ -752,10 +779,10 @@ export default async function Armado({
       {simplesVisibles.length > 0 && (
         <section className="overflow-hidden rounded-lg border border-stone-200 bg-white">
           <div className="border-b border-stone-100 px-4 py-3">
-            <h2 className="font-medium">Packs de productos simples</h2>
+            <h2 className="font-medium">Simples cerrados en packs</h2>
             <p className="mt-0.5 text-xs text-stone-500">
-              Tocá «Cerrar en packs», o los packs que ya tiene, para decir cuántos hay de
-              cada tamaño. El stock no cambia: sólo cómo está agrupado.
+              Para sumar packs usá el formulario de arriba. Si el número está mal, tocá los
+              packs y corregí el total.
             </p>
           </div>
           <div className="overflow-x-auto">

@@ -190,7 +190,11 @@ por ejemplo, *1 × 100 · 2 × 50 · 30 sueltas*, y desde ahí se corrige (abrir
 pack de 100 en dos de 50, cerrar sueltas en un pack).
 
 Los **simples** también se cierran en packs: al cargar stock o en *Packs de
-productos simples*, en Armado. No gastan insumos. Los insumos no llevan packs.
+productos simples*, en Armado. Ahí se busca el producto y se escriben sólo los
+packs recién hechos (*48 más*): se suman a los que había y muestra cómo queda.
+También sirve para anotar los que se abrieron. La tabla *Simples cerrados en
+packs* lista los que ya tienen, y tocándolos se corrige el total. No gastan
+insumos. Los insumos no llevan packs.
 Requiere haber corrido `supabase/packs-en-simples.sql`.
 
 Lo que va **por peso** (los acoples) también, con el tamaño en gramos enteros:

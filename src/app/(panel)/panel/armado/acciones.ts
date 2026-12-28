@@ -167,6 +167,50 @@ export async function ajustarPacks(
   return { ok: 'Listo.' }
 }
 
+/**
+ * Sumar packs recién cerrados a los que ya había, o descontar los que se
+ * abrieron. Llega la diferencia y no el total: suma la base, sobre lo que haya
+ * en ese momento.
+ */
+export async function moverPacks(
+  _prev: EstadoArmado,
+  formData: FormData,
+): Promise<EstadoArmado> {
+  await requireAdmin()
+
+  const sede_id = Number(formData.get('sede_id'))
+  const variante_id = Number(formData.get('variante_id'))
+  const tamanio = Number(formData.get('tamanio'))
+  const cantidad = Number(formData.get('cantidad'))
+  const abrir = formData.get('modo') === 'abrir'
+
+  if (!sede_id || !variante_id) return { error: 'Elegí el producto.' }
+  if (!Number.isInteger(tamanio) || tamanio < 2) return { error: 'Elegí el tamaño del pack.' }
+  if (!Number.isInteger(cantidad) || cantidad < 1) return { error: 'Poné cuántos packs.' }
+
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('fn_ajustar_packs', {
+    p_sede_id: sede_id,
+    p_variante_id: variante_id,
+    p_packs: { [tamanio]: abrir ? -cantidad : cantidad },
+    p_absoluto: false,
+  })
+
+  if (error) {
+    loguear('moverPacks', error)
+    return { error: error.message }
+  }
+
+  revalidatePath('/panel/armado')
+  revalidatePath('/panel/stock')
+  const uno = cantidad === 1
+  return {
+    ok:
+      `Listo: ${enPacks(cantidad, tamanio)} ` +
+      (abrir ? (uno ? 'abierto.' : 'abiertos.') : uno ? 'sumado.' : 'sumados.'),
+  }
+}
+
 /** Dejar anotado algo para armar después. */
 export async function planificarArmado(
   _prev: EstadoArmado,
