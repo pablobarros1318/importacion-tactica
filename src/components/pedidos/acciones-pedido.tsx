@@ -117,6 +117,9 @@ export function AccionesPedido({
   proveedorEnvio = null,
   saldo = 0,
   pagoParcial = 0,
+  sedes,
+  sedeInicial,
+  sedeActual,
 }: {
   pedidoId: number
   estado: string
@@ -130,8 +133,15 @@ export function AccionesPedido({
   saldo?: number
   /** Lo que ya entró (seña o pagos parciales). */
   pagoParcial?: number
+  sedes: { id: number; nombre: string }[]
+  /** La que se propone al confirmar: donde está parado el admin. */
+  sedeInicial: number
+  /** La que tiene el pedido ahora. */
+  sedeActual: number
 }) {
   const [res, accion, pendiente] = useActionState(cambiarEstado, inicial)
+  const [sede, setSede] = useState(sedeInicial)
+  const nombreDe = (id: number) => sedes.find((s) => s.id === id)?.nombre ?? '—'
   const opciones = pasosDe(estado, esEnvio)
   const explica = queHace(estado, esEnvio, aArmar)
 
@@ -150,6 +160,35 @@ export function AccionesPedido({
       {opciones.length > 0 && (
         <form action={accion} className="flex flex-wrap items-center gap-2">
           <input type="hidden" name="pedido_id" value={pedidoId} />
+
+          {estado === 'pendiente' && (
+            <div className="w-full text-sm">
+              <label className="block w-full sm:w-56">
+                <span className="mb-1 block text-xs text-stone-500">¿De qué sede sale?</span>
+                {/* El valor viaja en el campo oculto: React limpia los select
+                    al enviar el formulario y volvería a mostrar la primera. */}
+                <input type="hidden" name="sede_id" value={sede} />
+                <select
+                  key={String(pendiente)}
+                  value={String(sede)}
+                  disabled={pendiente}
+                  onChange={(e) => setSede(Number(e.target.value))}
+                  className="w-full rounded-md border border-stone-300 px-2.5 py-1.5 text-sm font-medium outline-none focus:border-stone-900"
+                >
+                  {sedes.map((s) => (
+                    <option key={s.id} value={String(s.id)}>
+                      {s.nombre}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {sede !== sedeActual && (
+                <span className="mt-1 block text-xs text-amber-700">
+                  Está cargado en {nombreDe(sedeActual)}: al confirmar pasa a {nombreDe(sede)}.
+                </span>
+              )}
+            </div>
+          )}
 
           {pideSeguimiento && (
             <label className="mr-1 w-full self-start text-sm sm:w-52">
@@ -193,7 +232,7 @@ export function AccionesPedido({
                   : 'border border-stone-300 hover:bg-stone-50',
               ].join(' ')}
             >
-              {o.label}
+              {o.estado === 'confirmado' ? `Confirmar desde ${nombreDe(sede)}` : o.label}
             </button>
           ))}
 
@@ -855,29 +894,18 @@ export function FormSede({
   sedeId,
   sedes,
   sedeActiva,
-  editable,
+  retira,
 }: {
   pedidoId: number
   sedeId: number
   sedes: { id: number; nombre: string }[]
   /** La sede en la que está parado el admin ahora mismo. */
   sedeActiva: number | null
-  editable: boolean
+  /** El cliente lo pasa a buscar: hay que avisarle si cambia. */
+  retira: boolean
 }) {
   const [res, accion, pendiente] = useActionState(cambiarSede, inicial)
-  const actual = sedes.find((s) => s.id === sedeId)
   const mia = sedes.find((s) => s.id === sedeActiva)
-
-  if (!editable) {
-    return (
-      <p className="text-sm text-stone-600">
-        Sale de <strong className="font-medium">{actual?.nombre ?? '—'}</strong>.
-        <span className="ml-1 text-xs text-stone-500">
-          Ya reservó stock ahí: para moverlo hay que volverlo a pendiente.
-        </span>
-      </p>
-    )
-  }
 
   return (
     <form action={accion} className="space-y-2">
@@ -888,6 +916,8 @@ export function FormSede({
             ¿De qué sede sale el stock?
           </span>
           <select
+            // Se rehace al terminar: así muestra siempre la sede que quedó.
+            key={`${sedeId}-${pendiente}`}
             name="sede_id"
             defaultValue={String(sedeId)}
             className="w-56 rounded-md border border-stone-300 px-2.5 py-1.5 text-sm outline-none focus:border-stone-900"
@@ -905,13 +935,18 @@ export function FormSede({
           disabled={pendiente}
           className="mb-0.5 rounded-md border border-stone-300 px-3 py-1.5 text-sm font-medium hover:bg-stone-50 disabled:opacity-60"
         >
-          {pendiente ? 'Guardando…' : 'Guardar la sede'}
+          {pendiente ? 'Cambiando…' : 'Cambiar la sede'}
         </button>
       </div>
 
-      {/* Un pedido que entró por la web nace en la central. Si quien lo está
-          mirando está parado en otra sede, lo más probable es que salga de la
-          suya: se le deja el atajo en vez de hacerlo buscar en la lista. */}
+      <p className="text-xs text-stone-500">
+        Al cambiarla, el stock apartado y los armados pendientes pasan a la otra sede. Si allá no
+        alcanza, no cambia nada. Los packs elegidos hay que elegirlos de nuevo.
+        {retira && ' El cliente lo retira: avisale si cambia el lugar.'}
+      </p>
+
+      {/* Si quien lo está mirando está parado en otra sede, lo más probable es
+          que salga de la suya: se le deja el atajo. */}
       {mia && mia.id !== sedeId && (
         <button
           type="submit"

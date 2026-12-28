@@ -368,6 +368,22 @@ export async function cambiarEstado(
     }
   }
 
+  // Al confirmar viaja la sede que se ve al lado del botón. Va primero porque
+  // confirmar reserva el stock en la sede que tenga el pedido.
+  const sede_id = Number(formData.get('sede_id'))
+  let sede = ''
+  if (estado === 'confirmado' && sede_id) {
+    const { data, error: errSede } = await supabase.rpc('fn_cambiar_sede_pedido', {
+      p_pedido_id: pedido_id,
+      p_sede_id: sede_id,
+    })
+    if (errSede) {
+      loguear('cambiarEstado, sede', errSede)
+      return { error: cantidadesLegibles(errSede.message), valores }
+    }
+    sede = String(data ?? '')
+  }
+
   const { error } = await supabase.rpc('fn_cambiar_estado_pedido', {
     p_pedido_id: pedido_id,
     p_estado: estado,
@@ -377,9 +393,17 @@ export async function cambiarEstado(
 
   if (error) {
     loguear('cambiarEstado', error)
+    // La sede sí pudo haber cambiado: que la ficha muestre la que quedó.
+    if (sede) {
+      revalidatePath(`/panel/pedidos/${pedido_id}`)
+      revalidatePath('/panel/pedidos')
+    }
     // Al confirmar, lo que frena es el stock y el mensaje trae cantidades crudas.
     return {
-      error: estado === 'confirmado' ? cantidadesLegibles(error.message) : error.message,
+      error:
+        estado === 'confirmado'
+          ? `${sede ? `No se pudo confirmar desde ${sede}. ` : ''}${cantidadesLegibles(error.message)}`
+          : error.message,
       valores,
     }
   }
@@ -393,7 +417,7 @@ export async function cambiarEstado(
   revalidatePath('/panel/armado')
   revalidatePath('/panel/cuentas', 'layout')
   const aviso = await avisarPorMail(supabase, pedido_id, 'estado')
-  return { ok: `El pedido pasó a ${estado}.${armado}${aviso}` }
+  return { ok: `El pedido pasó a ${estado}${sede ? ` y sale de ${sede}` : ''}.${armado}${aviso}` }
 }
 
 /** Devuelve el problema, o null si se guardó. */
@@ -986,7 +1010,9 @@ export async function eliminarPedido(
 }
 
 /**
- * De qué sede sale el pedido.
+ * De qué sede sale el pedido. Se puede hasta que sale: si ya estaba confirmado,
+ * la base pasa la reserva y los armados de una sede a la otra
+ * (supabase/cambiar-sede-confirmado.sql).
  *
  * El botón de atajo manda `sede_id` como valor propio del submit, así que hay
  * dos campos con ese nombre en el mismo formulario: el del desplegable y el
@@ -1012,12 +1038,15 @@ export async function cambiarSede(
 
   if (error) {
     loguear('cambiarSede', error)
-    return { error: error.message }
+    return { error: cantidadesLegibles(error.message) }
   }
 
   stockCambio()
   revalidatePath(`/panel/pedidos/${pedido_id}`)
   revalidatePath('/panel/pedidos')
+  revalidatePath('/panel/stock')
+  revalidatePath('/panel/armado')
+  revalidatePath('/panel/reportes/gastos')
   return { ok: `El pedido sale de ${data}.` }
 }
 

@@ -319,6 +319,15 @@ export default async function DetallePedido({
     )
     .map((s) => ({ id: Number(s.id), nombre: s.nombre }))
 
+  // Se confirma desde donde está parado el admin, no desde donde entró el
+  // pedido: los de la web nacen todos en la central.
+  const sedeParaConfirmar =
+    p.canal !== 'mercadolibre' &&
+    sedeActiva &&
+    opcionesSede.some((s) => s.id === Number(sedeActiva.id))
+      ? Number(sedeActiva.id)
+      : Number(p.sede_id)
+
   const editable = p.estado === 'pendiente'
   const pagado = p.estado_pago === 'pagado'
   // Para el flujo, un pedido a cuenta es como uno pagado: puede salir.
@@ -625,6 +634,11 @@ export default async function DetallePedido({
 
       <section className="space-y-4 rounded-lg border border-stone-200 bg-white px-4 py-4">
         <AccionesPedido
+          // Si cambia de sede arriba, la propuesta para confirmar lo sigue.
+          key={Number(sedeActiva?.id ?? 0)}
+          sedes={opcionesSede}
+          sedeInicial={sedeParaConfirmar}
+          sedeActual={Number(p.sede_id)}
           pedidoId={pedidoId}
           estado={p.estado}
           pagado={resuelto}
@@ -636,16 +650,16 @@ export default async function DetallePedido({
           pagoParcial={yaPagado}
         />
 
-        {/* De qué sede sale. Va acá arriba porque se decide antes de
-            confirmar: después el stock ya quedó apartado en una sede. */}
-        {p.estado !== 'cancelado' && p.entregado_at == null && (
+        {/* De qué sede sale. Mientras está pendiente se elige al lado del
+            botón de confirmar; después se corrige acá, hasta que sale. */}
+        {!editable && p.estado !== 'cancelado' && p.entregado_at == null && (
           <div className="border-t border-stone-100 pt-3">
             <FormSede
               pedidoId={pedidoId}
               sedeId={Number(p.sede_id)}
               sedes={opcionesSede}
               sedeActiva={sedeActiva ? Number(sedeActiva.id) : null}
-              editable={!p.stock_reservado}
+              retira={entrega === 'retira'}
             />
           </div>
         )}
