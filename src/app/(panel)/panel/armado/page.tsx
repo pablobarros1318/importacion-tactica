@@ -279,7 +279,8 @@ export default async function Armado({
   const conArmadas = compuestos.filter((c) => Number(c.armado_fisico) > 0)
   const escondidos = compuestos.length - conArmadas.length
   // Los simples no se arman, pero lo que hay se puede cerrar en packs. Se eligen
-  // en el formulario; la tabla muestra sólo los que ya tienen alguno cerrado.
+  // en el formulario; la tabla muestra los que ya tienen alguno cerrado y,
+  // buscando o filtrando, también los que tienen stock y todavía ninguno.
   const simplesConStock = disp.filter(
     (d) =>
       !d.es_compuesto && Number(d.armado_fisico) > 0 && tamaniosDe.has(Number(d.variante_id)),
@@ -329,7 +330,7 @@ export default async function Armado({
   const catDe = (d: Disponibilidad) => datosDe.get(Number(d.variante_id))?.categoria ?? null
   const capDe = (d: Disponibilidad) => datosDe.get(Number(d.variante_id))?.capacidad ?? ''
 
-  const enTablas = [...conArmadas, ...simples]
+  const enTablas = [...conArmadas, ...simplesConStock]
   const deLaClase = enTablas.filter(
     (d) => !clase || (clase === 'armado' ? d.es_compuesto : !d.es_compuesto),
   )
@@ -347,7 +348,8 @@ export default async function Armado({
   })
   const filtradas = antesDeCapacidad.filter((d) => !cap || capDe(d) === cap)
   const armadasVisibles = filtradas.filter((d) => d.es_compuesto)
-  const simplesVisibles = filtradas.filter((d) => !d.es_compuesto)
+  const hayFiltros = !!(q || clase || cat || cap)
+  const simplesVisibles = hayFiltros ? filtradas.filter((d) => !d.es_compuesto) : simples
 
   const capacidades = [...new Set([...antesDeCapacidad.map(capDe), cap].filter(Boolean))].sort(
     (a, b) => a.localeCompare(b, 'es', { numeric: true }),
@@ -365,7 +367,6 @@ export default async function Armado({
     }))
     .filter((n) => n.opciones.length > 0)
 
-  const hayFiltros = !!(q || clase || cat || cap)
   const actuales = { clase, cat: cat ? String(cat) : '', cap }
   const filtro = (cambios: Record<string, string>) => {
     const p = new URLSearchParams()
@@ -779,10 +780,13 @@ export default async function Armado({
       {simplesVisibles.length > 0 && (
         <section className="overflow-hidden rounded-lg border border-stone-200 bg-white">
           <div className="border-b border-stone-100 px-4 py-3">
-            <h2 className="font-medium">Simples cerrados en packs</h2>
+            <h2 className="font-medium">
+              {hayFiltros ? 'Productos simples' : 'Simples cerrados en packs'}
+            </h2>
             <p className="mt-0.5 text-xs text-stone-500">
               Para sumar packs usá el formulario de arriba. Si el número está mal, tocá los
               packs y corregí el total.
+              {!hayFiltros && ' Los que todavía no tienen packs aparecen al buscar o filtrar.'}
             </p>
           </div>
           <div className="overflow-x-auto">

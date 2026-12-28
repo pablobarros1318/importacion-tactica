@@ -193,7 +193,8 @@ Los **simples** también se cierran en packs: al cargar stock o en *Packs de
 productos simples*, en Armado. Ahí se busca el producto y se escriben sólo los
 packs recién hechos (*48 más*): se suman a los que había y muestra cómo queda.
 También sirve para anotar los que se abrieron. La tabla *Simples cerrados en
-packs* lista los que ya tienen, y tocándolos se corrige el total. No gastan
+packs* lista los que ya tienen, y tocándolos se corrige el total. Al buscar o
+filtrar aparecen también los que tienen stock y ningún pack cerrado. No gastan
 insumos. Los insumos no llevan packs.
 Requiere haber corrido `supabase/packs-en-simples.sql`.
 
