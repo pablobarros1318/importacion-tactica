@@ -43,6 +43,31 @@ export async function guardarCliente(
   return { ok: id ? 'Cliente actualizado.' : `${datos.nombre} ${datos.apellido} agregado.` }
 }
 
+export type EstadoJuntar = { error?: string; ok?: string }
+
+/** Junta una ficha cargada a mano con la de quien se registró en la web. */
+export async function juntarClientes(
+  _prev: EstadoJuntar,
+  formData: FormData,
+): Promise<EstadoJuntar> {
+  await requireAdmin()
+  const manual = Number(formData.get('manual_id'))
+  const web = Number(formData.get('web_id'))
+  if (!manual || !web) return { error: 'Falta elegir las fichas.' }
+
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('fn_panel_fusionar', { p_manual: manual, p_web: web })
+  if (error) {
+    console.error('[clientes] juntarClientes —', error.message)
+    return { error: error.message }
+  }
+
+  revalidatePath('/panel/clientes')
+  revalidatePath('/panel/pedidos')
+  revalidatePath('/panel/cuentas')
+  return { ok: `Listo: ${data}` }
+}
+
 export type EstadoAgenda = {
   error?: string
   ok?: string

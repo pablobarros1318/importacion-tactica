@@ -75,6 +75,14 @@ export default async function Pedidos({
     ((pagData ?? []) as { id: number; pagado: number }[]).map((x) => [Number(x.id), Number(x.pagado)]),
   )
 
+  // El regalo a los primeros 100: se asigna al confirmar
+  // (supabase/regalo-primeros-100.sql).
+  const { data: regData, error: regError } = await supabase.rpc('fn_panel_regalos')
+  if (regError) console.error('[pedidos] regalos', regError.message)
+  const regalos = (regData ?? []) as { pedido_id: number; asignado: boolean }[]
+  const regaloDe = new Map(regalos.map((x) => [Number(x.pedido_id), x.asignado]))
+  const regalosDados = regalos.filter((x) => x.asignado).length
+
   const abiertos = todos.filter(
     (p) => !['entregado', 'cancelado'].includes(p.estado),
   )
@@ -94,6 +102,7 @@ export default async function Pedidos({
           <p className="mt-1 text-sm text-stone-500">
             {numero(abiertos.length)} {abiertos.length === 1 ? 'abierto' : 'abiertos'} ·{' '}
             {pesos(abiertos.reduce((a, p) => a + Number(p.total), 0))} en juego
+            {!regError && ` · ${numero(regalosDados)} de 100 regalos asignados`}
           </p>
         </div>
         <Link
@@ -193,6 +202,17 @@ export default async function Pedidos({
                     {Number(p.a_armar) > 0 && (
                       <span className="ml-1 rounded-full bg-amber-50 px-2 py-0.5 text-xs text-amber-700">
                         {numero(Number(p.a_armar))} a armar
+                      </span>
+                    )}
+                    {regaloDe.has(Number(p.id)) && (
+                      <span
+                        className={`ml-1 rounded-full px-2 py-0.5 text-xs ${
+                          regaloDe.get(Number(p.id))
+                            ? 'bg-pink-100 text-pink-800'
+                            : 'border border-dashed border-pink-300 text-pink-700'
+                        }`}
+                      >
+                        {regaloDe.get(Number(p.id)) ? '🎁 gana regalo' : 'regalo si se confirma'}
                       </span>
                     )}
                   </td>

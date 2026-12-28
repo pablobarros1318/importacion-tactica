@@ -5,6 +5,7 @@ import { numero, pesos, haceCuanto } from '@/lib/format'
 import { FormCliente, type Cliente } from '@/components/pedidos/form-cliente'
 import { BuscadorEnVivo } from '@/components/buscador-en-vivo'
 import { BotonAgenda } from '@/components/clientes/boton-agenda'
+import { PosiblesDuplicados, type Duplicado } from '@/components/clientes/posibles-duplicados'
 import { marcarAgendado } from './acciones'
 import { paraBuscar } from '@/lib/buscar'
 import { compararNatural } from '@/lib/orden'
@@ -40,13 +41,16 @@ export default async function Clientes({
   const alReves = dir === 'inv'
   const supabase = await createClient()
 
-  const [{ data, error }, ctaRes, altasRes] = await Promise.all([
+  const [{ data, error }, ctaRes, altasRes, dupRes] = await Promise.all([
     supabase.from('v_clientes').select('*').order('nombre_contacto'),
     supabase.from('v_cuentas_corrientes').select('cliente_id, habilitada, saldo'),
     // La vista no trae cuándo se dio de alta cada uno
     supabase.from('clientes').select('id, created_at'),
+    // Existe recién después de supabase/regalo-primeros-100.sql
+    supabase.rpc('fn_panel_duplicados'),
   ])
   if (altasRes.error) console.error('[clientes] altas', altasRes.error.message)
+  if (dupRes.error) console.error('[clientes] duplicados', dupRes.error.message)
   const altas = new Map(
     ((altasRes.data ?? []) as { id: number; created_at: string }[]).map((x) => [
       Number(x.id),
@@ -123,6 +127,8 @@ export default async function Clientes({
           que habilita los botones para escribirles desde cada pedido.
         </p>
       </div>
+
+      <PosiblesDuplicados pares={(dupRes.data ?? []) as Duplicado[]} />
 
       {sinWhatsapp.length > 0 && (
         <p className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">

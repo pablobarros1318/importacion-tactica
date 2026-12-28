@@ -166,7 +166,7 @@ export default async function DetallePedido({
 
   // Cuenta corriente: si este pedido está a cuenta, y si el cliente tiene
   // cuenta (con su saldo). Va aparte de v_pedidos para no tocar esa vista.
-  const [ctaPedRes, ctaCliRes, pagosRes, provRes, domRes, acuerdoRes, compRes] = await Promise.all([
+  const [ctaPedRes, ctaCliRes, pagosRes, provRes, domRes, acuerdoRes, compRes, regRes] = await Promise.all([
     supabase
       .from('v_cuenta_pedidos')
       .select('monto, pendiente, a_cuenta_at')
@@ -219,6 +219,8 @@ export default async function DetallePedido({
       .select('id, pago_id, nombre, pedido_pagos!inner(pedido_id)')
       .eq('pedido_pagos.pedido_id', pedidoId)
       .order('id'),
+    // Existe recién después de supabase/regalo-primeros-100.sql.
+    supabase.rpc('fn_panel_regalos'),
   ])
   if (provRes.error) console.error('[pedido] proveedor', provRes.error.message)
   const proveedorEnvio = provRes.data?.proveedor_envio ?? null
@@ -236,6 +238,10 @@ export default async function DetallePedido({
   const envio = infoEnvio(proveedorEnvio, p.seguimiento)
   if (pagosRes.error) console.error('[pedido] pagos', pagosRes.error.message)
   if (compRes.error) console.error('[pedido] comprobantes', compRes.error.message)
+  if (regRes.error) console.error('[pedido] regalo', regRes.error.message)
+  const regalo = ((regRes.data ?? []) as { pedido_id: number; asignado: boolean }[]).find(
+    (x) => Number(x.pedido_id) === pedidoId,
+  )
   const comprobantes = (compRes.data ?? []) as { id: number; pago_id: number; nombre: string }[]
   const pagos: PagoPedido[] = (
     (pagosRes.data ?? []) as Omit<PagoPedido, 'comprobantes'>[]
@@ -467,6 +473,17 @@ export default async function DetallePedido({
                     : 'pago parcial'
                   : 'falta cobrar'}
           </span>
+          {regalo && (
+            <span
+              className={`rounded-full px-2 py-0.5 text-xs ${
+                regalo.asignado
+                  ? 'bg-pink-100 text-pink-800'
+                  : 'border border-dashed border-pink-300 text-pink-700'
+              }`}
+            >
+              {regalo.asignado ? '🎁 gana regalo' : 'regalo si se confirma'}
+            </span>
+          )}
         </div>
         <p className="mt-1 text-sm text-stone-500">
           {p.cliente} · {p.sede} · {p.canal} ·{' '}
