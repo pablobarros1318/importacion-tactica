@@ -214,7 +214,8 @@ export function AccionesPedido({
                 className="w-full rounded-md border border-stone-300 px-2.5 py-1.5 text-sm outline-none focus:border-stone-900"
               />
               <span className="mt-1 block text-xs text-stone-500">
-                Queda guardado y sale en el mail y en el WhatsApp que le avisan que salió.
+                Queda guardado y sale en el mail y en el WhatsApp que le avisan que salió. Sin el
+                número, el mail espera a que lo cargues.
               </span>
             </label>
           )}
@@ -1230,10 +1231,11 @@ export function FormSeguimiento({
         </label>
       </div>
 
-      {conMail && (
+      {/* El primer número avisa solo; una corrección, sólo si se pide. */}
+      {conMail && seguimiento && (
         <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" name="avisar" defaultChecked />
-          Mandarle al cliente un mail con estos datos
+          <input type="checkbox" name="avisar" />
+          Mandarle al cliente un mail con la corrección
         </label>
       )}
 

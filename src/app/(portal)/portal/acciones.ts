@@ -1,11 +1,8 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { after } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { requireCliente } from '@/lib/auth'
-import { getOrigen } from '@/lib/url'
-import { mandarCorreoPedido } from '@/lib/correo-pedidos'
 import { leerEnvioPedido, validarDatosCliente, validarEnvioPedido } from '@/lib/datos-cliente'
 
 export type EstadoPortal = {
@@ -33,7 +30,7 @@ export async function hacerPedido(
   _prev: EstadoPortal,
   formData: FormData,
 ): Promise<EstadoPortal> {
-  const perfil = await requireCliente()
+  await requireCliente()
 
   type Renglon = {
     sku: string
@@ -139,25 +136,12 @@ export async function hacerPedido(
   }
 
   const pedido = String(data)
-  const origen = await getOrigen()
-  after(() =>
-    mandarCorreoPedido({
-      supabase,
-      vista: 'cliente',
-      pedido: { numero: pedido },
-      tipo: 'recibido',
-      para: perfil.email,
-      nombre: perfil.nombre,
-      origen,
-    }),
-  )
-
   revalidatePath('/portal/mis-pedidos')
   return { pedido }
 }
 
 export async function cancelarMiPedido(formData: FormData): Promise<void> {
-  const perfil = await requireCliente()
+  await requireCliente()
   const id = Number(formData.get('pedido_id'))
   if (!id) return
 
@@ -167,20 +151,6 @@ export async function cancelarMiPedido(formData: FormData): Promise<void> {
     p_motivo: null,
   })
   if (error) loguear('cancelarMiPedido', error)
-  else {
-    const origen = await getOrigen()
-    after(() =>
-      mandarCorreoPedido({
-        supabase,
-        vista: 'cliente',
-        pedido: { id },
-        tipo: 'estado',
-        para: perfil.email,
-        nombre: perfil.nombre,
-        origen,
-      }),
-    )
-  }
 
   revalidatePath('/portal/mis-pedidos')
 }

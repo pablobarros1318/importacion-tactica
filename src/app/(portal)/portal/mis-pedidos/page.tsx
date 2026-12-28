@@ -113,7 +113,7 @@ export default async function MisPedidos({
         <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
           Recibimos tu pedido <strong>{nuevo}</strong>. Te vamos a escribir para
           coordinar el pago y la entrega.
-          {correoConfigurado() && ' También te mandamos el detalle por mail.'}
+          {correoConfigurado() && ' Cuando lo confirmemos te mandamos el detalle por mail.'}
         </p>
       )}
 

@@ -5,8 +5,8 @@ import { infoEnvio } from '@/lib/envios'
 import { linkWhatsApp, numero, pesos, pesosExactos } from '@/lib/format'
 
 /**
- * Los mails de un pedido: el detalle cuando se hace y un aviso en cada cambio
- * de estado. Sólo para el servidor.
+ * Los mails de un pedido. Son dos, para no gastar envíos: cuando se confirma y
+ * cuando sale. Sólo para el servidor.
  *
  * Se mandan con `after()`, cuando la respuesta ya salió. Un mail que falla
  * queda en los logs (`[correo]`) y nada más: el pedido ya está hecho, y
@@ -40,64 +40,43 @@ export type ItemCorreo = {
 
 type Aviso = { asunto: string; titulo: string; texto: string }
 
-/** Qué se le cuenta al cliente en cada estado. Null: de ése no se avisa. */
-export function avisoDe(p: PedidoCorreo): Aviso | null {
+/**
+ * Qué se le cuenta al cliente en cada estado. Null: de ése no se avisa.
+ *
+ * Por correo, el segundo mail es el de "en camino" y espera a tener el número
+ * de seguimiento. Lo que no va por correo no tiene número: ahí avisa "listo".
+ */
+export function avisoDe(
+  p: Pick<PedidoCorreo, 'numero' | 'estado' | 'metodo_entrega' | 'seguimiento'>,
+): Aviso | null {
   const envio = p.metodo_entrega === 'envio'
   switch (p.estado) {
-    case 'pendiente':
-      return {
-        asunto: `Retomamos tu pedido ${p.numero}`,
-        titulo: 'Retomamos tu pedido',
-        texto: 'Tu pedido volvió a estar activo. Te avisamos cuando lo confirmemos.',
-      }
     case 'confirmado':
       return {
         asunto: `Confirmamos tu pedido ${p.numero}`,
         titulo: 'Tu pedido está confirmado',
-        texto: 'Ya apartamos tus productos. Te avisamos cuando esté listo.',
-      }
-    case 'armando':
-      return {
-        asunto: `Estamos armando tu pedido ${p.numero}`,
-        titulo: 'Estamos armando tu pedido',
-        texto: 'Ya nos pusimos a prepararlo. Te avisamos cuando esté listo.',
+        texto: envio
+          ? 'Ya apartamos tus productos. Te avisamos cuando lo despachemos, con el número de seguimiento.'
+          : 'Ya apartamos tus productos. Te avisamos cuando esté listo.',
       }
     case 'listo':
+      if (envio) return null
       return {
         asunto: `Tu pedido ${p.numero} está listo`,
         titulo: 'Tu pedido está listo',
-        texto: envio
-          ? 'Ya está empaquetado. Te avisamos cuando lo despachemos.'
-          : 'Ya está preparado. Te escribimos por WhatsApp para acordar la entrega.',
+        texto: 'Ya está preparado. Te escribimos por WhatsApp para acordar la entrega.',
       }
     case 'enviado':
+      if (!envio || !p.seguimiento?.trim()) return null
       return {
         asunto: `Tu pedido ${p.numero} está en camino`,
         titulo: 'Tu pedido está en camino',
         texto: 'Ya lo despachamos.',
       }
-    case 'entregado':
-      return {
-        asunto: `Entregamos tu pedido ${p.numero}`,
-        titulo: 'Tu pedido fue entregado',
-        texto: '¡Gracias por tu compra! Si algo no está bien, escribinos por WhatsApp.',
-      }
-    case 'cancelado':
-      return {
-        asunto: `Se canceló tu pedido ${p.numero}`,
-        titulo: 'Tu pedido fue cancelado',
-        texto: 'Si fue un error o querés retomarlo, escribinos por WhatsApp.',
-      }
     default:
       return null
   }
 }
-
-const RECIBIDO = (p: PedidoCorreo): Aviso => ({
-  asunto: `Recibimos tu pedido ${p.numero}`,
-  titulo: 'Recibimos tu pedido',
-  texto: 'Este es el detalle. Te vamos a escribir para coordinar el pago y la entrega.',
-})
 
 const SEGUIMIENTO = (p: PedidoCorreo): Aviso => ({
   asunto: `Seguimiento de tu pedido ${p.numero}`,
@@ -252,48 +231,39 @@ export function armarCorreo({
  * Manda el mail de un pedido. Nunca tira: lo que falla se anota.
  *
  * Los datos se leen de la base y no del formulario, así el detalle dice los
- * precios que de verdad quedaron. `vista` es desde dónde se mira: el cliente
- * sólo puede leer las suyas (`v_mis_…`) y el panel, las internas.
+ * precios que de verdad quedaron. Lee las vistas internas: sólo desde el panel.
  */
 export async function mandarCorreoPedido({
   supabase,
-  vista,
-  pedido: cual,
+  pedidoId,
   tipo,
   para,
   nombre,
   origen,
 }: {
   supabase: Supabase
-  vista: 'cliente' | 'panel'
-  pedido: { id: number } | { numero: string }
-  tipo: 'recibido' | 'estado' | 'seguimiento'
+  pedidoId: number
+  tipo: 'estado' | 'seguimiento'
   para: string
   nombre: string | null
   origen: string | null
 }): Promise<void> {
   if (!correoConfigurado()) return
-  const etiqueta = 'id' in cual ? `#${cual.id}` : cual.numero
 
   try {
-    const pedidos = supabase.from(vista === 'cliente' ? 'v_mis_pedidos' : 'v_pedidos').select('*')
-    const { data, error } = await ('id' in cual
-      ? pedidos.eq('id', cual.id)
-      : pedidos.eq('numero', cual.numero)
-    ).maybeSingle<PedidoCorreo>()
+    const { data, error } = await supabase
+      .from('v_pedidos')
+      .select('*')
+      .eq('id', pedidoId)
+      .maybeSingle<PedidoCorreo>()
     if (error) throw error
     if (!data) throw new Error('no se encontró el pedido')
 
-    const aviso =
-      tipo === 'recibido'
-        ? RECIBIDO(data)
-        : tipo === 'seguimiento'
-          ? SEGUIMIENTO(data)
-          : avisoDe(data)
+    const aviso = tipo === 'seguimiento' ? SEGUIMIENTO(data) : avisoDe(data)
     if (!aviso) return
 
     // No está en v_pedidos. Si falla, el mail sale igual, sin el correo.
-    if (data.estado === 'enviado' && vista === 'panel') {
+    if (data.estado === 'enviado') {
       const prov = await supabase
         .from('pedidos')
         .select('proveedor_envio')
@@ -304,7 +274,7 @@ export async function mandarCorreoPedido({
     }
 
     const items = await supabase
-      .from(vista === 'cliente' ? 'v_mis_pedido_items' : 'v_pedido_items')
+      .from('v_pedido_items')
       // Con `*` y no con la lista: `promocion_nombre` existe recién después de
       // supabase/promociones-pedidos.sql, y sin él el mail no tiene que fallar.
       .select('*')
@@ -325,6 +295,6 @@ export async function mandarCorreoPedido({
       }),
     })
   } catch (e) {
-    console.error(`[correo] pedido ${etiqueta} (${tipo}) —`, (e as Error)?.message ?? e)
+    console.error(`[correo] pedido #${pedidoId} (${tipo}) —`, (e as Error)?.message ?? e)
   }
 }

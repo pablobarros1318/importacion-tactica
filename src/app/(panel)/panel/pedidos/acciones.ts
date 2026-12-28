@@ -10,7 +10,7 @@ import { aNumero, aPesos, cantidadesLegibles, fecha as fechaLegible, hoyLocal, n
 import { getOrigen } from '@/lib/url'
 import { coberturaEnvio, cubreEnvio, esProveedor } from '@/lib/envios'
 import { correoConfigurado } from '@/lib/correo'
-import { mandarCorreoPedido } from '@/lib/correo-pedidos'
+import { avisoDe, mandarCorreoPedido } from '@/lib/correo-pedidos'
 import { BUCKET_COMPROBANTES, carpetaDelPedido } from '@/lib/comprobantes'
 import { leerEnvioPedido, validarEnvioPedido } from '@/lib/datos-cliente'
 
@@ -445,6 +445,9 @@ function errorDeEnvio(error: { code: string; message: string }): string {
 /**
  * Corregir por dónde salió un pedido ya despachado, o cargar el número si el
  * correo lo dio más tarde. No toca el estado ni el stock.
+ *
+ * El primer número destraba el mail de "está en camino", que lo estaba
+ * esperando. Una corrección avisa sólo si se marca la casilla.
  */
 export async function editarSeguimiento(
   _prev: EstadoPed,
@@ -461,6 +464,14 @@ export async function editarSeguimiento(
   }
 
   const supabase = await createClient()
+  const { data: antes, error: errAntes } = await supabase
+    .from('pedidos')
+    .select('seguimiento')
+    .eq('id', pedido_id)
+    .maybeSingle<{ seguimiento: string | null }>()
+  if (errAntes) loguear('editarSeguimiento, anterior', errAntes)
+  const esElPrimero = Boolean(antes && !antes.seguimiento?.trim() && seguimiento)
+
   const { error } = await supabase.rpc('fn_editar_seguimiento', {
     p_pedido_id: pedido_id,
     p_proveedor: proveedor_envio,
@@ -472,9 +483,11 @@ export async function editarSeguimiento(
   }
 
   revalidatePath(`/panel/pedidos/${pedido_id}`)
-  const aviso = formData.has('avisar')
-    ? await avisarPorMail(supabase, pedido_id, 'seguimiento')
-    : ''
+  const aviso = esElPrimero
+    ? await avisarPorMail(supabase, pedido_id, 'estado')
+    : formData.has('avisar')
+      ? await avisarPorMail(supabase, pedido_id, 'seguimiento')
+      : ''
   return { ok: `Seguimiento guardado.${aviso}`, valores }
 }
 
@@ -491,9 +504,22 @@ async function avisarPorMail(
 
   const { data: ped } = await supabase
     .from('pedidos')
-    .select('cliente_id')
+    .select('cliente_id, numero, estado, metodo_entrega, seguimiento')
     .eq('id', pedido_id)
-    .maybeSingle<{ cliente_id: number }>()
+    .maybeSingle<{
+      cliente_id: number
+      numero: string
+      estado: string
+      metodo_entrega: string
+      seguimiento: string | null
+    }>()
+  // De la mayoría de los estados no se avisa: que la pantalla no diga que sí.
+  if (ped && tipo === 'estado' && !avisoDe(ped)) {
+    return ped.estado === 'enviado' && ped.metodo_entrega === 'envio'
+      ? ' El mail al cliente sale cuando cargues el número de seguimiento.'
+      : ''
+  }
+
   const { data: cli, error } = await supabase
     .from('v_clientes')
     .select('email, nombre, nombre_contacto')
@@ -511,8 +537,7 @@ async function avisarPorMail(
   after(() =>
     mandarCorreoPedido({
       supabase,
-      vista: 'panel',
-      pedido: { id: pedido_id },
+      pedidoId: pedido_id,
       tipo,
       para,
       nombre: cli?.nombre || cli?.nombre_contacto || null,
