@@ -59,12 +59,13 @@ export default function RegistroPage() {
 
       <div className="space-y-1.5">
         <label htmlFor="whatsapp" className="text-sm font-medium">
-          WhatsApp <span className="font-normal text-stone-400">(opcional)</span>
+          WhatsApp
         </label>
         <input
           id="whatsapp"
           name="whatsapp"
           type="tel"
+          required
           placeholder="+54 9 11 5555-0000"
           autoComplete="tel"
           defaultValue={estado.valores?.whatsapp ?? ''}

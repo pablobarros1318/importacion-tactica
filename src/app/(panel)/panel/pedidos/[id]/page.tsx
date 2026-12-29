@@ -12,6 +12,9 @@ import {
 } from '@/components/pedidos/form-pedido'
 import { ofertasVigentesPorSku } from '@/lib/ofertas-panel'
 import { saltosPorSku } from '@/lib/saltos-panel'
+import { textoPorcentaje } from '@/lib/descuento'
+import { granelPorSku } from '@/lib/unidades-panel'
+import { cantidad as conUnidad, esGranel, porUnidad, precioPorUnidad } from '@/lib/unidades'
 import { leerPromocionesPanel } from '@/lib/promociones-panel'
 import {
   AccionesPedido,
@@ -139,7 +142,7 @@ export default async function DetallePedido({
   if (!pedidoId) notFound()
 
   const supabase = await createClient()
-  const [pedRes, itemsRes, waRes, descRes, gesRes, ordRes, sedes, sedeActiva] =
+  const [pedRes, itemsRes, waRes, descRes, gesRes, ordRes, sedes, sedeActiva, granel] =
     await Promise.all([
       supabase.from('v_pedidos').select('*').eq('id', pedidoId).maybeSingle(),
       supabase.from('v_pedido_items').select('*').eq('pedido_id', pedidoId),
@@ -161,6 +164,7 @@ export default async function DetallePedido({
         .order('id'),
       getSedes(),
       getSedeActiva(),
+      granelPorSku(supabase),
     ])
 
   const p = pedRes.data as Pedido | null
@@ -203,12 +207,13 @@ export default async function DetallePedido({
           string | null
         >
       >(),
-    // Lo que el cliente tiene en su ficha, para proponerlo si pasa a correo.
+    // Lo que el cliente tiene en su ficha: el mail, para cargar el envío en el
+    // correo, y el domicilio, para proponerlo si pasa a correo.
     supabase
       .from('v_clientes')
-      .select('direccion, sucursal_correo, ciudad, provincia, codigo_postal')
+      .select('email, direccion, sucursal_correo, ciudad, provincia, codigo_postal')
       .eq('id', p.cliente_id)
-      .maybeSingle<DomicilioGuardado>(),
+      .maybeSingle<DomicilioGuardado & { email: string | null }>(),
     // Aparte: la columna existe recién después de supabase/acordar-entrega.sql.
     supabase
       .from('pedidos')
@@ -273,6 +278,10 @@ export default async function DetallePedido({
   const puedeACuenta = Boolean(ctaCliente?.habilitada)
 
   const items = (itemsRes.data ?? []) as Item[]
+  // Lo escrito a mano no está en el catálogo: se cuenta por unidad.
+  const unidadDe = (i: Item) => (i.variante_id == null ? undefined : granel[i.sku])
+  /** "10 g" si va por peso; el número solo si se cuenta. */
+  const cuanto = (n: number, u: string | undefined) => (esGranel(u) ? conUnidad(n, u) : numero(n))
   const acciones = ((waRes.data ?? []) as Accion[])
     .sort((a, b) => a.orden - b.orden)
     .map((a) => {
@@ -347,6 +356,7 @@ export default async function DetallePedido({
   const aArmar = Number(p.a_armar)
   const descuentoEfectivo = Number(descRes.data ?? 0.1)
   const descuento = Number(p.descuento_pago ?? 0)
+  const porcentajeDescuento = textoPorcentaje(Number(p.total), descuento)
   // Se cobró algo distinto de lo que suman los renglones: por el descuento de
   // efectivo, por una atención, o porque se cobró de más.
   const ajustado = resuelto && Number(p.total_cobrado) !== Number(p.total)
@@ -509,6 +519,14 @@ export default async function DetallePedido({
           {p.cliente} · {p.sede} · {p.canal} ·{' '}
           {textoEntrega} ·{' '}
           {fecha(p.fecha)}
+          {domRes.data?.email && (
+            <>
+              {' '}
+              ·{' '}
+              {/* Un clic lo selecciona entero, para copiarlo al correo. */}
+              <span className="select-all break-all text-stone-700">{domRes.data.email}</span>
+            </>
+          )}
         </p>
         {faltaDefinir && (
           <p className="mt-1 text-sm text-amber-700">
@@ -561,8 +579,10 @@ export default async function DetallePedido({
           <ul className="mt-2 divide-y divide-stone-100 text-sm">
             {items.map((i, k) => (
               <li key={k} className="flex items-baseline gap-3 py-1.5">
-                <span className="w-14 shrink-0 text-right font-medium tabular-nums">
-                  {Number(i.cantidad).toLocaleString('es-AR', { maximumFractionDigits: 3 })}
+                <span className="min-w-14 shrink-0 text-right font-medium tabular-nums">
+                  {unidadDe(i)
+                    ? conUnidad(Number(i.cantidad), unidadDe(i))
+                    : Number(i.cantidad).toLocaleString('es-AR', { maximumFractionDigits: 3 })}
                 </span>
                 <span className="min-w-0 flex-1">
                   {i.producto}
@@ -613,7 +633,10 @@ export default async function DetallePedido({
                     <span className="text-sm font-medium">{o.producto}</span>
                     <span className="text-xs text-stone-400">{o.sku}</span>
                     <span className="text-sm text-stone-600">
-                      {numero(o.cantidad_planificada)} unidades · {o.numero}
+                      {granel[o.sku]
+                        ? conUnidad(o.cantidad_planificada, granel[o.sku])
+                        : `${numero(o.cantidad_planificada)} unidades`}{' '}
+                      · {o.numero}
                     </span>
                     <div className="ml-auto">
                       <CerrarArmadoPedido orden={o} />
@@ -726,6 +749,7 @@ export default async function DetallePedido({
               <FormDarACuenta
                 pedidoId={pedidoId}
                 total={saldo}
+                totalPedido={Number(p.total)}
                 saldo={Number(ctaCliente?.saldo ?? 0)}
                 pagado={yaPagado}
               />
@@ -769,8 +793,11 @@ export default async function DetallePedido({
           <div className="flex flex-wrap items-center gap-4">
             <FormCorregirCobro
               pedidoId={pedidoId}
+              // Si cambia el monto, el formulario arranca de nuevo con el actual.
+              key={Number(ctaPedido.monto)}
               cobrado={Number(ctaPedido.monto)}
               aCuenta
+              descontable={{ total: Number(p.total), falta: saldo }}
             />
             {p.entregado_at == null && <BotonSacarDeCuenta pedidoId={pedidoId} />}
           </div>
@@ -805,7 +832,11 @@ export default async function DetallePedido({
               puedeQuitar={p.entregado_at == null}
             />
           )}
-          <FormCorregirCobro pedidoId={pedidoId} cobrado={Number(p.total_cobrado)} />
+          <FormCorregirCobro
+            key={Number(p.total_cobrado)}
+            pedidoId={pedidoId}
+            cobrado={Number(p.total_cobrado)}
+          />
         </div>
       )}
 
@@ -877,6 +908,7 @@ export default async function DetallePedido({
               items={renglones}
               ofertas={ofertas}
               saltos={saltos}
+              granel={granel}
               promociones={promociones ?? []}
               promosIniciales={promosIniciales}
               manualesIniciales={manualesIniciales}
@@ -942,8 +974,8 @@ export default async function DetallePedido({
                           )
                         })()}
                       </td>
-                      <td className="px-2 py-2 text-right tabular-nums">
-                        {numero(Number(i.cantidad))}
+                      <td className="px-2 py-2 text-right tabular-nums whitespace-nowrap">
+                        {cuanto(Number(i.cantidad), unidadDe(i))}
                       </td>
                       <td className="px-2 py-2 text-xs">
                         {i.variante_id == null ? (
@@ -952,17 +984,18 @@ export default async function DetallePedido({
                           <span className="text-emerald-700">sale del stock</span>
                         ) : i.situacion === 'hay_que_armar' ? (
                           <span className="text-amber-700">
-                            hay que armar {numero(Number(i.cantidad_a_armar))}
+                            hay que armar {cuanto(Number(i.cantidad_a_armar), unidadDe(i))}
                           </span>
                         ) : (
                           <span className="text-amber-700">
-                            {numero(Number(i.cantidad_desde_armado))} listas,{' '}
-                            {numero(Number(i.cantidad_a_armar))} a armar
+                            {cuanto(Number(i.cantidad_desde_armado), unidadDe(i))} listas,{' '}
+                            {cuanto(Number(i.cantidad_a_armar), unidadDe(i))} a armar
                           </span>
                         )}
                       </td>
                       <td className="px-2 py-2 text-right tabular-nums text-stone-500">
-                        {pesos(Number(i.precio_unitario))}
+                        {precioPorUnidad(Number(i.precio_unitario), unidadDe(i))}
+                        {unidadDe(i) && <span className="text-xs"> {porUnidad(unidadDe(i))}</span>}
                       </td>
                       <td className="px-2 py-2 text-right tabular-nums">
                         {pesos(Number(i.subtotal))}
@@ -988,6 +1021,7 @@ export default async function DetallePedido({
                             {p.metodo_pago === 'efectivo'
                               ? 'Descuento por pago en efectivo'
                               : 'Descuento'}
+                            {porcentajeDescuento && ` (${porcentajeDescuento})`}
                           </td>
                           <td className="px-2 py-2 text-right tabular-nums text-emerald-700">
                             −{pesos(descuento)}
@@ -1019,6 +1053,7 @@ export default async function DetallePedido({
                   sku: i.sku,
                   producto: i.producto,
                   cantidad: Number(i.cantidad),
+                  unidad: unidadDe(i),
                   precio: Number(i.precio_unitario),
                   subtotal: Number(i.subtotal),
                   promo: Boolean(i.promocion_id),

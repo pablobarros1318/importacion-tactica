@@ -128,6 +128,11 @@ export async function registrarse(
 
   const falta = validarDatosCliente(cliente)
   if (falta) return { error: falta, valores }
+  if (!whatsapp) return { error: 'Falta el WhatsApp.', valores }
+  // Característica más número son 10 dígitos en todo el país.
+  if (whatsapp.replace(/\D/g, '').length < 10) {
+    return { error: 'Revisá el WhatsApp: va con la característica, por ejemplo 11 5555-0000.', valores }
+  }
   if (!email || !password) {
     return { error: 'Completá el mail y la contraseña.', valores }
   }

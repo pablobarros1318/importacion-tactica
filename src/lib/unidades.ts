@@ -48,6 +48,11 @@ export function simbolo(u: Unidad | string | null | undefined): string {
   }
 }
 
+/** Lo que va al lado de un precio: 'c/u', 'por g' o 'por ml'. */
+export function porUnidad(u: Unidad | string | null | undefined): string {
+  return esGranel(u) ? `por ${simbolo(u)}` : 'c/u'
+}
+
 /** Medio frasco no existe; medio gramo sí. */
 export function decimales(u: Unidad | string | null | undefined): number {
   return u === 'gramo' || u === 'mililitro' ? 3 : 0

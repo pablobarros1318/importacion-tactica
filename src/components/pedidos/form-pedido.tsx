@@ -6,6 +6,7 @@ import { pesos, numero, aNumero, hoyLocal, aPesos } from '@/lib/format'
 import { contar, precioEnPedido, type ConPrecio } from '@/lib/grupos-precio'
 import type { OfertaDeProducto } from '@/lib/ofertas'
 import { coberturaEnvio, cubreEnvio, opcionesEntrega } from '@/lib/envios'
+import { cantidad as conUnidad, esGranel, porUnidad, precioPorUnidad, simbolo } from '@/lib/unidades'
 import { CampoDecimal } from '@/components/campo-decimal'
 import { ComboBusqueda } from '@/components/combo-busqueda'
 import { CampoAcuerdo, CamposEnvioPedido } from '@/components/clientes/campos-cliente'
@@ -115,6 +116,7 @@ export function FormPedido({
   items = [],
   ofertas,
   saltos,
+  granel,
   promociones = [],
   promosIniciales = [],
   manualesIniciales = [],
@@ -134,6 +136,8 @@ export function FormPedido({
   ofertas?: Record<string, OfertaDeProducto>
   /** SKU → de a cuánto se pide en la tienda. Acá sólo se avisa. */
   saltos?: Record<string, number>
+  /** SKU → 'gramo' o 'mililitro', sólo los que no se cuentan por unidad. */
+  granel?: Record<string, string>
   /** Todas las promociones (prendidas o no): desde el panel se puede cargar cualquiera. */
   promociones?: PromoPanel[]
   /** Las promos que el pedido ya tiene. */
@@ -356,6 +360,8 @@ export function FormPedido({
       <div className="space-y-2">
         {filas.map((f, i) => {
           const d = datoDe(f.sku)
+          const unidad = granel?.[f.sku]
+          const cuanto = (x: number) => (esGranel(unidad) ? conUnidad(x, unidad) : numero(x))
           const n = Number(f.cantidad) || 0
           const hayQueArmar = d && !d.insumo ? Math.max(n - Number(d.listas), 0) : 0
           // Lo que se puede cubrir hoy: lo armado más lo que dan los insumos.
@@ -386,8 +392,16 @@ export function FormPedido({
                     valor: v.sku,
                     etiqueta: v.producto,
                     detalle: v.insumo
-                      ? `${v.sku} · insumo suelto · ${numero(Number(v.vendible))} libres`
-                      : `${v.sku} · ${numero(Number(v.listas))} listas${
+                      ? `${v.sku} · insumo suelto · ${
+                          granel?.[v.sku]
+                            ? conUnidad(Number(v.vendible), granel[v.sku])
+                            : numero(Number(v.vendible))
+                        } libres`
+                      : `${v.sku} · ${
+                          granel?.[v.sku]
+                            ? `${conUnidad(Number(v.listas), granel[v.sku])} en stock`
+                            : `${numero(Number(v.listas))} listas`
+                        }${
                           Number(v.se_pueden_armar) > 0
                             ? `, ${numero(Number(v.se_pueden_armar))} a armar`
                             : ''
@@ -409,19 +423,24 @@ export function FormPedido({
                   className={campo}
                 />
               </label>
+              {esGranel(unidad) && (
+                <span className="mb-2 text-sm text-stone-500">{simbolo(unidad)}</span>
+              )}
 
               {/* Va en todos los renglones, vacío si no es insumo: los campos
                   viajan como listas paralelas y tienen que quedar alineados. */}
               {d?.insumo ? (
                 <label className="w-28 text-sm">
-                  {i === 0 && <span className="mb-1 block text-xs text-stone-500">Precio c/u</span>}
+                  {i === 0 && (
+                    <span className="mb-1 block text-xs text-stone-500">Precio {porUnidad(unidad)}</span>
+                  )}
                   <input
                     type="text"
                     inputMode="decimal"
                     name="item_precio"
                     required
-                    placeholder="$ c/u"
-                    aria-label={`Precio por unidad de ${d.producto}`}
+                    placeholder={`$ ${porUnidad(unidad)}`}
+                    aria-label={`Precio ${porUnidad(unidad)} de ${d.producto}`}
                     value={f.precio ?? ''}
                     onChange={(e) => cambiar(i, 'precio', e.target.value)}
                     className={campo}
@@ -445,8 +464,8 @@ export function FormPedido({
                       <>
                         <span className="tabular-nums text-stone-600">{pesos(n * precio)}</span>
                         <span className="ml-1 text-stone-400">
-                          ({visto?.enOferta && <s className="mr-1">{pesos(visto.lista)}</s>}
-                          {pesos(precio)} c/u)
+                          ({visto?.enOferta && <s className="mr-1">{precioPorUnidad(visto.lista, unidad)}</s>}
+                          {precioPorUnidad(precio, unidad)} {porUnidad(unidad)})
                         </span>
                         {visto?.enOferta && (
                           <span className="ml-1 font-medium text-red-700">promo</span>
@@ -455,23 +474,23 @@ export function FormPedido({
                     )}
                     {d.insumo && d.costo != null && (
                       <span className={`ml-2 ${bajoCosto ? 'text-amber-700' : 'text-stone-400'}`}>
-                        {bajoCosto ? 'por debajo del costo' : 'costo'} {pesos(d.costo)}
+                        {bajoCosto ? 'por debajo del costo' : 'costo'} {precioPorUnidad(d.costo, unidad)}
                       </span>
                     )}
                     {bajoMinimo && (
                       <span className="ml-2 text-amber-700">
-                        el mínimo es {numero(minimo)}
+                        el mínimo es {cuanto(minimo)}
                       </span>
                     )}
                     {fueraDeSalto && (
                       <span className="ml-2 text-amber-700">
-                        va de a {numero(salto)}: hay que desarmar
+                        va de a {cuanto(salto)}: hay que desarmar
                       </span>
                     )}
                     {d.insumo ? (
                       faltaStock ? (
                         <span className="ml-2 text-amber-700">
-                          hay {numero(Number(d.vendible))} libres
+                          hay {cuanto(Number(d.vendible))} libres
                         </span>
                       ) : (
                         <span className="ml-2 text-emerald-700">sale del stock</span>
@@ -479,12 +498,12 @@ export function FormPedido({
                     ) : n > alcanza ? (
                       <span className="ml-2 text-red-700">
                         {alcanza > 0
-                          ? `no alcanza: hay para ${numero(alcanza)}`
+                          ? `no alcanza: hay para ${cuanto(alcanza)}`
                           : 'no hay stock ni insumos'}
                       </span>
                     ) : hayQueArmar > 0 ? (
                       <span className="ml-2 text-amber-700">
-                        {numero(hayQueArmar)} hay que armar
+                        {cuanto(hayQueArmar)} hay que armar
                       </span>
                     ) : (
                       <span className="ml-2 text-emerald-700">sale del stock</span>

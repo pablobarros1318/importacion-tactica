@@ -4,7 +4,8 @@ import { useActionState, useState } from 'react'
 import { corregirPrecios, type EstadoPed } from '@/app/(panel)/panel/pedidos/acciones'
 import { CampoDecimal } from '@/components/campo-decimal'
 import type { RenglonManual } from '@/components/pedidos/form-pedido'
-import { aNumero, aPesos, numero, pesosExactos } from '@/lib/format'
+import { aNumero, aPesos, pesosExactos } from '@/lib/format'
+import { cantidad, porUnidad } from '@/lib/unidades'
 
 const inicial: EstadoPed = {}
 
@@ -13,6 +14,8 @@ export type RenglonPrecio = {
   sku: string
   producto: string
   cantidad: number
+  /** 'gramo' o 'mililitro' si va por peso o volumen; sin esto, se cuenta. */
+  unidad?: string
   precio: number
   subtotal: number
   /** Parte de una promoción: el precio es el del paquete, no se toca. */
@@ -104,7 +107,7 @@ export function FormPrecios({
             <span className="min-w-0 flex-1">
               {f.producto}
               <span className="ml-2 text-xs text-stone-400">
-                {f.sku} · {numero(f.cantidad)} u.
+                {f.sku} · {cantidad(f.cantidad, f.unidad)}
               </span>
             </span>
             {f.promo ? (
@@ -115,12 +118,12 @@ export function FormPrecios({
                 <CampoDecimal
                   value={escritos[f.id] ?? String(f.precio).replace('.', ',')}
                   onChange={(v) => setEscritos((x) => ({ ...x, [f.id]: v }))}
-                  aria-label={`Precio por unidad de ${f.producto}`}
+                  aria-label={`Precio ${porUnidad(f.unidad)} de ${f.producto}`}
                   className={`w-28 rounded-md border px-2.5 py-1.5 text-right text-sm tabular-nums outline-none focus:border-stone-900 ${
                     f.valido ? 'border-stone-300' : 'border-red-400'
                   }`}
                 />
-                <span className="text-xs text-stone-500">c/u</span>
+                <span className="text-xs text-stone-500">{porUnidad(f.unidad)}</span>
               </span>
             )}
             <span className="w-32 text-right tabular-nums">{pesosExactos(f.sub)}</span>
