@@ -8,7 +8,7 @@ import { insumosParaVender } from '@/lib/insumos-a-vender'
 import { COLUMNAS_LISTA, leerPreciosParaVender } from '@/lib/para-vender'
 import { ofertasVigentesPorSku } from '@/lib/ofertas-panel'
 import { saltosPorSku } from '@/lib/saltos-panel'
-import { granelPorSku } from '@/lib/unidades-panel'
+import { granelPorSku, paquetesPorSku } from '@/lib/unidades-panel'
 import { leerPromocionesPanel } from '@/lib/promociones-panel'
 
 export const metadata = { title: 'Nuevo pedido' }
@@ -53,7 +53,7 @@ export default async function NuevoPedido() {
   // llegan después, mientras se elige el cliente.
   const precios = leerPreciosParaVender(supabase, Number(sede?.id ?? 0))
 
-  const [cliRes, vendRes, insumos, ofertas, promos, saltos, granel] = await Promise.all([
+  const [cliRes, vendRes, insumos, ofertas, promos, saltos, granel, paquetes] = await Promise.all([
     supabase
       .from('v_clientes')
       .select('id, nombre_contacto, whatsapp, direccion, sucursal_correo, ciudad, provincia, codigo_postal')
@@ -65,6 +65,7 @@ export default async function NuevoPedido() {
     leerPromocionesPanel(supabase),
     saltosPorSku(supabase),
     granelPorSku(supabase),
+    paquetesPorSku(supabase),
   ])
 
   const clientes: OpcionCliente[] = (
@@ -138,6 +139,7 @@ export default async function NuevoPedido() {
             ofertas={ofertas}
             saltos={saltos}
             granel={granel}
+            paquetes={paquetes}
             promociones={promociones}
           />
         </div>

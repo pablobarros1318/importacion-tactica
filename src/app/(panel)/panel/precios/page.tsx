@@ -7,10 +7,13 @@ import { BarraDolar } from '@/components/precios/barra-dolar'
 import { ordenarPor } from '@/lib/orden'
 import { listaAtributos } from '@/lib/catalogo'
 import { PreciosArbol } from '@/components/precios/precios-arbol'
+import { PreciosPaquetes } from '@/components/precios/precios-paquetes'
 import { CostosArbol } from '@/components/precios/costos-arbol'
 import { BuscadorEnVivo } from '@/components/buscador-en-vivo'
 import { paraBuscar } from '@/lib/buscar'
 import { FiltrosProductos } from '@/components/filtros-productos'
+import { paquetesPorSku } from '@/lib/unidades-panel'
+import { esGranel, type Unidad } from '@/lib/unidades'
 import { cargarDatosFiltro, filtrarProductos, filtroEnUrl, leerFiltro } from '@/lib/filtro-productos'
 
 export const metadata = { title: 'Precios' }
@@ -44,7 +47,7 @@ export default async function Precios({
   // márgenes antes de leerlos.
   const dolar = await obtenerDolar()
 
-  const [preciosRes, catalogoRes, margenRes, costos, margenMinimo, variantesRes, productosRes, datosFiltro] = await Promise.all([
+  const [preciosRes, catalogoRes, margenRes, costos, margenMinimo, variantesRes, productosRes, datosFiltro, paquetes] = await Promise.all([
     supabase.from('v_precios_vigentes').select('*').order('sku').order('cantidad_desde'),
     supabase
       .from('v_catalogo_admin')
@@ -59,6 +62,7 @@ export default async function Precios({
       .select('id, sku, nombre_corto, producto_id, atributos, unidad, costo_actual, es_compuesto, activo'),
     supabase.from('productos').select('id, nombre, atributo_variante'),
     cargarDatosFiltro(supabase),
+    paquetesPorSku(supabase),
   ])
 
   if (preciosRes.error) console.error('[precios]', preciosRes.error.message)
@@ -66,7 +70,9 @@ export default async function Precios({
   // El orden lo pone la aplicación: alfabéticamente "10 ml" iría antes que
   // "5 ml", que es lo que confundía en el listado.
   const filas = ordenarPor(
-    (preciosRes.data ?? []) as FilaPrecio[],
+    // Lo que se vende en paquetes no usa escalones: si le quedó alguno de
+    // cuando iba por unidad, mostrarlo sería mostrar un precio que no se cobra.
+    ((preciosRes.data ?? []) as FilaPrecio[]).filter((f) => !paquetes[f.sku]),
     (f) => f.producto,
     (f) => f.sku,
     (f) => Number(f.cantidad_desde),
@@ -79,6 +85,9 @@ export default async function Precios({
     producto_id: number
     escalas_de_precio: number
   }[]
+
+  const noTienePrecio = (c: { sku: string; escalas_de_precio: number }) =>
+    !paquetes[c.sku] && Number(c.escalas_de_precio) === 0
 
   // El buscador filtra acá y no en la consulta: con menos de 50 SKUs traer
   // todo y filtrar en memoria es más simple, y así busca por nombre corto, por
@@ -111,8 +120,20 @@ export default async function Precios({
     return m?.costo_hoy != null ? Number(m.costo_hoy) : Number(f.costo_actual)
   }
 
-  /** El margen más bajo de las escalas de un SKU, con el costo de hoy. */
+  /** El margen de cada paquete: su precio contra el costo de lo que trae. */
+  const margenesPaquetes = (sku: string) => {
+    const costo = Number(costoPorSku.get(sku)?.costo_hoy ?? 0)
+    return costo > 0
+      ? (paquetes[sku] ?? []).map((x) => (x.precio / (x.contenido * costo) - 1) * 100)
+      : []
+  }
+
+  /** El margen más bajo de un SKU (escalas o paquetes), con el costo de hoy. */
   const minimoHoy = (sku: string) => {
+    if (paquetes[sku]) {
+      const ms = margenesPaquetes(sku)
+      return ms.length ? Math.min(...ms) : null
+    }
     const ms = filas
       .filter((f) => f.sku === sku)
       .map(margenHoy)
@@ -120,7 +141,8 @@ export default async function Precios({
     return ms.length ? Math.min(...ms) : null
   }
 
-  const skusBajos = [...new Set(filas.map((f) => f.sku))].filter((sku) => {
+  const conPaquetes = catalogo.filter((c) => paquetes[c.sku]).map((c) => c.sku)
+  const skusBajos = [...new Set([...filas.map((f) => f.sku), ...conPaquetes])].filter((sku) => {
     const m = minimoHoy(sku)
     return m != null && m < margenMinimo
   })
@@ -162,7 +184,7 @@ export default async function Precios({
       : catalogo
           .filter(
             (c) =>
-              !soloBajos || skusBajos.includes(c.sku) || Number(c.escalas_de_precio) === 0,
+              !soloBajos || skusBajos.includes(c.sku) || noTienePrecio(c),
           )
           .map((c) => ({
             id: Number(c.variante_id),
@@ -181,7 +203,7 @@ export default async function Precios({
   const visibles = filas
     .filter(pasa)
     .filter((f) => !soloBajos || skusBajos.includes(f.sku))
-  const sinPrecio = catalogo.filter((c) => Number(c.escalas_de_precio) === 0).filter(pasa)
+  const sinPrecio = catalogo.filter(noTienePrecio).filter(pasa)
   const porSku = [...new Set(visibles.map((f) => f.sku))]
 
   // Un árbol por producto. Se busca y se filtra por PRODUCTO: si una variante
@@ -197,7 +219,7 @@ export default async function Precios({
     else escalasDe.set(f.sku, [e])
   }
   const porUnidad = ordenarPor(
-    // Lo que va en paquetes tiene su precio en el paquete.
+    // Lo que va por peso tiene su precio en el paquete: está aparte, abajo.
     catalogo.filter((c) => (extra.get(Number(c.variante_id))?.unidad ?? 'unidad') === 'unidad'),
     (c) => c.producto,
     (c) => c.sku,
@@ -226,8 +248,30 @@ export default async function Precios({
     }
   })
 
-  // Los costos: también los insumos y lo que va por peso, que en Precios no
-  // están. Un producto con todo armado no tiene ningún costo para cargar.
+  // Lo que va por peso o volumen: el precio es el de cada paquete.
+  const porPeso = ordenarPor(
+    catalogo.filter(
+      (c) =>
+        esGranel(extra.get(Number(c.variante_id))?.unidad) &&
+        pasa(c) &&
+        (!soloBajos || skusBajos.includes(c.sku)),
+    ),
+    (c) => c.producto,
+    (c) => c.sku,
+  ).map((c) => {
+    const v = extra.get(Number(c.variante_id))
+    return {
+      id: Number(c.variante_id),
+      productoId: Number(c.producto_id),
+      sku: c.sku,
+      nombre: c.nombre_corto ?? c.producto,
+      unidad: v?.unidad as Unidad,
+      costo: Number(costoPorSku.get(c.sku)?.costo_hoy ?? v?.costo_actual ?? 0),
+      paquetes: paquetes[c.sku] ?? [],
+    }
+  })
+
+  // Los costos: también los insumos, que en Precios no están. Un producto con todo armado no tiene ningún costo para cargar.
   const arbolesCosto = !verCostos
     ? []
     : ordenarPor(productos, (p) => p.nombre).flatMap((p) => {
@@ -283,7 +327,9 @@ export default async function Precios({
    * El costo que manda es el de HOY: dólares × dólar del día. El de entrada
    * (lo que costó en pesos cuando llegó) se muestra al lado para comparar.
    */
-  const encontrados = verCostos ? arbolesCosto.length : porSku.length
+  const encontrados = verCostos
+    ? arbolesCosto.length
+    : new Set([...porSku, ...porPeso.map((x) => x.sku)]).size
   const pct = (n: number) => n.toLocaleString('es-AR', { maximumFractionDigits: 1 })
 
   return (
@@ -437,7 +483,11 @@ export default async function Precios({
         </section>
       ))}
 
-      {verCostos ? null : porSku.length === 0 ? (arboles.length > 0 ? null : (
+      {!verCostos && porPeso.length > 0 && (
+        <PreciosPaquetes variantes={porPeso} margenMinimo={margenMinimo} />
+      )}
+
+      {verCostos ? null : porSku.length === 0 ? (arboles.length > 0 || porPeso.length > 0 ? null : (
         <p className="rounded-lg border border-dashed border-stone-300 bg-white px-6 py-16 text-center text-sm text-stone-400">
           {rapido.cat
             ? 'Nada coincide con los filtros.'

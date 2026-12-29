@@ -32,6 +32,9 @@ export const UNIDADES: { valor: Unidad; label: string; ayuda: string }[] = [
   },
 ]
 
+/** Una cantidad suelta de algo que se vende en paquetes: el precio se escribe. */
+export const SUELTO = 'suelto'
+
 export function esUnidad(u: string | null | undefined): u is Unidad {
   return u === 'unidad' || u === 'gramo' || u === 'mililitro'
 }

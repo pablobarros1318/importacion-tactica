@@ -29,21 +29,26 @@ function loguear(donde: string, e: unknown) {
 }
 
 /**
- * Los renglones llegan como campos paralelos: sku, cantidad y precio.
+ * Los renglones llegan como campos paralelos: sku, cantidad, precio y paquete.
  *
- * El precio viene vacío salvo en los insumos vendidos sueltos, que no tienen
- * lista. Vacío no se manda: la base lo saca de la escala, como siempre.
+ * El precio viene vacío salvo en lo que se vende suelto sin lista (insumos, una
+ * cantidad suelta de algo por peso). Vacío no se manda: la base lo saca de la
+ * escala. Con paquete, la cantidad es cuántos paquetes y el precio es el suyo.
  */
 function leerItems(formData: FormData) {
   const skus = formData.getAll('item_sku').map(String)
   const cants = formData.getAll('item_cantidad').map(String)
   const precios = formData.getAll('item_precio').map(String)
+  const paquetes = formData.getAll('item_presentacion').map(String)
   return skus
     .map((sku, i) => {
       const precio = String(precios[i] ?? '').trim()
+      const cantidad = aNumero(cants[i] ?? '0')
+      const presentacion_id = Number(paquetes[i] || 0)
+      if (presentacion_id > 0) return { sku, cantidad, presentacion_id, paquetes: cantidad }
       return {
         sku,
-        cantidad: aNumero(cants[i] ?? '0'),
+        cantidad,
         ...(precio ? { precio_unitario: aPesos(precio) } : {}),
       }
     })

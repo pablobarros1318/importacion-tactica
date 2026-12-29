@@ -6,11 +6,12 @@ import { pesos, numero, aNumero, hoyLocal, aPesos } from '@/lib/format'
 import { contar, precioEnPedido, type ConPrecio } from '@/lib/grupos-precio'
 import type { OfertaDeProducto } from '@/lib/ofertas'
 import { coberturaEnvio, cubreEnvio, opcionesEntrega } from '@/lib/envios'
-import { cantidad as conUnidad, esGranel, porUnidad, precioPorUnidad, simbolo } from '@/lib/unidades'
+import { cantidad as conUnidad, esGranel, porUnidad, precioPorUnidad, simbolo, SUELTO } from '@/lib/unidades'
 import { CampoDecimal } from '@/components/campo-decimal'
 import { ComboBusqueda } from '@/components/combo-busqueda'
 import { CampoAcuerdo, CamposEnvioPedido } from '@/components/clientes/campos-cliente'
 import type { PromoPanel } from '@/lib/promociones-panel'
+import type { Paquete } from '@/lib/unidades-panel'
 
 const inicial: EstadoPed = {}
 const campo =
@@ -54,8 +55,12 @@ export type PrecioVendible = Pick<
   Vendible,
   'sku' | 'precio_unidad' | 'escalas' | 'minimo_compra' | 'grupo_precio'
 >
-/** `precio` sólo lo llevan los insumos: el resto sale de la escala. */
-export type Renglon = { sku: string; cantidad: string; precio?: string }
+/**
+ * `precio` sólo lo llevan los insumos y las cantidades sueltas: el resto sale de
+ * la lista. `presentacion` es el id del paquete, o `SUELTO`; sin elegir es el
+ * más chico. Con un paquete, `cantidad` es cuántos paquetes van.
+ */
+export type Renglon = { sku: string; cantidad: string; precio?: string; presentacion?: string }
 
 /**
  * Una promoción en el pedido: cuál, cuántas veces, y de lo "a elegir" cuánto
@@ -104,7 +109,8 @@ function conPrecio(v: Vendible): ConPrecio {
  * define si el pedido sale hoy o mañana.
  *
  * La excepción son los insumos sueltos (`insumo: true`): no tienen lista, así
- * que el renglón pide el precio.
+ * que el renglón pide el precio. Lo que va por peso se vende en paquetes con
+ * precio propio: se elige cuál y cuántos, o una cantidad suelta con su precio.
  */
 export function FormPedido({
   pedidoId,
@@ -117,6 +123,7 @@ export function FormPedido({
   ofertas,
   saltos,
   granel,
+  paquetes,
   promociones = [],
   promosIniciales = [],
   manualesIniciales = [],
@@ -138,6 +145,8 @@ export function FormPedido({
   saltos?: Record<string, number>
   /** SKU → 'gramo' o 'mililitro', sólo los que no se cuentan por unidad. */
   granel?: Record<string, string>
+  /** SKU → los paquetes en los que se vende, de menor a mayor. */
+  paquetes?: Record<string, Paquete[]>
   /** Todas las promociones (prendidas o no): desde el panel se puede cargar cualquiera. */
   promociones?: PromoPanel[]
   /** Las promos que el pedido ya tiene. */
@@ -232,11 +241,25 @@ export function FormPedido({
 
   const datoDe = (sku: string) => vendibles.find((v) => v.sku === sku)
 
+  const paquetesDe = (sku: string) => (datoDe(sku)?.insumo ? [] : (paquetes?.[sku] ?? []))
+  /** El paquete del renglón; null si no va en paquetes o es una cantidad suelta. */
+  const paqueteDe = (f: Renglon) => {
+    const suyos = paquetesDe(f.sku)
+    if (f.presentacion === SUELTO) return null
+    return suyos.find((x) => String(x.id) === f.presentacion) ?? suyos[0] ?? null
+  }
+  /** Lo escrito en Cantidad: "250,5" vale. */
+  const escrito = (f: Renglon) => aNumero(f.cantidad) || 0
+  /** Sin lista que valga: el precio se escribe en el renglón. */
+  const pidePrecio = (f: Renglon) =>
+    !!datoDe(f.sku)?.insumo || (paquetesDe(f.sku).length > 0 && !paqueteDe(f))
+
   /** Lo que suma cada línea, y cada oferta, entre todos los renglones cargados. */
   const cuenta = contar(
     filas
-      .filter((f) => f.sku)
-      .map((f) => ({ sku: f.sku, cantidad: Number(f.cantidad) || 0 })),
+      // Los paquetes tienen precio propio: no empujan el escalón de nadie.
+      .filter((f) => f.sku && paquetesDe(f.sku).length === 0)
+      .map((f) => ({ sku: f.sku, cantidad: escrito(f) })),
     vendibles.map(conPrecio),
   )
 
@@ -244,21 +267,21 @@ export function FormPedido({
   const vistoDe = (d: Vendible | undefined) =>
     d && !d.insumo && !faltaPrecio(d) ? precioEnPedido(conPrecio(d), cuenta) : null
 
-  /** El precio por unidad del renglón: escrito si es insumo, de lista si no. */
-  const precioFila = (f: Renglon) => {
-    const d = datoDe(f.sku)
-    return d?.insumo ? aPrecio(f.precio) : (vistoDe(d)?.precio ?? 0)
-  }
+  /** Lo que vale cada uno de los que se cuentan en Cantidad: un paquete, un gramo, una unidad. */
+  const precioFila = (f: Renglon) =>
+    pidePrecio(f)
+      ? aPrecio(f.precio)
+      : (paqueteDe(f)?.precio ?? vistoDe(datoDe(f.sku))?.precio ?? 0)
 
   const total =
-    filas.reduce((a, f) => a + (Number(f.cantidad) || 0) * precioFila(f), 0) +
+    filas.reduce((a, f) => a + escrito(f) * precioFila(f), 0) +
     totalPromos +
     manuales.reduce((a, r) => a + subtotalManual(r), 0)
   const totalIncompleto = filas.some(
-    (f) => (Number(f.cantidad) || 0) > 0 && faltaPrecio(datoDe(f.sku)),
+    (f) => escrito(f) > 0 && paquetesDe(f.sku).length === 0 && faltaPrecio(datoDe(f.sku)),
   )
   const cubierto = totalIncompleto ? 0 : coberturaEnvio(total)
-  const hayInsumos = filas.some((f) => datoDe(f.sku)?.insumo)
+  const hayEscritos = filas.some(pidePrecio)
 
   return (
     <form action={accion} className="space-y-4">
@@ -362,20 +385,24 @@ export function FormPedido({
           const d = datoDe(f.sku)
           const unidad = granel?.[f.sku]
           const cuanto = (x: number) => (esGranel(unidad) ? conUnidad(x, unidad) : numero(x))
-          const n = Number(f.cantidad) || 0
+          const suyos = paquetesDe(f.sku)
+          const paquete = paqueteDe(f)
+          const conPrecioEscrito = pidePrecio(f)
+          // `n` va siempre en la unidad del stock: 2 paquetes de 100 g son 200.
+          const n = escrito(f) * (paquete?.contenido ?? 1)
           const hayQueArmar = d && !d.insumo ? Math.max(n - Number(d.listas), 0) : 0
           // Lo que se puede cubrir hoy: lo armado más lo que dan los insumos.
           const alcanza = d ? Number(d.listas) + Number(d.se_pueden_armar) : 0
           const precio = precioFila(f)
-          const visto = vistoDe(d)
+          const visto = suyos.length ? null : vistoDe(d)
           const faltaStock = d?.insumo ? n > Number(d.vendible) : false
           const bajoCosto = d?.insumo && d.costo != null && precio > 0 && precio < d.costo
           // El mínimo se avisa pero no traba: desde el panel se puede vender
           // menos, que es como se arreglan las excepciones por WhatsApp. En el
           // portal sí es una regla.
           const minimo = d ? Math.max(1, Math.floor(Number(d.minimo_compra ?? 1))) : 1
-          const bajoMinimo = n > 0 && n < minimo
-          const salto = d && !d.insumo ? (saltos?.[d.sku] ?? 1) : 1
+          const bajoMinimo = suyos.length === 0 && n > 0 && n < minimo
+          const salto = d && !d.insumo && suyos.length === 0 ? (saltos?.[d.sku] ?? 1) : 1
           const fueraDeSalto = n > 0 && n % salto !== 0
           return (
             <div key={i} className="flex flex-wrap items-end gap-2">
@@ -387,7 +414,14 @@ export function FormPedido({
                   // Con promociones o algo a mano, un renglón vacío no traba: se ignora.
                   requerido={!hayOtros || f.cantidad !== ''}
                   valorInicial={f.sku}
-                  alElegir={(v) => cambiar(i, 'sku', v)}
+                  alElegir={(v) =>
+                    setFilas((x) =>
+                      // Otro producto: ni el paquete ni el precio escrito le sirven.
+                      x.map((y, j) =>
+                        j === i && y.sku !== v ? { sku: v, cantidad: y.cantidad } : y,
+                      ),
+                    )
+                  }
                   opciones={vendibles.map((v) => ({
                     valor: v.sku,
                     etiqueta: v.producto,
@@ -424,12 +458,15 @@ export function FormPedido({
                 />
               </label>
               {esGranel(unidad) && (
-                <span className="mb-2 text-sm text-stone-500">{simbolo(unidad)}</span>
+                <span className="mb-2 text-sm text-stone-500">
+                  {paquete ? (escrito(f) === 1 ? 'paquete' : 'paquetes') : simbolo(unidad)}
+                </span>
               )}
+              <input type="hidden" name="item_presentacion" value={paquete?.id ?? ''} />
 
-              {/* Va en todos los renglones, vacío si no es insumo: los campos
+              {/* Va en todos los renglones, vacío si el precio es de lista: los campos
                   viajan como listas paralelas y tienen que quedar alineados. */}
-              {d?.insumo ? (
+              {d && conPrecioEscrito ? (
                 <label className="w-28 text-sm">
                   {i === 0 && (
                     <span className="mb-1 block text-xs text-stone-500">Precio {porUnidad(unidad)}</span>
@@ -453,7 +490,7 @@ export function FormPedido({
               <span className="mb-2 w-56 text-xs">
                 {d && n > 0 && (
                   <>
-                    {faltaPrecio(d) && (
+                    {suyos.length === 0 && faltaPrecio(d) && (
                       <span className="text-stone-400">
                         {llegados === undefined
                           ? 'calculando precio…'
@@ -462,11 +499,17 @@ export function FormPedido({
                     )}
                     {precio > 0 && (
                       <>
-                        <span className="tabular-nums text-stone-600">{pesos(n * precio)}</span>
-                        <span className="ml-1 text-stone-400">
-                          ({visto?.enOferta && <s className="mr-1">{precioPorUnidad(visto.lista, unidad)}</s>}
-                          {precioPorUnidad(precio, unidad)} {porUnidad(unidad)})
+                        <span className="tabular-nums text-stone-600">
+                          {pesos(escrito(f) * precio)}
                         </span>
+                        {paquete ? (
+                          <span className="ml-1 text-stone-400">({cuanto(n)} en total)</span>
+                        ) : (
+                          <span className="ml-1 text-stone-400">
+                            ({visto?.enOferta && <s className="mr-1">{precioPorUnidad(visto.lista, unidad)}</s>}
+                            {precioPorUnidad(precio, unidad)} {porUnidad(unidad)})
+                          </span>
+                        )}
                         {visto?.enOferta && (
                           <span className="ml-1 font-medium text-red-700">promo</span>
                         )}
@@ -525,6 +568,38 @@ export function FormPedido({
               >
                 ✕
               </button>
+
+              {suyos.length > 0 && (
+                <div
+                  role="group"
+                  aria-label={`En qué paquete va ${d?.producto ?? f.sku}`}
+                  className="flex basis-full flex-wrap gap-1.5"
+                >
+                  {[
+                    ...suyos.map((x) => ({
+                      valor: String(x.id),
+                      texto: `${conUnidad(x.contenido, unidad)} · ${pesos(x.precio)}`,
+                      activo: paquete?.id === x.id,
+                    })),
+                    { valor: SUELTO, texto: 'Otra cantidad', activo: !paquete },
+                  ].map((x) => (
+                    <button
+                      key={x.valor}
+                      type="button"
+                      aria-pressed={x.activo}
+                      onClick={() => cambiar(i, 'presentacion', x.valor)}
+                      className={[
+                        'rounded-full border px-2.5 py-1 text-xs tabular-nums',
+                        x.activo
+                          ? 'border-stone-900 bg-stone-900 text-white'
+                          : 'border-stone-300 bg-white text-stone-600 hover:bg-stone-50',
+                      ].join(' ')}
+                    >
+                      {x.texto}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           )
         })}
@@ -629,7 +704,7 @@ export function FormPedido({
             <span className="text-sm">
               Total <strong className="tabular-nums">{pesos(total)}</strong>
               <span className="ml-2 text-xs text-stone-500">
-                {hayInsumos || manuales.length > 0
+                {hayEscritos || manuales.length > 0
                   ? 'con el precio del catálogo y los que escribiste'
                   : 'con el precio por cantidad del catálogo'}
               </span>

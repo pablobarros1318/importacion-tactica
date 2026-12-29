@@ -13,8 +13,8 @@ import {
 import { ofertasVigentesPorSku } from '@/lib/ofertas-panel'
 import { saltosPorSku } from '@/lib/saltos-panel'
 import { textoPorcentaje } from '@/lib/descuento'
-import { granelPorSku } from '@/lib/unidades-panel'
-import { cantidad as conUnidad, esGranel, porUnidad, precioPorUnidad } from '@/lib/unidades'
+import { granelPorSku, paquetesPorSku, type Paquete } from '@/lib/unidades-panel'
+import { cantidad as conUnidad, esGranel, porUnidad, precioPorUnidad, SUELTO } from '@/lib/unidades'
 import { leerPromocionesPanel } from '@/lib/promociones-panel'
 import {
   AccionesPedido,
@@ -100,6 +100,7 @@ type Item = {
   promocion_componente_id?: number | null
   /** Si se vendió por paquete: cuántos y de cuánto. */
   paquetes?: number | null
+  presentacion_id?: number | null
   contenido_paquete?: number | null
 }
 
@@ -406,15 +407,16 @@ export default async function DetallePedido({
   )
   const sePuedenElegirPacks = p.estado !== 'cancelado' && p.entregado_at == null
 
-  const [vendRes, insumos, promociones, ofertas, saltos] = editable
+  const [vendRes, insumos, promociones, ofertas, saltos, paquetes] = editable
     ? await Promise.all([
         supabase.from('v_para_vender').select(COLUMNAS_PARA_VENDER).eq('sede_id', p.sede_id).order('producto'),
         insumosParaVender(supabase, Number(p.sede_id)),
         leerPromocionesPanel(supabase),
         ofertasVigentesPorSku(supabase),
         saltosPorSku(supabase),
+        paquetesPorSku(supabase),
       ])
-    : [{ data: [] }, [] as Vendible[], null, {}, {}]
+    : [{ data: [] }, [] as Vendible[], null, {}, {}, {} as Record<string, Paquete[]>]
 
   const vendibles: Vendible[] = [
     ...ordenarPor((vendRes.data ?? []) as Vendible[], (v) => v.producto, (v) => v.sku),
@@ -459,11 +461,21 @@ export default async function DetallePedido({
   // guardar, la base buscaría una lista que no tiene.
   const renglones: Renglon[] = items
     .filter((i) => !i.promocion_id && i.variante_id != null)
-    .map((i) => ({
-      sku: i.sku,
-      cantidad: String(Number(i.cantidad)),
-      ...(esInsumo.has(i.sku) ? { precio: String(Number(i.precio_unitario)).replace('.', ',') } : {}),
-    }))
+    .map((i) => {
+      const suyos = esInsumo.has(i.sku) ? [] : (paquetes[i.sku] ?? [])
+      const paquete = suyos.find((x) => x.id === Number(i.presentacion_id))
+      if (paquete) {
+        return { sku: i.sku, cantidad: String(Number(i.paquetes)), presentacion: String(paquete.id) }
+      }
+      return {
+        sku: i.sku,
+        cantidad: String(Number(i.cantidad)),
+        ...(esInsumo.has(i.sku) || suyos.length > 0
+          ? { precio: String(Number(i.precio_unitario)).replace('.', ',') }
+          : {}),
+        ...(suyos.length > 0 ? { presentacion: SUELTO } : {}),
+      }
+    })
 
   const manualesIniciales = items
     .filter((i) => !i.promocion_id && i.variante_id == null)
@@ -941,6 +953,7 @@ export default async function DetallePedido({
               ofertas={ofertas}
               saltos={saltos}
               granel={granel}
+              paquetes={paquetes}
               promociones={promociones ?? []}
               promosIniciales={promosIniciales}
               manualesIniciales={manualesIniciales}
