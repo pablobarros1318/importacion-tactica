@@ -2,6 +2,9 @@ import Link from 'next/link'
 import { requireCliente } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
 import { pesos, numero, fecha } from '@/lib/format'
+import { cantidad, esGranel, porUnidad, precioPorUnidad, totalLargo } from '@/lib/unidades'
+import { textoPorcentaje } from '@/lib/descuento'
+import { granelPorSku } from '@/lib/unidades-panel'
 import { correoConfigurado } from '@/lib/correo'
 import { cancelarMiPedido } from '../acciones'
 
@@ -24,7 +27,6 @@ type Pedido = {
   fecha: string
   sede: string
   sede_direccion: string | null
-  unidades: number
 }
 
 type Item = {
@@ -74,11 +76,12 @@ export default async function MisPedidos({
   const { nuevo } = await searchParams
   const supabase = await createClient()
 
-  const [pedRes, itemsRes, ctaRes, pagRes] = await Promise.all([
+  const [pedRes, itemsRes, ctaRes, pagRes, granel] = await Promise.all([
     supabase.from('v_mis_pedidos').select('*').order('id', { ascending: false }),
     supabase.from('v_mis_pedido_items').select('*'),
     supabase.from('v_mi_cuenta_pedidos').select('pedido_id'),
     supabase.from('v_mis_pedidos_pagado').select('pedido_id, pagado').gt('pagado', 0),
+    granelPorSku(supabase),
   ])
   const aCuenta = new Set((ctaRes.data ?? []).map((r) => Number(r.pedido_id)))
   // Lo que ya pagó de cada pedido que todavía no está pago completo (la seña).
@@ -91,6 +94,9 @@ export default async function MisPedidos({
 
   const pedidos = (pedRes.data ?? []) as Pedido[]
   const items = (itemsRes.data ?? []) as Item[]
+  /** "250 g" si va por peso; el número solo si se cuenta. */
+  const cuanto = (i: Item) =>
+    esGranel(granel[i.sku]) ? cantidad(Number(i.cantidad), granel[i.sku]) : numero(Number(i.cantidad))
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">
@@ -140,15 +146,27 @@ export default async function MisPedidos({
                       : p.estado_texto}
                   </span>
                   <span className="text-xs text-stone-500">
-                    {fecha(p.fecha)} · {numero(Number(p.unidades))} unidades
+                    {fecha(p.fecha)} · {' '}
+                    {totalLargo(
+                      suyos.map((i) => ({ cantidad: Number(i.cantidad), unidad: granel[i.sku] })),
+                    )}
                   </span>
                   <span className="ml-auto text-right">
                     <span className="block font-medium tabular-nums">
+                      {Number(p.descuento_pago ?? 0) > 0 && (
+                        <s className="mr-2 text-xs font-normal text-stone-400">
+                          {pesos(Number(p.total))}
+                        </s>
+                      )}
                       {pesos(Number(p.total_cobrado ?? p.total))}
                     </span>
                     {Number(p.descuento_pago ?? 0) > 0 && (
                       <span className="block text-xs text-emerald-700">
                         con {pesos(Number(p.descuento_pago))} de descuento
+                        {(() => {
+                          const pct = textoPorcentaje(Number(p.total), Number(p.descuento_pago))
+                          return pct && ` (${pct})`
+                        })()}
                       </span>
                     )}
                   </span>
@@ -165,7 +183,7 @@ export default async function MisPedidos({
                           {g[0].promocion_nombre}
                           {Number(g[0].promocion_veces ?? 1) > 1 && ` × ${numero(Number(g[0].promocion_veces))}`}
                           <span className="block text-xs text-stone-400">
-                            {g.map((i) => `${numero(Number(i.cantidad))} × ${i.producto}`).join(' · ')}
+                            {g.map((i) => `${cuanto(i)} × ${i.producto}`).join(' · ')}
                           </span>
                         </span>
                         <span className="tabular-nums text-stone-600">
@@ -178,7 +196,8 @@ export default async function MisPedidos({
                         <span className="min-w-0 flex-1">
                           {i.producto}
                           <span className="ml-2 text-xs text-stone-400">
-                            × {numero(Number(i.cantidad))} a {pesos(Number(i.precio_unitario))}
+                            × {cuanto(i)} a {precioPorUnidad(Number(i.precio_unitario), granel[i.sku])}
+                            {granel[i.sku] && ` ${porUnidad(granel[i.sku])}`}
                           </span>
                         </span>
                         <span className="tabular-nums text-stone-600">
@@ -208,7 +227,7 @@ export default async function MisPedidos({
                             Math.max(Number(p.total_cobrado ?? p.total) - (pagadoDe.get(Number(p.id)) ?? 0), 0),
                           )}`
                       : p.estado !== 'cancelado'
-                        ? ' · te escribimos para coordinar el pago'
+                        ? ` · total a pagar ${pesos(Number(p.total_cobrado ?? p.total))}, te escribimos para coordinar el pago`
                         : ''}
                   </p>
                   {p.observaciones && (

@@ -14,11 +14,12 @@ import {
   guardarCostoEnvio,
   cerrarArmadoDelPedido,
   darACuenta,
+  ponerDescuento,
   editarSeguimiento,
   sacarDeCuenta,
   type EstadoPed,
 } from '@/app/(panel)/panel/pedidos/acciones'
-import { pesos, pesosExactos, fechaHora, hoyLocal, aPesos } from '@/lib/format'
+import { pesos, fechaHora, hoyLocal, aPesos } from '@/lib/format'
 import { conPorcentaje, leerPorcentaje } from '@/lib/descuento'
 import { PROVEEDORES_ENVIO, opcionesEntrega, type Entrega } from '@/lib/envios'
 import {
@@ -280,14 +281,90 @@ function paraCampo(n: number): string {
 }
 
 /**
+ * Un descuento en % sobre el total, antes de cobrar.
+ *
+ * Queda en el pedido: el cliente ya ve en "Mis pedidos" cuánto tiene que pagar,
+ * y tanto el cobro como la cuenta corriente parten de ese monto.
+ */
+export function FormDescuento({
+  pedidoId,
+  total,
+  porcentaje,
+}: {
+  pedidoId: number
+  total: number
+  /** El que ya tiene; null si no tiene. */
+  porcentaje: number | null
+}) {
+  const [res, accion, pendiente] = useActionState(ponerDescuento, inicial)
+  const [texto, setTexto] = useState(porcentaje === null ? '' : paraCampo(porcentaje))
+  const pct = leerPorcentaje(texto)
+  const queda = pct === null ? null : conPorcentaje(total, total, pct)
+
+  return (
+    <form action={accion} className="space-y-2">
+      <input type="hidden" name="pedido_id" value={pedidoId} />
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <span className="font-medium">Descuento</span>
+        <CampoDecimal
+          name="porcentaje"
+          value={texto}
+          onChange={setTexto}
+          placeholder="0"
+          aria-label="Porcentaje de descuento sobre el total"
+          className="w-20 rounded-md border border-stone-300 px-2.5 py-1.5 text-sm tabular-nums outline-none focus:border-stone-900"
+        />
+        <span>% sobre el total</span>
+        <button
+          type="submit"
+          disabled={pendiente || pct === null || pct === porcentaje}
+          className="rounded-md border border-stone-300 px-3 py-1.5 text-sm font-medium hover:bg-stone-50 disabled:opacity-60"
+        >
+          {pendiente ? 'Guardando…' : porcentaje === null ? 'Aplicar' : 'Cambiar'}
+        </button>
+        {porcentaje !== null && (
+          <button
+            type="submit"
+            // Un submit propio: el campo viaja igual, así que se avisa aparte.
+            name="quitar"
+            value="1"
+            disabled={pendiente}
+            className="px-2 py-1.5 text-sm text-stone-500 underline underline-offset-4 hover:text-stone-900 disabled:opacity-60"
+          >
+            Quitar
+          </button>
+        )}
+        {queda !== null && (
+          <span className="tabular-nums text-stone-600">
+            {pesos(total)} − {pesos(total - queda)} = <strong>{pesos(queda)}</strong>
+          </span>
+        )}
+      </div>
+      <p className="text-xs text-stone-500">
+        Apenas lo aplicás, el cliente ve en «Mis pedidos» cuánto tiene que pagar.
+      </p>
+      {res.error && (
+        <p role="alert" className="text-sm text-red-700">
+          {res.error}
+        </p>
+      )}
+      {res.ok && (
+        <p role="status" className="text-sm text-emerald-700">
+          {res.ok}
+        </p>
+      )}
+    </form>
+  )
+}
+
+/**
  * El cobro, en una o varias veces.
  *
  * Cada envío anota UN pago: una seña, una parte por transferencia, el resto
  * en efectivo. El monto arranca en lo que falta; si se escribe menos, el pago
  * es parcial y el pedido sigue sin poder salir hasta completar.
  *
- * Los ajustes posibles, todos explícitos:
- *   · un % a mano sobre el total: calcula el monto y da el pedido por pagado;
+ * Dos ajustes posibles, los dos explícitos:
  *   · el % del efectivo, sólo sobre lo que se paga en efectivo;
  *   · "dar por pagado": lo que falte queda como descuento (una atención, un
  *     redondeo, la comisión de alguien). Es el viejo "cobré otro monto".
@@ -299,6 +376,7 @@ export function FormPago({
   pagado,
   estado,
   descuentoEfectivo,
+  descuentoPrevio = 0,
 }: {
   pedidoId: number
   total: number
@@ -309,13 +387,14 @@ export function FormPago({
   estado: string
   /** Proporción, no porcentaje: 0,10 es el 10%. Sale de la base. */
   descuentoEfectivo: number
+  /** Lo que ya se le descontó al pedido antes de cobrar. */
+  descuentoPrevio?: number
 }) {
   const [metodo, setMetodo] = useState('transferencia')
   const [conDescuento, setConDescuento] = useState(false)
   const [saldar, setSaldar] = useState(false)
   const [senia, setSenia] = useState(pagado === 0 && estado === 'pendiente')
   const [tocado, setTocado] = useState(false)
-  const [porcentaje, setPorcentaje] = useState('')
   const [monto, setMonto] = useState('')
   // Va en el estado y no en el input: el formulario se limpia al enviarlo, y
   // si el pago falla no hay que volver a buscar el archivo.
@@ -335,26 +414,12 @@ export function FormPago({
       // El próximo pago arranca de nuevo en lo que falte.
       setTocado(false)
       setMonto('')
-      setPorcentaje('')
       setConDescuento(false)
       setSaldar(false)
       setSenia(false)
     }
     return r
   }, inicial)
-
-  const pct = leerPorcentaje(porcentaje)
-  const pctMalo = porcentaje.trim() !== '' && (pct === null || conPorcentaje(total, saldo, pct) < 0)
-  const cambiarPorcentaje = (v: string) => {
-    setPorcentaje(v)
-    const p = leerPorcentaje(v)
-    const queda = p === null ? -1 : conPorcentaje(total, saldo, p)
-    // La diferencia tiene que quedar como descuento, no como deuda.
-    setSaldar(queda >= 0)
-    setTocado(queda >= 0)
-    setMonto(queda >= 0 ? paraCampo(queda) : '')
-    if (queda >= 0) setConDescuento(false)
-  }
 
   const enEfectivo = metodo === 'efectivo'
   const d = descuentoEfectivo > 0 && descuentoEfectivo < 1 ? descuentoEfectivo : 0
@@ -391,29 +456,20 @@ export function FormPago({
       <p className="text-sm">
         {pagado > 0 ? (
           <>
-            De <span className="tabular-nums">{pesos(total)}</span> ya pagó{' '}
+            De <span className="tabular-nums">{pesos(total - descuentoPrevio)}</span> ya pagó{' '}
             <span className="tabular-nums">{pesos(pagado)}</span>. Falta{' '}
             <strong className="font-medium tabular-nums">{pesos(saldo)}</strong>.
           </>
         ) : (
           <>
-            El pedido suma <strong className="font-medium tabular-nums">{pesos(total)}</strong>
+            {descuentoPrevio > 0 ? 'Con el descuento, el pedido queda en' : 'El pedido suma'}{' '}
+            <strong className="font-medium tabular-nums">{pesos(total - descuentoPrevio)}</strong>
             <span className="text-stone-500"> · el descuento por cantidad ya está adentro.</span>
           </>
         )}
       </p>
 
       <div className="flex flex-wrap items-end gap-3">
-        <label className="text-sm">
-          <span className="mb-1 block text-xs text-stone-500">Descuento %</span>
-          <CampoDecimal
-            value={porcentaje}
-            onChange={cambiarPorcentaje}
-            placeholder="0"
-            aria-label="Porcentaje de descuento sobre el total"
-            className="w-20 rounded-md border border-stone-300 px-2.5 py-1.5 text-sm tabular-nums outline-none focus:border-stone-900"
-          />
-        </label>
         <label className="w-36 text-sm">
           <span className="mb-1 block text-xs text-stone-500">¿Cuánto pagó?</span>
           <CampoDecimal
@@ -422,12 +478,6 @@ export function FormPago({
             onChange={(v) => {
               setTocado(true)
               setMonto(v)
-              // Otro monto ya no es ese porcentaje: que lo que falte no quede
-              // de descuento sin que nadie lo haya pedido.
-              if (porcentaje !== '') {
-                setPorcentaje('')
-                setSaldar(false)
-              }
             }}
             aria-label="Monto del pago"
             className="w-full rounded-md border border-stone-300 px-2.5 py-1.5 text-sm tabular-nums outline-none focus:border-stone-900"
@@ -491,8 +541,6 @@ export function FormPago({
         </div>
       )}
 
-      {pctMalo && <p className="text-xs text-red-700">{PORCENTAJE_MALO}</p>}
-
       <div className="space-y-2 rounded-md bg-stone-50 px-3 py-2.5">
         {enEfectivo && d > 0 && (
           <label className={`flex items-center gap-2 text-sm ${saldar ? 'opacity-40' : ''}`}>
@@ -517,10 +565,7 @@ export function FormPago({
             <input
               type="checkbox"
               checked={saldar}
-              onChange={(e) => {
-                setSaldar(e.target.checked)
-                if (!e.target.checked) setPorcentaje('')
-              }}
+              onChange={(e) => setSaldar(e.target.checked)}
               className="size-4 rounded border-stone-300"
             />
             <span>
@@ -562,7 +607,7 @@ export function FormPago({
       <div className="flex flex-wrap items-center gap-3">
         <button
           type="submit"
-          disabled={pendiente || !valido || cubre <= 0 || pctMalo}
+          disabled={pendiente || !valido || cubre <= 0}
           className="rounded-md bg-stone-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-stone-800 disabled:opacity-60"
         >
           {pendiente
@@ -692,31 +737,27 @@ function BotonQuitarPago({ pedidoId, pagoId }: { pedidoId: number; pagoId: numbe
 export function FormDarACuenta({
   pedidoId,
   total,
-  totalPedido,
   saldo,
   pagado = 0,
+  conDescuento = false,
 }: {
   pedidoId: number
   /** Lo que iría a la cuenta: el total del pedido menos lo que ya pagó en él. */
   total: number
-  /** Lo que suman los productos: sobre esto va el porcentaje. */
-  totalPedido: number
   /** Lo que ya debe el cliente antes de este pedido. */
   saldo: number
   /** Lo que ya pagó en este pedido (una seña): no va a la cuenta. */
   pagado?: number
+  /** El pedido ya tiene un descuento, y `total` lo trae restado. */
+  conDescuento?: boolean
 }) {
   const [res, accion, pendiente] = useActionState(darACuenta, inicial)
   const [otroMonto, setOtroMonto] = useState(false)
-  const [porcentaje, setPorcentaje] = useState('')
   const [monto, setMonto] = useState('')
 
   const escrito = aPesos(monto)
   const manual = otroMonto && monto.trim() !== '' && Number.isFinite(escrito)
-  const pct = leerPorcentaje(porcentaje)
-  const rebajado = pct === null ? null : conPorcentaje(totalPedido, total, pct)
-  const pctMalo = porcentaje.trim() !== '' && (rebajado === null || rebajado < 0)
-  const aCuenta = manual ? escrito : rebajado !== null && !pctMalo ? rebajado : total
+  const aCuenta = manual ? escrito : total
 
   return (
     <form action={accion} className="space-y-3">
@@ -741,36 +782,17 @@ export function FormDarACuenta({
         )}
       </p>
 
-      <label className="flex flex-wrap items-center gap-2 text-sm">
-        <span>Descuento</span>
-        <CampoDecimal
-          value={porcentaje}
-          onChange={(v) => {
-            setPorcentaje(v)
-            setOtroMonto(false)
-          }}
-          placeholder="0"
-          aria-label="Porcentaje de descuento sobre el total"
-          className="w-20 rounded-md border border-stone-300 px-2.5 py-1.5 text-sm tabular-nums outline-none focus:border-stone-900"
-        />
-        <span>% sobre el total</span>
-        {rebajado !== null && !pctMalo && (
-          <span className="tabular-nums text-emerald-700">−{pesosExactos(total - rebajado)}</span>
-        )}
-      </label>
-      {pctMalo && <p className="text-xs text-red-700">{PORCENTAJE_MALO}</p>}
-      {rebajado !== null && !pctMalo && (
-        <input type="hidden" name="monto_cuenta" value={paraCampo(rebajado)} />
+      {/* Con descuento se manda el monto escrito: así va a la cuenta justo lo que
+          se ve acá. */}
+      {conDescuento && !otroMonto && (
+        <input type="hidden" name="monto_cuenta" value={paraCampo(total)} />
       )}
 
       <label className="flex items-center gap-2 text-sm">
         <input
           type="checkbox"
           checked={otroMonto}
-          onChange={(e) => {
-            setOtroMonto(e.target.checked)
-            setPorcentaje('')
-          }}
+          onChange={(e) => setOtroMonto(e.target.checked)}
           className="size-4 rounded border-stone-300"
         />
         <span>Le cobro otro monto</span>
@@ -795,7 +817,7 @@ export function FormDarACuenta({
       <div className="flex flex-wrap items-center gap-3">
         <button
           type="submit"
-          disabled={pendiente || (otroMonto && !manual) || pctMalo}
+          disabled={pendiente || (otroMonto && !manual)}
           className="rounded-md border border-indigo-300 bg-indigo-50 px-3 py-1.5 text-sm font-medium text-indigo-900 hover:bg-indigo-100 disabled:opacity-60"
         >
           {pendiente ? 'Anotando…' : `Dar a cuenta ${pesos(aCuenta)}`}

@@ -22,6 +22,7 @@ import {
   FormComentarioPago,
   FormCorregirCobro,
   FormDarACuenta,
+  FormDescuento,
   BotonSacarDeCuenta,
   BotonArmados,
   FormEntrega,
@@ -172,7 +173,7 @@ export default async function DetallePedido({
 
   // Cuenta corriente: si este pedido está a cuenta, y si el cliente tiene
   // cuenta (con su saldo). Va aparte de v_pedidos para no tocar esa vista.
-  const [ctaPedRes, ctaCliRes, pagosRes, provRes, domRes, acuerdoRes, compRes, regRes, comentRes] = await Promise.all([
+  const [ctaPedRes, ctaCliRes, pagosRes, provRes, domRes, acuerdoRes, compRes, regRes, comentRes, prevRes] = await Promise.all([
     supabase
       .from('v_cuenta_pedidos')
       .select('monto, pendiente, a_cuenta_at')
@@ -234,6 +235,13 @@ export default async function DetallePedido({
       .select('texto')
       .eq('pedido_id', pedidoId)
       .maybeSingle<{ texto: string }>(),
+    // Aparte: la columna existe recién después de supabase/descuento-pedido.sql.
+    supabase
+      .from('pedido_pagos')
+      .select('id, porcentaje')
+      .eq('pedido_id', pedidoId)
+      .not('porcentaje', 'is', null)
+      .maybeSingle<{ id: number; porcentaje: number }>(),
   ])
   if (provRes.error) console.error('[pedido] proveedor', provRes.error.message)
   const proveedorEnvio = provRes.data?.proveedor_envio ?? null
@@ -253,12 +261,15 @@ export default async function DetallePedido({
   if (compRes.error) console.error('[pedido] comprobantes', compRes.error.message)
   if (regRes.error) console.error('[pedido] regalo', regRes.error.message)
   if (comentRes.error) console.error('[pedido] comentario del pago', comentRes.error.message)
+  if (prevRes.error) console.error('[pedido] descuento', prevRes.error.message)
+  // El descuento puesto antes de cobrar se guarda como un movimiento de $ 0.
+  const descPrevio = prevRes.data
   const comentarioPago = comentRes.data?.texto ?? ''
   const regalo = ((regRes.data ?? []) as { pedido_id: number; asignado: boolean }[]).find(
     (x) => Number(x.pedido_id) === pedidoId,
   )
   const comprobantes = (compRes.data ?? []) as { id: number; pago_id: number; nombre: string }[]
-  const pagos: PagoPedido[] = (
+  const movimientos: PagoPedido[] = (
     (pagosRes.data ?? []) as Omit<PagoPedido, 'comprobantes'>[]
   ).map((x) => ({
     ...x,
@@ -266,10 +277,15 @@ export default async function DetallePedido({
       .filter((c) => Number(c.pago_id) === Number(x.id))
       .map((c) => ({ id: Number(c.id), nombre: c.nombre })),
   }))
+  // El descuento previo resta, pero no es un pago: no va en la lista.
+  const pagos = movimientos.filter((x) => Number(x.id) !== Number(descPrevio?.id))
+  const montoPrevio = Number(
+    movimientos.find((x) => Number(x.id) === Number(descPrevio?.id))?.descuento ?? 0,
+  )
   // Lo que entró por el pedido y lo que falta. Un pedido queda pagado recién
   // cuando los pagos (más sus descuentos) cubren el total.
   const yaPagado = pagos.reduce((a, x) => a + Number(x.monto), 0)
-  const yaDescontado = pagos.reduce((a, x) => a + Number(x.descuento), 0)
+  const yaDescontado = movimientos.reduce((a, x) => a + Number(x.descuento), 0)
   const ctaPedido = ctaPedRes.data as
     | { monto: number; pendiente: number; a_cuenta_at: string }
     | null
@@ -359,7 +375,7 @@ export default async function DetallePedido({
   const porcentajeDescuento = textoPorcentaje(Number(p.total), descuento)
   // Se cobró algo distinto de lo que suman los renglones: por el descuento de
   // efectivo, por una atención, o porque se cobró de más.
-  const ajustado = resuelto && Number(p.total_cobrado) !== Number(p.total)
+  const ajustado = (resuelto || descuento > 0) && Number(p.total_cobrado) !== Number(p.total)
 
   // Con qué packs armados sale cada renglón. Se elige con el pedido ya
   // confirmado y hasta que sale; después queda a la vista cómo salió.
@@ -598,7 +614,13 @@ export default async function DetallePedido({
             ))}
           </ul>
           <p className="border-t border-stone-100 pt-2 text-right text-sm font-medium tabular-nums">
-            Total {pesos(Number(p.total))}
+            {ajustado && descuento > 0 && (
+              <span className="mr-3 font-normal text-emerald-700">
+                {pesos(Number(p.total))} − {pesos(descuento)}
+                {porcentajeDescuento && ` (${porcentajeDescuento})`}
+              </span>
+            )}
+            Total {pesos(Number(ajustado ? p.total_cobrado : p.total))}
           </p>
         </section>
       )}
@@ -733,6 +755,15 @@ export default async function DetallePedido({
               <ListaPagos pedidoId={pedidoId} pagos={pagos} puedeQuitar />
             </div>
           )}
+          <div className="border-b border-stone-100 px-4 py-4">
+            <FormDescuento
+              // Al guardar arranca de nuevo con el que quedó.
+              key={descPrevio?.porcentaje ?? 'sin'}
+              pedidoId={pedidoId}
+              total={Number(p.total)}
+              porcentaje={descPrevio ? Number(descPrevio.porcentaje) : null}
+            />
+          </div>
           <div className="px-4 py-4">
             <FormPago
               pedidoId={pedidoId}
@@ -741,6 +772,7 @@ export default async function DetallePedido({
               pagado={yaPagado}
               estado={p.estado}
               descuentoEfectivo={descuentoEfectivo}
+              descuentoPrevio={montoPrevio}
             />
           </div>
           {puedeACuenta && (
@@ -749,7 +781,7 @@ export default async function DetallePedido({
               <FormDarACuenta
                 pedidoId={pedidoId}
                 total={saldo}
-                totalPedido={Number(p.total)}
+                conDescuento={montoPrevio > 0}
                 saldo={Number(ctaCliente?.saldo ?? 0)}
                 pagado={yaPagado}
               />
@@ -797,7 +829,7 @@ export default async function DetallePedido({
               key={Number(ctaPedido.monto)}
               cobrado={Number(ctaPedido.monto)}
               aCuenta
-              descontable={{ total: Number(p.total), falta: saldo }}
+              descontable={{ total: Number(p.total), falta: Number(p.total) - yaPagado - (yaDescontado - montoPrevio) }}
             />
             {p.entregado_at == null && <BotonSacarDeCuenta pedidoId={pedidoId} />}
           </div>
@@ -815,7 +847,7 @@ export default async function DetallePedido({
             {descuento > 0 && (
               <span className="mt-0.5 block text-xs text-emerald-800">
                 {pesos(Number(p.total))} menos {pesos(descuento)}
-                {p.metodo_pago === 'efectivo'
+                {p.metodo_pago === 'efectivo' && montoPrevio === 0
                   ? ' de descuento por efectivo.'
                   : ' respecto de lo que sumaban los productos.'}
               </span>
@@ -1018,7 +1050,7 @@ export default async function DetallePedido({
                       {descuento > 0 && (
                         <tr>
                           <td colSpan={4} className="py-2 text-right text-emerald-700">
-                            {p.metodo_pago === 'efectivo'
+                            {p.metodo_pago === 'efectivo' && montoPrevio === 0
                               ? 'Descuento por pago en efectivo'
                               : 'Descuento'}
                             {porcentajeDescuento && ` (${porcentajeDescuento})`}
@@ -1030,7 +1062,7 @@ export default async function DetallePedido({
                       )}
                       <tr>
                         <td colSpan={4} className="py-2 text-right font-medium">
-                          {aCuenta ? 'Total a cuenta' : 'Total cobrado'}
+                          {aCuenta ? 'Total a cuenta' : pagado ? 'Total cobrado' : 'Total a cobrar'}
                         </td>
                         <td className="px-2 py-2 text-right font-semibold tabular-nums">
                           {pesos(Number(p.total_cobrado))}

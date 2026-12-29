@@ -3,6 +3,7 @@ import { correoConfigurado, enviarCorreo } from '@/lib/correo'
 import { WHATSAPP } from '@/lib/contacto'
 import { infoEnvio } from '@/lib/envios'
 import { linkWhatsApp, numero, pesos, pesosExactos } from '@/lib/format'
+import { cantidad, esGranel, porUnidad, precioPorUnidad } from '@/lib/unidades'
 
 /**
  * Los mails de un pedido. Son dos, para no gastar envíos: cuando se confirma y
@@ -36,6 +37,8 @@ export type ItemCorreo = {
   cantidad: number
   precio_unitario: number
   subtotal: number
+  /** 'gramo' o 'mililitro' si va por peso o volumen. */
+  unidad?: string | null
 }
 
 type Aviso = { asunto: string; titulo: string; texto: string }
@@ -97,6 +100,11 @@ function esc(s: string | null | undefined): string {
 const precio = (n: number) => (Number.isInteger(n) ? pesos(n) : pesosExactos(n))
 const cuantos = (n: number) =>
   Number.isInteger(n) ? numero(n) : n.toLocaleString('es-AR', { maximumFractionDigits: 3 })
+/** "50 × $ 120", o "250 g × $ 0,84 por g" si va por peso. */
+const detalle = (i: ItemCorreo) =>
+  esGranel(i.unidad)
+    ? `${cantidad(Number(i.cantidad), i.unidad)} × ${precioPorUnidad(Number(i.precio_unitario), i.unidad)} ${porUnidad(i.unidad)}`
+    : `${cuantos(Number(i.cantidad))} × ${precio(Number(i.precio_unitario))}`
 
 /**
  * Tablas y estilos en línea: es lo único que Gmail y Outlook respetan. Va
@@ -117,6 +125,8 @@ export function armarCorreo({
   origen: string | null
 }): { asunto: string; html: string; texto: string } {
   const total = Number(pedido.total_cobrado ?? pedido.total)
+  // Los renglones suman el total sin descuento: sin esta línea no cerraría.
+  const descuento = Math.round((Number(pedido.total) - total) * 100) / 100
   const enlace = origen ? `${origen}/portal/mis-pedidos` : null
   const whatsapp = linkWhatsApp(WHATSAPP, `Hola! Tengo una consulta por el pedido ${pedido.numero}.`)
   const hola = nombre ? `Hola, ${nombre}.` : 'Hola.'
@@ -148,7 +158,7 @@ export function armarCorreo({
       (i) => `
           <tr>
             <td style="${celda}">${esc(i.producto)}<br>
-              <span style="color:#6b6f76;font-size:12px;">${cuantos(Number(i.cantidad))} × ${precio(Number(i.precio_unitario))}</span>
+              <span style="color:#6b6f76;font-size:12px;">${detalle(i)}</span>
             </td>
             <td align="right" style="${celda}white-space:nowrap;">${pesos(Number(i.subtotal))}</td>
           </tr>`,
@@ -179,7 +189,15 @@ export function armarCorreo({
           <p style="margin:0;font-size:12px;color:#6b6f76;">Se abre la página de ${esc(envio.nombre)}: pegá ahí tu número de seguimiento.</p>`
               : ''
           }
-          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:16px;border-top:1px solid #e6dbc9;">${filas}
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:16px;border-top:1px solid #e6dbc9;">${filas}${
+            descuento > 0
+              ? `
+            <tr>
+              <td style="padding:14px 0 0;font-size:14px;">Descuento</td>
+              <td align="right" style="padding:14px 0 0;font-size:14px;white-space:nowrap;">−${pesos(descuento)}</td>
+            </tr>`
+              : ''
+          }
             <tr>
               <td style="padding:14px 0 0;font-size:16px;font-weight:bold;">Total</td>
               <td align="right" style="padding:14px 0 0;font-size:16px;font-weight:bold;white-space:nowrap;">${pesos(total)}</td>
@@ -213,9 +231,10 @@ export function armarCorreo({
     '',
     ...items.map(
       (i) =>
-        `- ${i.producto}: ${cuantos(Number(i.cantidad))} × ${precio(Number(i.precio_unitario))} = ${pesos(Number(i.subtotal))}`,
+        `- ${i.producto}: ${detalle(i)} = ${pesos(Number(i.subtotal))}`,
     ),
     '',
+    ...(descuento > 0 ? [`Descuento: −${pesos(descuento)}`] : []),
     `Total: ${pesos(total)}`,
     ...(enlace ? ['', `Ver mis pedidos: ${enlace}`] : []),
     '',

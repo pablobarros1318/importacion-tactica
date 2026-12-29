@@ -7,6 +7,7 @@ import { after } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { requireAdmin } from '@/lib/auth'
 import { aNumero, aPesos, cantidadesLegibles, fecha as fechaLegible, hoyLocal, numero } from '@/lib/format'
+import { leerPorcentaje } from '@/lib/descuento'
 import { getOrigen } from '@/lib/url'
 import { coberturaEnvio, cubreEnvio, esProveedor } from '@/lib/envios'
 import { correoConfigurado } from '@/lib/correo'
@@ -780,6 +781,45 @@ export async function guardarComentarioPago(
 
 function pesosOk(n: number) {
   return `$${n.toLocaleString('es-AR', { minimumFractionDigits: 2 })}`
+}
+
+/**
+ * El descuento en % de un pedido que todavía no se cobró. Vacío lo quita.
+ * Lo guarda la base (supabase/descuento-pedido.sql) y el cliente ya lo ve.
+ */
+export async function ponerDescuento(
+  _prev: EstadoPed,
+  formData: FormData,
+): Promise<EstadoPed> {
+  await requireAdmin()
+  const pedido_id = Number(formData.get('pedido_id'))
+  const quitar = String(formData.get('quitar') ?? '') === '1'
+  const porcentaje = quitar ? null : leerPorcentaje(String(formData.get('porcentaje') ?? ''))
+  if (!quitar && porcentaje === null) {
+    return { error: 'Poné un porcentaje mayor a 0 y menor a 100.' }
+  }
+
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('fn_descuento_pedido', {
+    p_pedido_id: pedido_id,
+    p_porcentaje: porcentaje,
+  })
+  if (error) {
+    loguear('ponerDescuento', error)
+    return {
+      error:
+        error.code === 'PGRST202'
+          ? 'Falta correr supabase/descuento-pedido.sql en Supabase.'
+          : error.message,
+    }
+  }
+
+  revalidatePath(`/panel/pedidos/${pedido_id}`)
+  revalidatePath('/panel/pedidos')
+  revalidatePath('/portal/mis-pedidos')
+  return {
+    ok: `${quitar ? 'Descuento quitado' : 'Descuento aplicado'}. Falta cobrar ${pesosOk(Number(data ?? 0))}.`,
+  }
 }
 
 /**

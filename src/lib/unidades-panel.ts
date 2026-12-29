@@ -1,6 +1,6 @@
 /**
- * Qué productos van por peso o volumen, para que los pedidos del panel digan
- * "10 g" y no "10 u.". Sólo para el servidor.
+ * Qué productos van por peso o volumen, para que los pedidos (en el panel y en
+ * "Mis pedidos") digan "10 g" y no "10 u.". Sólo para el servidor.
  */
 
 import type { createClient } from '@/lib/supabase/server'

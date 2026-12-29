@@ -99,6 +99,22 @@ export function cantidadLarga(
   return `${t} ${n === 1 ? 'unidad' : 'unidades'}`
 }
 
+/**
+ * "12 unidades · 250 g": el total de un pedido sin sumar gramos con piezas,
+ * que da un número que no significa nada.
+ */
+export function totalLargo(renglones: { cantidad: number; unidad?: string | null }[]): string {
+  const suma = new Map<string, number>()
+  for (const r of renglones) {
+    const u = esGranel(r.unidad) ? String(r.unidad) : 'unidad'
+    suma.set(u, (suma.get(u) ?? 0) + r.cantidad)
+  }
+  return ['unidad', 'gramo', 'mililitro']
+    .filter((u) => suma.has(u))
+    .map((u) => cantidadLarga(suma.get(u), u))
+    .join(' · ')
+}
+
 /** Igual pero sin el símbolo, para cuando ya está en el rótulo de al lado. */
 export function soloNumero(
   n: number | null | undefined,

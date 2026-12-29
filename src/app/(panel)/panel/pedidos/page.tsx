@@ -3,6 +3,7 @@ import { requireAdmin } from '@/lib/auth'
 import { GiradorDeEnlace } from '@/components/girador'
 import { createClient } from '@/lib/supabase/server'
 import { numero, pesos, fecha, haceCuanto } from '@/lib/format'
+import { cantidad } from '@/lib/unidades'
 
 export const metadata = { title: 'Pedidos' }
 
@@ -74,6 +75,31 @@ export default async function Pedidos({
   const pagadoDe = new Map(
     ((pagData ?? []) as { id: number; pagado: number }[]).map((x) => [Number(x.id), Number(x.pagado)]),
   )
+
+  // Lo que va por peso: `unidades` lo suma con las piezas, y acá se separa.
+  const { data: granelData, error: granelError } = todos.length
+    ? await supabase
+        .from('v_pedido_items')
+        .select('pedido_id, cantidad, unidad')
+        .in('pedido_id', todos.map((p) => p.id))
+        .neq('unidad', 'unidad')
+    : { data: [], error: null }
+  if (granelError) console.error('[pedidos] unidades', granelError.message)
+  const granelDe = new Map<number, Map<string, number>>()
+  for (const x of (granelData ?? []) as { pedido_id: number; cantidad: number; unidad: string }[]) {
+    const suma = granelDe.get(Number(x.pedido_id)) ?? new Map<string, number>()
+    suma.set(x.unidad, (suma.get(x.unidad) ?? 0) + Number(x.cantidad))
+    granelDe.set(Number(x.pedido_id), suma)
+  }
+  /** "12", "250 g" o "12 + 250 g". */
+  const cuanto = (p: Fila) => {
+    const granel = [...(granelDe.get(Number(p.id)) ?? [])]
+    const piezas = Math.round((Number(p.unidades) - granel.reduce((a, [, n]) => a + n, 0)) * 1000) / 1000
+    return [
+      ...(piezas > 0 || granel.length === 0 ? [numero(piezas)] : []),
+      ...granel.map(([u, n]) => cantidad(n, u)),
+    ].join(' + ')
+  }
 
   // El regalo a los primeros 100: se asigna al confirmar
   // (supabase/regalo-primeros-100.sql).
@@ -226,7 +252,7 @@ export default async function Pedidos({
                     </span>
                   </td>
                   <td className="px-2 py-2 text-right tabular-nums text-stone-600">
-                    {numero(Number(p.unidades))}
+                    {cuanto(p)}
                   </td>
                   <td className="px-2 py-2 text-right tabular-nums">{pesos(Number(p.total))}</td>
                   <td className="px-2 py-2">
