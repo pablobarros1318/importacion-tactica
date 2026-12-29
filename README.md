@@ -426,6 +426,11 @@ Nace *pendiente*: no toca el stock hasta que uno de ustedes lo confirma. Así un
 pedido web no puede dejarlos sin mercadería comprometida antes de que lo miren.
 Cuando entra, les llega un aviso.
 
+Lo que sí hace es **no dejar pedir más de lo que hay**: al confirmar el carrito,
+la base compara cada cantidad con lo libre —estante menos reservado, más lo que
+se puede armar— sumando todas las sedes. Si no alcanza, el pedido no se crea y le
+dice cuántas quedan. Requiere haber corrido `supabase/tope-de-stock-portal.sql`.
+
 
 ### Registrarse no duplica la ficha
 
