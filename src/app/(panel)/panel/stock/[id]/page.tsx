@@ -4,6 +4,8 @@ import { requireAdmin, getSedes } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
 import { numero, pesos, fecha, haceCuanto, pesosCosto, dolares } from '@/lib/format'
 import { costosEnDolares } from '@/lib/dolar'
+import { QueLimita } from '@/components/stock/que-limita'
+import type { InsumoReceta, StockInsumo } from '@/lib/limitantes'
 
 export const metadata = { title: 'Movimientos' }
 
@@ -35,6 +37,57 @@ const ENTRADA = new Set([
   'desarmado',
 ])
 
+/** Los insumos obligatorios de la receta y el stock de cada uno. */
+async function leerReceta(supabase: Awaited<ReturnType<typeof createClient>>, id: number) {
+  const { data, error } = await supabase
+    .from('composiciones')
+    .select(
+      'componente_id, cantidad, variantes!composiciones_componente_id_fkey(sku, nombre_corto, unidad, productos(nombre))',
+    )
+    .eq('compuesto_id', id)
+    .eq('opcional', false)
+    .order('orden')
+  if (error) {
+    console.error('[stock] receta —', error.message)
+    return null
+  }
+
+  type Nombre = { nombre: string }
+  type Insumo = {
+    sku: string
+    nombre_corto: string | null
+    unidad: string | null
+    productos: Nombre | Nombre[] | null
+  }
+  const filas = (data ?? []) as unknown as {
+    componente_id: number
+    cantidad: number
+    variantes: Insumo | Insumo[] | null
+  }[]
+  const receta = filas.map((f): InsumoReceta => {
+    const x = Array.isArray(f.variantes) ? f.variantes[0] : f.variantes
+    const pr = Array.isArray(x?.productos) ? x?.productos[0] : x?.productos
+    return {
+      id: Number(f.componente_id),
+      sku: x?.sku ?? '',
+      nombre: x?.nombre_corto ?? pr?.nombre ?? x?.sku ?? 'Insumo',
+      unidad: x?.unidad ?? null,
+      lleva: Number(f.cantidad),
+    }
+  })
+  if (receta.length === 0) return { receta, stock: [] as StockInsumo[] }
+
+  const res = await supabase
+    .from('stock')
+    .select('sede_id, variante_id, cantidad, cantidad_reservada')
+    .in('variante_id', receta.map((x) => x.id))
+  if (res.error) {
+    console.error('[stock] insumos —', res.error.message)
+    return null
+  }
+  return { receta, stock: (res.data ?? []) as StockInsumo[] }
+}
+
 export default async function FichaStock({
   params,
   searchParams,
@@ -49,7 +102,7 @@ export default async function FichaStock({
   if (!varianteId) notFound()
 
   const supabase = await createClient()
-  const [varRes, stockRes, movRes, sedes, enDolares] = await Promise.all([
+  const [varRes, stockRes, movRes, sedes, enDolares, armado] = await Promise.all([
     supabase
       .from('variantes')
       .select('id, sku, nombre_corto, es_insumo, es_compuesto, costo_actual, producto_id, productos(nombre)')
@@ -67,6 +120,7 @@ export default async function FichaStock({
       .limit(300),
     getSedes(),
     costosEnDolares(),
+    leerReceta(supabase, varianteId),
   ])
 
   const v = varRes.data as {
@@ -165,6 +219,15 @@ export default async function FichaStock({
           )
         })}
       </div>
+
+      {v.es_compuesto &&
+        (armado ? (
+          <QueLimita receta={armado.receta} stock={armado.stock} sedes={sedes} />
+        ) : (
+          <p className="rounded-lg border border-amber-200 bg-white px-4 py-3 text-sm text-stone-600">
+            No se pudo leer la receta para ver qué limita el armado. Recargá la página.
+          </p>
+        ))}
 
       <section className="overflow-hidden rounded-lg border border-stone-200 bg-white">
         <div className="flex flex-wrap items-center gap-3 border-b border-stone-100 px-4 py-3">
