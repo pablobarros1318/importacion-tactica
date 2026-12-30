@@ -28,6 +28,27 @@ type Fila = {
   caja: number
 }
 
+type CajaMes = {
+  caja: string
+  ventas: number
+  fiado: number
+  costo: number
+  gastos: { en_costo: boolean; total: number }[]
+}
+
+/** Lo que es de Lumau y del 3D, para sacarlo de las cuentas del negocio. */
+function sumarOtras(cajas: CajaMes[]) {
+  const t = { ventas: 0, fiado: 0, costo: 0, operativos: 0, mercaderia: 0 }
+  for (const c of cajas) {
+    if (c.caja === 'general') continue
+    t.ventas += Number(c.ventas)
+    t.fiado += Number(c.fiado)
+    t.costo += Number(c.costo)
+    for (const g of c.gastos) t[g.en_costo ? 'mercaderia' : 'operativos'] += Number(g.total)
+  }
+  return t
+}
+
 function mesLargo(iso: string): string {
   const [a, m, d] = iso.split('-').map(Number)
   return new Intl.DateTimeFormat('es-AR', {
@@ -68,27 +89,44 @@ export default async function Resultado({
   const hasta = esISO(sp.hasta) ? sp.hasta! : hoy
 
   const supabase = await createClient()
-  const { data, error } = await supabase.rpc('fn_reporte_resultado', {
-    p_desde: desde,
-    p_hasta: hasta,
-    p_granularidad: 'mes',
-  })
+  const [{ data, error }, otrasRes] = await Promise.all([
+    supabase.rpc('fn_reporte_resultado', {
+      p_desde: desde,
+      p_hasta: hasta,
+      p_granularidad: 'mes',
+    }),
+    // Falla sola si todavía no se corrió supabase/reporte-mensual.sql: ahí
+    // sigue mostrando todo junto, y lo dice.
+    supabase.rpc('fn_cajas_por_mes', { p_desde: desde, p_hasta: hasta }),
+  ])
+  const separado = !otrasRes.error
+  const otras = new Map(
+    ((otrasRes.data ?? []) as { periodo: string; cajas: CajaMes[] }[]).map((m) => [
+      String(m.periodo).slice(0, 7),
+      sumarOtras(m.cajas),
+    ]),
+  )
 
   if (error) console.error('[resultado]', error.message)
 
-  const filas = ((data ?? []) as Fila[]).map((f) => ({
-    periodo: f.periodo,
-    cobrado: Number(f.cobrado),
-    vendido_a_cuenta: Number(f.vendido_a_cuenta ?? 0),
-    a_cuenta: Number(f.a_cuenta ?? 0),
-    costo_vendido: Number(f.costo_vendido),
-    bruto: Number(f.bruto),
-    gastos_operativos: Number(f.gastos_operativos),
-    gastos_mercaderia: Number(f.gastos_mercaderia),
-    gastos_total: Number(f.gastos_total),
-    resultado: Number(f.resultado),
-    caja: Number(f.caja),
-  }))
+  // La base trae el negocio entero; acá se le saca lo de Lumau y el 3D.
+  const filas = ((data ?? []) as Fila[]).map((f) => {
+    const o = otras.get(String(f.periodo).slice(0, 7)) ?? sumarOtras([])
+    const gastosOtras = o.operativos + o.mercaderia
+    return {
+      periodo: f.periodo,
+      cobrado: Number(f.cobrado) - o.ventas,
+      vendido_a_cuenta: Number(f.vendido_a_cuenta ?? 0) - o.fiado,
+      a_cuenta: Number(f.a_cuenta ?? 0),
+      costo_vendido: Number(f.costo_vendido) - o.costo,
+      bruto: Number(f.bruto) - (o.ventas - o.costo),
+      gastos_operativos: Number(f.gastos_operativos) - o.operativos,
+      gastos_mercaderia: Number(f.gastos_mercaderia) - o.mercaderia,
+      gastos_total: Number(f.gastos_total) - gastosOtras,
+      resultado: Number(f.resultado) - (o.ventas - o.costo - o.operativos),
+      caja: Number(f.caja) - (o.ventas - o.fiado - gastosOtras),
+    }
+  })
 
   const suma = (k: keyof Fila) =>
     filas.reduce((a, f) => a + (f[k] as number), 0)
@@ -110,6 +148,22 @@ export default async function Resultado({
         titulo="Resultado"
         bajada="Lo que entró, lo que costó la mercadería que salió y lo que se gastó en hacerla salir. Mes por mes."
       />
+
+      <p className="text-sm text-stone-600">
+        {separado ? (
+          <>
+            Es sólo <strong className="font-medium">Importación Táctica</strong>: Lumau y el 3D
+            están en{' '}
+            <Link href="/panel/reportes/mes" className="underline underline-offset-4">
+              Mes
+            </Link>
+            . Los pagos de cuentas corrientes entran todos acá, porque no dicen de qué
+            producto son.
+          </>
+        ) : (
+          'Incluye Lumau y el 3D: para separarlos falta correr supabase/reporte-mensual.sql en Supabase.'
+        )}
+      </p>
 
       <FiltroFechas
         desde={desde}

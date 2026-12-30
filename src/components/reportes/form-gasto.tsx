@@ -9,6 +9,7 @@ import {
 import { CampoDecimal } from '@/components/campo-decimal'
 import { ComboBusqueda } from '@/components/combo-busqueda'
 import { pesos, aPesos } from '@/lib/format'
+import { CAJAS } from '@/lib/cajas'
 
 export type CategoriaGasto = {
   id: number
@@ -16,6 +17,8 @@ export type CategoriaGasto = {
   naturaleza: 'mercaderia' | 'operativo'
   ayuda: string | null
   activa: boolean
+  /** De qué caja sale normalmente. Sin definir: la base todavía no tiene cajas. */
+  caja?: string
 }
 
 export type OpcionSimple = { id: number; nombre: string }
@@ -37,6 +40,7 @@ export type Gasto = {
   medio_pago: string | null
   comprobante: string | null
   notas: string | null
+  caja?: string
 }
 
 const inicial: EstadoGasto = {}
@@ -74,6 +78,8 @@ export function FormGasto({
   )
   const [monto, setMonto] = useState(gasto ? String(gasto.monto) : '')
   const [clave, setClave] = useState(0)
+  const [caja, setCaja] = useState(gasto?.caja ?? 'general')
+  const conCajas = categorias.some((c) => c.caja !== undefined)
 
   // Después de anotar uno, el formulario queda listo para el siguiente: se
   // cargan de a varios (la factura del mes, los tickets sueltos de la semana).
@@ -142,7 +148,14 @@ export function FormGasto({
           placeholder="Escribí para buscar…"
           requerido
           valorInicial={categoriaId}
-          alElegir={setCategoriaId}
+          alElegir={(valor) => {
+            // La cuota de la impresora ya viene con su caja, y al salir de esa
+            // categoría se suelta. El resto no pisa lo elegido a mano.
+            const suya = categorias.find((c) => String(c.id) === valor)?.caja
+            if (suya && suya !== 'general') setCaja(suya)
+            else if (elegida?.caja === caja) setCaja('general')
+            setCategoriaId(valor)
+          }}
           opciones={categorias
             .filter((c) => c.activa || String(c.id) === categoriaId)
             .map((c) => ({
@@ -169,6 +182,26 @@ export function FormGasto({
           </p>
         )}
       </div>
+
+      {conCajas && (
+        <fieldset className="text-sm">
+          <legend className="mb-1 font-medium">¿De qué caja sale?</legend>
+          <div className="flex flex-wrap gap-4">
+            {CAJAS.map((c) => (
+              <label key={c.valor} className="flex items-center gap-2">
+                <input
+                  type="radio"
+                  name="caja"
+                  value={c.valor}
+                  checked={caja === c.valor}
+                  onChange={() => setCaja(c.valor)}
+                />
+                {c.label}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      )}
 
       <details className="text-sm">
         <summary className="cursor-pointer text-stone-500 hover:text-stone-900">

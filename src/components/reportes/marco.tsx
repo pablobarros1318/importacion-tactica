@@ -1,7 +1,7 @@
 import Link from 'next/link'
 
 /**
- * Piezas compartidas por las cinco pantallas de reportes.
+ * Piezas compartidas por las pantallas de reportes.
  *
  * Son componentes de servidor puros: no hay estado ni interacción, sólo el
  * mismo vocabulario visual repetido para que los números se lean parecido en
@@ -9,6 +9,7 @@ import Link from 'next/link'
  */
 
 export const REPORTES = [
+  { href: '/panel/reportes/mes', label: 'Mes' },
   { href: '/panel/reportes', label: 'Ventas' },
   { href: '/panel/reportes/gastos', label: 'Gastos' },
   { href: '/panel/reportes/resultado', label: 'Resultado' },

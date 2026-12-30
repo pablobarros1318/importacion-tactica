@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { requireAdmin } from '@/lib/auth'
 import { aPesos } from '@/lib/format'
+import { esCaja } from '@/lib/cajas'
 
 export type EstadoGasto = {
   error?: string
@@ -48,8 +49,21 @@ export async function guardarGasto(
     return { error: 'Poné cuánto fue.', valores: datos }
   }
 
+  // Sólo viene si la base ya tiene las cajas (supabase/reporte-mensual.sql).
+  const caja = formData.get('caja')
+  if (caja !== null && !esCaja(caja)) {
+    return { error: 'Elegí de qué caja sale.', valores: datos }
+  }
+
   const supabase = await createClient()
-  const { error } = await supabase.rpc('fn_guardar_gasto', { p_id: id, p_datos: datos })
+  const { error } =
+    caja === null
+      ? await supabase.rpc('fn_guardar_gasto', { p_id: id, p_datos: datos })
+      : await supabase.rpc('fn_guardar_gasto_en_caja', {
+          p_id: id,
+          p_datos: datos,
+          p_caja: caja,
+        })
 
   if (error) {
     console.error('[gastos] guardarGasto —', error.message)
@@ -58,6 +72,7 @@ export async function guardarGasto(
 
   revalidatePath('/panel/reportes/gastos')
   revalidatePath('/panel/reportes/resultado')
+  revalidatePath('/panel/reportes/mes')
   return { ok: id ? 'Gasto corregido.' : `Anotado: ${datos.descripcion}.` }
 }
 
@@ -80,6 +95,7 @@ export async function borrarGasto(
 
   revalidatePath('/panel/reportes/gastos')
   revalidatePath('/panel/reportes/resultado')
+  revalidatePath('/panel/reportes/mes')
   return { ok: `Se borró "${data}".` }
 }
 

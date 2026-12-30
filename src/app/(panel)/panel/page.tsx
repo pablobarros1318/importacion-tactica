@@ -144,7 +144,7 @@ export default async function InicioPanel() {
   const sede = await getSedeActiva()
   const supabase = await createClient()
 
-  const [pendientes, sugerencias, pedidos, resumen, consolidado, sedesRes, minimosRes, packsRes] =
+  const [pendientes, sugerencias, pedidos, resumen, consolidado, sedesRes, minimosRes, packsRes, cajasRes] =
     await Promise.all([
     supabase.from('v_pendiente_armado').select('*').order('created_at').limit(8),
     supabase.from('v_sugerencia_transferencia').select('*').limit(5),
@@ -169,6 +169,12 @@ export default async function InicioPanel() {
     sede
       ? supabase.from('v_packs_armados').select('variante_id, packs, sueltas').eq('sede_id', sede.id)
       : Promise.resolve({ data: [] }),
+    // Vendido y ganancia sin Lumau ni 3D. Falla sola si todavía no se corrió
+    // supabase/reporte-mensual.sql: ahí se muestra todo junto, como antes.
+    supabase.rpc('fn_cajas_rango', {
+      p_desde: sumarDias(hoyLocal(), -29),
+      p_hasta: hoyLocal(),
+    }),
   ])
 
   const empaqueDe = new Map(
@@ -281,7 +287,11 @@ export default async function InicioPanel() {
     dormidos: number
     se_agotan: number
   } | null
-  const ganancia = neg ? Number(neg.venta) - Number(neg.costo) : 0
+  const propia = (
+    (cajasRes.data ?? []) as { caja: string; ventas: number; costo: number }[]
+  ).find((c) => c.caja === 'general')
+  const vendido = Number(propia?.ventas ?? neg?.venta ?? 0)
+  const ganancia = vendido - Number(propia?.costo ?? neg?.costo ?? 0)
 
   return (
     <div className="space-y-6">
@@ -326,7 +336,7 @@ export default async function InicioPanel() {
           <div className="flex items-start justify-between gap-4 border-b border-stone-100 px-4 py-3">
             <div>
               <h2 className="font-medium">Cómo viene el negocio</h2>
-              <p className="mt-0.5 text-xs text-stone-500">Últimos 30 días.</p>
+              <p className="mt-0.5 text-xs text-stone-500">Últimos 30 días.{propia && ' Lo vendido y la ganancia son sin Lumau ni 3D.'}</p>
             </div>
             <Link
               href="/panel/reportes"
@@ -338,8 +348,8 @@ export default async function InicioPanel() {
           <dl className="grid grid-cols-2 divide-stone-100 sm:grid-cols-3 lg:grid-cols-5 lg:divide-x">
             <Dato
               etiqueta="Vendido"
-              valor={pesos(Number(neg.venta))}
-              href="/panel/reportes"
+              valor={pesos(vendido)}
+              href={propia ? '/panel/reportes/mes' : '/panel/reportes'}
             />
             <Dato
               etiqueta="Ganancia bruta"

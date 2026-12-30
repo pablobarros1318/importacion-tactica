@@ -9,6 +9,7 @@ import {
   Barra,
   FiltroFechas,
 } from '@/components/reportes/marco'
+import { nombreCaja } from '@/lib/cajas'
 import {
   FormGasto,
   AccionesGasto,
@@ -50,7 +51,7 @@ export default async function Gastos({
   const hasta = esISO(sp.hasta) ? sp.hasta! : hoy
 
   const supabase = await createClient()
-  const [catRes, gastosRes, repRes, impRes, sedes] = await Promise.all([
+  const [catRes, gastosRes, repRes, impRes, sedes, cajaCatRes, cajaGastoRes] = await Promise.all([
     supabase.from('v_categorias_gasto').select('*').order('orden').order('nombre'),
     supabase
       .from('v_gastos')
@@ -71,18 +72,33 @@ export default async function Gastos({
       .order('id', { ascending: false })
       .limit(20),
     getSedes(),
+    // Fallan solas si todavía no se corrió supabase/reporte-mensual.sql: ahí el
+    // formulario no pregunta la caja y todo sigue como antes.
+    supabase.from('v_categorias_gasto_caja').select('id, caja'),
+    supabase.from('v_gastos_caja').select('id, caja').neq('caja', 'general'),
   ])
 
   if (gastosRes.error) console.error('[gastos]', gastosRes.error.message)
 
+  const conCajas = !cajaCatRes.error && !cajaGastoRes.error
+  const cajaDeCategoria = new Map(
+    (cajaCatRes.data ?? []).map((c) => [Number(c.id), String(c.caja)]),
+  )
+  // Sólo las que no son del negocio: el resto es 'general'.
+  const cajaDeGasto = new Map(
+    (cajaGastoRes.data ?? []).map((g) => [Number(g.id), String(g.caja)]),
+  )
+
   const categorias = ((catRes.data ?? []) as CategoriaGasto[]).map((c) => ({
     ...c,
     id: Number(c.id),
+    caja: conCajas ? (cajaDeCategoria.get(Number(c.id)) ?? 'general') : undefined,
   }))
 
   const gastos = ((gastosRes.data ?? []) as Gasto[]).map((g) => ({
     ...g,
     id: Number(g.id),
+    caja: conCajas ? (cajaDeGasto.get(Number(g.id)) ?? 'general') : undefined,
     monto: Number(g.monto),
     categoria_id: Number(g.categoria_id),
     sede_id: g.sede_id == null ? null : Number(g.sede_id),
@@ -211,6 +227,7 @@ export default async function Gastos({
                 <span className="font-medium">{g.descripcion}</span>
                 <span className="text-xs text-stone-500">
                   {g.categoria}
+                  {g.caja && g.caja !== 'general' && ` · sale de ${nombreCaja(g.caja)}`}
                   {g.proveedor && ` · ${g.proveedor}`}
                   {g.sede && ` · ${g.sede}`}
                   {g.importacion && ` · ${g.importacion}`}

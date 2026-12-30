@@ -1,4 +1,6 @@
+import Link from 'next/link'
 import { requireAdmin } from '@/lib/auth'
+import { CAJAS, esCaja } from '@/lib/cajas'
 import { BuscadorEnVivo } from '@/components/buscador-en-vivo'
 import { paraBuscar } from '@/lib/buscar'
 import { FiltrosProductos } from '@/components/filtros-productos'
@@ -38,7 +40,7 @@ type Fila = {
 export default async function Margen({
   searchParams,
 }: {
-  searchParams: Promise<{ desde?: string; hasta?: string; q?: string; cat?: string; cap?: string }>
+  searchParams: Promise<{ desde?: string; hasta?: string; q?: string; cat?: string; cap?: string; caja?: string }>
 }) {
   await requireAdmin()
   const sp = await searchParams
@@ -50,13 +52,24 @@ export default async function Margen({
   const hasta = esISO(sp.hasta) ? sp.hasta! : hoy
 
   const supabase = await createClient()
-  const [{ data, error }, datosFiltro] = await Promise.all([
+  const caja = esCaja(sp.caja) ? sp.caja : 'general'
+  const [{ data, error }, datosFiltro, cajasRes] = await Promise.all([
     supabase.rpc('fn_reporte_margen', { p_desde: desde, p_hasta: hasta }),
     cargarDatosFiltro(supabase),
+    // Sólo las que no son del negocio. Falla sola si todavía no se corrió
+    // supabase/reporte-mensual.sql: ahí va todo junto y sin botones.
+    supabase.from('v_variante_caja').select('variante_id, caja').neq('caja', 'general'),
   ])
   if (error) console.error('[margen]', error.message)
 
-  const filas = ((data ?? []) as Fila[]).map((f) => ({
+  const conCajas = !cajasRes.error
+  const cajaDe = new Map(
+    (cajasRes.data ?? []).map((v) => [Number(v.variante_id), String(v.caja)]),
+  )
+  const deLaCaja = ((data ?? []) as Fila[]).filter(
+    (f) => !conCajas || (cajaDe.get(Number(f.variante_id)) ?? 'general') === caja,
+  )
+  const filas = deLaCaja.map((f) => ({
     ...f,
     unidades: Number(f.unidades),
     venta: Number(f.venta),
@@ -84,7 +97,7 @@ export default async function Margen({
   const visibles = rapido.filas
   const enlace = (cambios: Record<string, string>) => {
     const p = new URLSearchParams()
-    const todo = { desde, hasta, q, ...filtroEnUrl(rapido), ...cambios }
+    const todo = { desde, hasta, q, caja, ...filtroEnUrl(rapido), ...cambios }
     for (const [k, v] of Object.entries(todo)) if (v) p.set(k, v)
     const s = p.toString()
     return `/panel/reportes/margen${s ? `?${s}` : ''}`
@@ -128,7 +141,7 @@ export default async function Margen({
           />
         </label>
         {/* Cambiar las fechas no saca el filtro de productos */}
-        {Object.entries({ q, ...filtroEnUrl(rapido) }).map(
+        {Object.entries({ q, caja, ...filtroEnUrl(rapido) }).map(
           ([k, v]) => v && <input key={k} type="hidden" name={k} value={v} />,
         )}
         <button
@@ -138,6 +151,26 @@ export default async function Margen({
           Aplicar
         </button>
       </form>
+
+      {conCajas && (
+        <nav aria-label="Elegir la caja" className="flex flex-wrap gap-2">
+          {CAJAS.map((c) => (
+            <Link
+              key={c.valor}
+              href={`/panel/reportes/margen?${new URLSearchParams({ desde, hasta, caja: c.valor })}`}
+              aria-current={c.valor === caja ? 'page' : undefined}
+              className={[
+                'rounded-full border px-3 py-1 text-sm',
+                c.valor === caja
+                  ? 'border-stone-900 bg-stone-900 text-white'
+                  : 'border-stone-300 bg-white text-stone-600 hover:bg-stone-50',
+              ].join(' ')}
+            >
+              {c.label}
+            </Link>
+          ))}
+        </nav>
+      )}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Metrica valor={pesos(venta)} etiqueta="Vendido" />
@@ -154,7 +187,7 @@ export default async function Margen({
             <BuscadorEnVivo
               valorInicial={q}
               placeholder="Buscar por nombre o SKU…"
-              conservar={{ desde, hasta, ...filtroEnUrl(rapido) }}
+              conservar={{ desde, hasta, caja, ...filtroEnUrl(rapido) }}
             />
             <FiltrosProductos filtro={rapido} href={enlace} />
           </div>

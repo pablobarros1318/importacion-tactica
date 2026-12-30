@@ -444,8 +444,26 @@ ninguna de sus compras, y en el panel aparecería repetido. La vista
 
 ## Reportes
 
-Los cuatro reportes viven en solapas dentro de **Reportes**, y no piden cargar
+Los reportes viven en solapas dentro de **Reportes**, y no piden cargar
 nada nuevo: salen de lo que el sistema ya venía anotando solo.
+
+### Mes — la ganancia neta, con tres cajas separadas
+
+Ventas del mes, menos lo que costó lo vendido, menos los gastos. Va en tres
+cajas que no se mezclan: **Importación Táctica**, **Lumau** (packaging) y **3D**. En la
+misma pantalla se elige qué categorías de productos van a cada una, y al anotar
+un gasto se dice de qué caja sale. La **cuota de la impresora** se resta al
+final del 3D, para ver si el mes la cubrió.
+
+La mercadería, el flete internacional, la aduana y el filamento no se restan
+como gasto: ya están en el costo de cada producto. Necesita `supabase/reporte-mensual.sql`.
+
+La **comisión de la vendedora** es un porcentaje de la ganancia neta de
+Importación Táctica, sin Lumau ni 3D. Se configura ahí mismo y, con el mes
+cerrado, un botón la anota en Gastos con fecha del último día de ese mes. Lo
+anotado conserva su porcentaje aunque después se cambie.
+
+Resultado, Margen y el inicio también muestran sólo Importación Táctica.
 
 ### Margen — cuánto se gana con cada cosa
 
