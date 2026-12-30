@@ -123,6 +123,7 @@ export function AccionesPedido({
   sedes,
   sedeInicial,
   sedeActual,
+  faltaOrigen = [],
 }: {
   pedidoId: number
   estado: string
@@ -141,6 +142,8 @@ export function AccionesPedido({
   sedeInicial: number
   /** La que tiene el pedido ahora. */
   sedeActual: number
+  /** Productos en los que falta elegir de qué packs salen: sin eso no avanza. */
+  faltaOrigen?: string[]
 }) {
   const [res, accion, pendiente] = useActionState(cambiarEstado, inicial)
   const [sede, setSede] = useState(sedeInicial)
@@ -228,7 +231,10 @@ export function AccionesPedido({
               type="submit"
               name="estado"
               value={o.estado}
-              disabled={pendiente}
+              disabled={
+                pendiente ||
+                (faltaOrigen.length > 0 && ['listo', 'enviado', 'entregado'].includes(o.estado))
+              }
               className={[
                 'rounded-md px-3 py-1.5 text-sm font-medium disabled:opacity-60',
                 o.principal
@@ -256,6 +262,14 @@ export function AccionesPedido({
         </form>
       )}
 
+      {faltaOrigen.length > 0 && (
+        <p className="text-xs text-amber-700">
+          Falta elegir de dónde sale: {faltaOrigen.join(', ')}.{' '}
+          <a href="#productos" className="font-medium underline underline-offset-4">
+            Elegir abajo, en Productos
+          </a>
+        </p>
+      )}
       {!pagado && ['confirmado', 'armando', 'listo'].includes(estado) && (
         <p className="text-xs text-amber-700">
           {pagoParcial > 0

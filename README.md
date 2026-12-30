@@ -212,7 +212,7 @@ cargado lo que pesa una (*Panel → Envíos*). Los **packs** son las bolsas que 
 hechas; los **paquetes**, lo que el cliente puede comprar y a qué precio. Por eso
 puede haber una bolsita de 2 g (unas 10 piezas) para armar jeringas que no se
 vende. Al armar se usa primero lo suelto y después las bolsas más chicas. Un
-pedido de «2 paquetes de 100 g» sale en 2 bolsas de 100 aunque no se elijan.
+pedido de «2 paquetes de 100 g» ya viene con 2 bolsas de 100 escritas: falta guardarlo.
 Requiere haber corrido `supabase/packs-por-peso.sql`.
 
 Los packs se eligen al moverlos:
@@ -225,6 +225,17 @@ Los packs se eligen al moverlos:
   armar*, pasa a salir del stock y su orden de armado se achica o se cancela
   (salvo que esas unidades estén reservadas para otro pedido: ahí lo avisa).
   Requiere haber corrido `supabase/packs-cubren-armado.sql`.
+  Elegir es **obligatorio**: si hay packs de ese producto en la sede, el pedido
+  no se marca listo ni sale hasta decir en qué packs va, o que va *todo suelto*.
+  Si no alcanzan las sueltas, se elige qué pack se abre; se abre al guardar y no
+  se vuelve a cerrar solo si el pedido se cancela. Las ventas de Mercado Libre
+  no lo piden. Requiere haber corrido `supabase/elegir-origen.sql`.
+- **Pedidos sin armar:** en lo que lleva receta se puede poner cuántas van *sin
+  armar* (la bolsa de tapas y la bandeja de botellas). Reserva los insumos, deja
+  quieto lo armado, no genera orden de armado y se descuenta cuando sale el
+  pedido. No hace falta pasar por Armado. Como hay dos orígenes, estos productos
+  piden elegir aunque no tengan packs. Requiere haber corrido
+  `supabase/sin-armar.sql`, después del anterior.
 
 Lo elegido queda **comprometido**: un pack apartado para un pedido abierto o
 una transferencia preparada no se ofrece para otra cosa. En *¿Qué dejé armado?*

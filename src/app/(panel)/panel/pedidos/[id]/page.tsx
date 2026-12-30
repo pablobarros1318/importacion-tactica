@@ -392,6 +392,15 @@ export default async function DetallePedido({
       cantidad: number
       elegidos: Record<string, number>
       disponibles: Record<string, number>
+      /** Vienen recién después de supabase/elegir-origen.sql. */
+      elegido?: boolean
+      sueltas_libres?: number
+      /** Y éstos, después de supabase/sin-armar.sql. */
+      pide?: boolean
+      sin_armar?: number
+      puede_sin_armar?: number
+      armado_libre?: number
+      insumos?: { sku: string; cantidad: number }[]
     }[]).map((x) => [Number(x.item_id), x]),
   )
   // Lo que va por peso se muestra en gramos, con las piezas aproximadas
@@ -406,6 +415,23 @@ export default async function DetallePedido({
     ),
   )
   const sePuedenElegirPacks = p.estado !== 'cancelado' && p.entregado_at == null
+  // Con packs en la sede hay que decir de dónde sale, aunque sea "todo suelto".
+  // La base frena igual (supabase/elegir-origen.sql); acá se avisa antes.
+  const faltaOrigen =
+    sePuedenElegirPacks && p.canal !== 'mercadolibre'
+      ? [
+          ...new Set(
+            [...packsDe.values()]
+              .filter(
+                (x) =>
+                  x.elegido === false &&
+                  (x.pide ?? Object.keys(x.disponibles ?? {}).length > 0),
+              )
+              .map((x) => x.sku),
+          ),
+        ]
+      : []
+  const sinArmarDe = (i: Item) => Number(packsDe.get(Number(i.id))?.sin_armar ?? 0)
 
   const [vendRes, insumos, promociones, ofertas, saltos, paquetes] = editable
     ? await Promise.all([
@@ -694,6 +720,7 @@ export default async function DetallePedido({
       {ordenesTotales > 0 &&
         ordenesAbiertas.length === 0 &&
         aArmar === 0 &&
+        !items.some((i) => sinArmarDe(i) > 0) &&
         ['confirmado', 'armando'].includes(p.estado) && (
           <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
             Ya está todo armado. Cuando esté empaquetado, marcalo listo.
@@ -716,6 +743,7 @@ export default async function DetallePedido({
           proveedorEnvio={proveedorEnvio}
           saldo={saldo}
           pagoParcial={yaPagado}
+          faltaOrigen={faltaOrigen}
         />
 
         {/* De qué sede sale. Mientras está pendiente se elige al lado del
@@ -932,7 +960,7 @@ export default async function DetallePedido({
         </div>
       )}
 
-      <section className="rounded-lg border border-stone-200 bg-white">
+      <section id="productos" className="scroll-mt-20 rounded-lg border border-stone-200 bg-white">
         <div className="border-b border-stone-100 px-4 py-3">
           <h2 className="font-medium">{editable ? 'Cambiar los productos' : 'Productos'}</h2>
           {p.stock_reservado && (
@@ -992,6 +1020,17 @@ export default async function DetallePedido({
                                 cantidad={Number(pk.cantidad)}
                                 elegidos={pk.elegidos ?? {}}
                                 disponibles={pk.disponibles ?? {}}
+                                elegido={pk.elegido}
+                                sueltasLibres={
+                                  pk.sueltas_libres == null ? undefined : Number(pk.sueltas_libres)
+                                }
+                                desdeArmado={Number(i.cantidad_desde_armado)}
+                                aArmar={Number(i.cantidad_a_armar)}
+                                pide={pk.pide}
+                                sinArmar={pk.sin_armar == null ? undefined : Number(pk.sin_armar)}
+                                puedeSinArmar={Number(pk.puede_sin_armar ?? 0)}
+                                armadoLibre={Number(pk.armado_libre ?? 0)}
+                                insumos={pk.insumos}
                                 medida={medidaDe.get(Number(pk.variante_id))}
                                 sugerido={
                                   i.paquetes && i.contenido_paquete
@@ -1005,16 +1044,18 @@ export default async function DetallePedido({
                             )
                           }
                           const elegidos = packsDeJson(pk.elegidos)
-                          if (elegidos.length === 0) return null
+                          const sinArmar = sinArmarDe(i)
+                          if (elegidos.length === 0 && sinArmar === 0) return null
                           const enPacks = elegidos.reduce((a, x) => a + x.tamanio * x.packs, 0)
                           return (
                             <div className="text-xs text-stone-500">
                               {p.entregado_at ? 'Salió en ' : 'Iba en '}
                               <ChipsEmpaque
                                 packs={elegidos}
-                                sueltas={Number(pk.cantidad) - enPacks}
+                                sueltas={Number(pk.cantidad) - enPacks - sinArmar}
                                 medida={medidaDe.get(Number(pk.variante_id))}
                               />
+                              {sinArmar > 0 && ` ${numero(sinArmar)} sin armar`}
                             </div>
                           )
                         })()}
@@ -1025,6 +1066,18 @@ export default async function DetallePedido({
                       <td className="px-2 py-2 text-xs">
                         {i.variante_id == null ? (
                           <span className="text-stone-500">fuera de catálogo</span>
+                        ) : sinArmarDe(i) > 0 && !p.entregado_at && p.stock_reservado ? (
+                          <span className={Number(i.cantidad_a_armar) > 0 ? 'text-amber-700' : 'text-emerald-700'}>
+                            {[
+                              `${numero(sinArmarDe(i))} sin armar`,
+                              Number(i.cantidad_desde_armado) > 0 &&
+                                `${numero(Number(i.cantidad_desde_armado))} del stock`,
+                              Number(i.cantidad_a_armar) > 0 &&
+                                `${numero(Number(i.cantidad_a_armar))} a armar`,
+                            ]
+                              .filter(Boolean)
+                              .join(', ')}
+                          </span>
                         ) : i.situacion === 'listo' ? (
                           <span className="text-emerald-700">sale del stock</span>
                         ) : i.situacion === 'hay_que_armar' ? (

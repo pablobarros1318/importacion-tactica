@@ -1233,7 +1233,13 @@ export async function cerrarArmadoDelPedido(
 /**
  * Con qué packs armados sale un renglón: "estas 150 van en 1 pack de 100 y 1
  * de 50". Quedan apartados para este pedido y salen al despacharlo. Lo que no
- * está en packs sale suelto.
+ * está en packs sale suelto, y guardar sin packs es elegir "todo suelto".
+ *
+ * Si las sueltas no alcanzan hay que decir qué pack se abre (`abrir_tamanio`):
+ * se abre en el momento (supabase/elegir-origen.sql).
+ *
+ * `sin_armar` son las que van en partes: reservan insumos en vez de lo armado y
+ * los gastan cuando sale el pedido (supabase/sin-armar.sql).
  *
  * Si el renglón estaba "a armar", la base lo pasa a que salga del stock y
  * achica o cancela la orden de armado (supabase/packs-cubren-armado.sql).
@@ -1257,20 +1263,40 @@ export async function elegirPacks(_prev: EstadoPed, formData: FormData): Promise
     if (Number.isFinite(n) && n > 0) packs[t] = n
   })
 
+  const sinArmar = aNumero(String(formData.get('sin_armar') || '0'))
+  if (!Number.isInteger(sinArmar) || sinArmar < 0) {
+    return { error: 'Lo que va sin armar se cuenta entero.' }
+  }
+
+  const abrirTamanio = Number(formData.get('abrir_tamanio') || 0)
+  const abrirCantidad = Number(formData.get('abrir_cantidad') || 0)
+  const abrir = abrirTamanio > 0 && abrirCantidad > 0 ? { [abrirTamanio]: abrirCantidad } : {}
+
   const supabase = await createClient()
-  const { error } = await supabase.rpc('fn_elegir_packs_pedido', {
+  const { error } = await supabase.rpc('fn_elegir_origen_pedido', {
     p_item_id: item_id,
     p_packs: packs,
+    p_abrir: abrir,
+    // Sin esto sigue andando con la base que todavía no tiene sin-armar.sql.
+    ...(formData.has('sin_armar') ? { p_sin_armar: sinArmar } : {}),
   })
 
   if (error) {
     loguear('elegirPacks', error)
-    return { error: error.message }
+    return {
+      error:
+        error.code === 'PGRST202'
+          ? 'Falta correr supabase/elegir-origen.sql y supabase/sin-armar.sql en Supabase.'
+          : cantidadesLegibles(error.message),
+    }
   }
 
+  // Sin armar cambia qué queda disponible para vender.
+  stockCambio()
   revalidatePath(`/panel/pedidos/${pedido_id}`)
   revalidatePath('/panel/pedidos')
   revalidatePath('/panel/armado')
+  revalidatePath('/panel/stock', 'layout')
   revalidatePath('/panel/transferencias')
 
   // Los packs pueden estar cerrados en el estante y sus unidades reservadas
