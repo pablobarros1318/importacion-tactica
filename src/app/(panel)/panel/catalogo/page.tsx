@@ -50,7 +50,7 @@ export default async function Catalogo({
   const cat = Number(leer('cat')) || null
 
   const supabase = await createClient()
-  const [catalogoRes, pendientesRes, variantesRes, productosRes, categoriasRes] = await Promise.all([
+  const [catalogoRes, pendientesRes, variantesRes, productosRes, categoriasRes, ocultasRes] = await Promise.all([
     supabase.from('v_catalogo_admin').select('*').order('sku_base').order('sku'),
     supabase.from('v_catalogo_pendientes').select('variante_id, falta'),
     // Para los filtros: los atributos de cada variante y la categoría del
@@ -59,9 +59,14 @@ export default async function Catalogo({
     supabase.from('variantes').select('id, atributos'),
     supabase.from('productos').select('id, categoria_id'),
     supabase.from('categorias').select('id, nombre, slug, padre_id, orden').eq('activo', true),
+    // Si la columna todavía no existe (supabase/publicar-por-variante.sql),
+    // falla sola y ninguna sale como oculta.
+    supabase.from('variantes').select('id').eq('publicada', false),
   ])
 
   if (catalogoRes.error) console.error('[catalogo]', catalogoRes.error.message)
+
+  const ocultas = new Set(((ocultasRes.data ?? []) as { id: number }[]).map((x) => Number(x.id)))
 
   // Lo que está en cero se va al fondo, acá y adentro de cada producto: la
   // lista completa hace falta —de acá se edita y se archiva— pero lo que no hay
@@ -424,6 +429,11 @@ export default async function Catalogo({
                                 {v.nombre_corto ?? v.sku}
                               </span>
                               <span className="ml-2 text-xs text-stone-400">{v.sku}</span>
+                              {v.activo && v.clase !== 'insumo' && ocultas.has(Number(v.variante_id)) && (
+                                <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-800">
+                                  oculta
+                                </span>
+                              )}
                               {!v.activo && (
                                 <span className="ml-2 rounded-full bg-stone-100 px-2 py-0.5 text-xs">
                                   archivada

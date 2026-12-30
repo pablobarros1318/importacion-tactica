@@ -143,7 +143,8 @@ export function FormProducto({
           <span className="font-medium">Publicado</span>
           <span className="block text-xs text-stone-500">
             Si está tildado, los clientes lo ven en el catálogo. Los insumos van
-            sin publicar.
+            sin publicar. Para esconder sólo una variante, usá «Ocultar en la
+            tienda» en esa variante.
           </span>
         </span>
       </label>

@@ -373,6 +373,30 @@ export async function destacarVariante(formData: FormData): Promise<void> {
   revalidatePath('/')
 }
 
+/**
+ * Mostrar u ocultar UNA variante en la tienda (supabase/publicar-por-variante.sql).
+ * A diferencia de archivarla, en el panel sigue igual: stock, armado y venta.
+ */
+export async function publicarVariante(formData: FormData): Promise<void> {
+  await requireAdmin()
+  const variante_id = Number(formData.get('variante_id'))
+  const producto_id = Number(formData.get('producto_id'))
+  if (!variante_id) return
+
+  const supabase = await createClient()
+  const { error } = await supabase
+    .from('variantes')
+    .update({ publicada: formData.get('publicar') === '1' })
+    .eq('id', variante_id)
+  if (error) loguear('publicarVariante', error)
+
+  catalogoCambio()
+  revalidatePath(`/panel/catalogo/${producto_id}`)
+  revalidatePath('/panel/catalogo')
+  revalidatePath('/portal')
+  revalidatePath('/')
+}
+
 export async function archivarVariante(formData: FormData): Promise<void> {
   await requireAdmin()
   const id = Number(formData.get('variante_id'))

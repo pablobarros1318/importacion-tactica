@@ -33,7 +33,7 @@ import {
   textosPorClave,
   type Descripcion,
 } from '@/lib/descripciones'
-import { archivarVariante, destacarVariante } from '../acciones'
+import { archivarVariante, destacarVariante, publicarVariante } from '../acciones'
 
 type Variante = {
   id: number
@@ -48,6 +48,8 @@ type Variante = {
   unidad: 'unidad' | 'gramo' | 'mililitro'
   categoria_id: number | null
   packs_armado: number[] | null
+  /** Falta si no se corrió supabase/publicar-por-variante.sql. */
+  publicada?: boolean
 }
 
 export default async function DetalleProducto({
@@ -354,6 +356,11 @@ export default async function DetalleProducto({
                       <span className={stock > 0 ? '' : 'text-stone-400'}>
                         {stock > 0 ? `stock ${numero(stock)}` : 'sin stock'}
                       </span>
+                      {v.activo && !v.es_insumo && v.publicada === false && (
+                        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-800">
+                          oculta en la tienda
+                        </span>
+                      )}
                       {falta.length > 0 && (
                         <span className="text-amber-700">falta {falta.join(' y ')}</span>
                       )}
@@ -456,6 +463,27 @@ export default async function DetalleProducto({
                             }
                           >
                             {(v as { destacado?: boolean }).destacado ? '★ Destacada' : '☆ Destacar'}
+                          </button>
+                        </form>
+                      )}
+                      {/* Sólo si la base ya tiene la columna (supabase/publicar-por-variante.sql). */}
+                      {v.publicada !== undefined && v.activo && !v.es_insumo && (
+                        <form action={publicarVariante}>
+                          <input type="hidden" name="variante_id" value={v.id} />
+                          <input type="hidden" name="producto_id" value={productoId} />
+                          <input type="hidden" name="publicar" value={v.publicada ? '0' : '1'} />
+                          <button
+                            type="submit"
+                            title={
+                              v.publicada
+                                ? 'El cliente deja de verla; en el panel sigue igual.'
+                                : producto.publicado
+                                  ? 'Vuelve a verse en la tienda.'
+                                  : 'Se va a ver cuando también publiques el producto.'
+                            }
+                            className="text-xs text-stone-500 underline-offset-4 hover:text-stone-900 hover:underline"
+                          >
+                            {v.publicada ? 'Ocultar en la tienda' : 'Publicar en la tienda'}
                           </button>
                         </form>
                       )}

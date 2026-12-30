@@ -119,6 +119,14 @@ la de arriba; con **1** se pide cualquier cantidad. Es aparte del mínimo y de l
 escalones de precio. Desde el panel se avisa pero no traba, y los paquetes y las
 promociones quedan afuera. Requiere `supabase/saltos-por-categoria.sql`.
 
+### Publicar u ocultar una variante
+
+**Publicado** en el producto prende o apaga todo. Además, cada variante tiene
+**Ocultar / Publicar en la tienda** en la ficha del producto: se ve sólo si el
+producto y la variante están publicados. Una oculta no se ve ni se puede pedir en
+la tienda, pero en el panel sigue con su stock, armado, precios y venta (archivar
+la saca de los dos lados). Requiere `supabase/publicar-por-variante.sql`.
+
 ### Qué falta para poder vender
 
 Arriba del catálogo hay un aviso con las variantes que todavía no se pueden
