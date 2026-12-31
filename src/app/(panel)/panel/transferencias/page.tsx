@@ -8,6 +8,7 @@ import {
   type Disponible,
   type PackLibre,
 } from '@/components/transferencias/form-transferencia'
+import { FilaHecha } from '@/components/transferencias/fila-hecha'
 import { borrar } from './acciones'
 import { packsDeJson, type Medida } from '@/lib/packs'
 import { cantidad as conUnidad } from '@/lib/unidades'
@@ -68,7 +69,11 @@ export default async function Transferencias({
 
   const [trfRes, itemsRes, stockRes, sugRes, packsRes, granelRes] = await Promise.all([
     supabase.from('v_transferencias').select('*').order('id', { ascending: false }).limit(40),
-    supabase.from('v_transferencia_items').select('*'),
+    // Las más nuevas primero: si se llega al tope de filas, que falten las viejas
+    supabase
+      .from('v_transferencia_items')
+      .select('*')
+      .order('transferencia_id', { ascending: false }),
     supabase.from('v_stock_disponible').select('sede_id, sku, producto, disponible').order('producto'),
     supabase.from('v_sugerencia_transferencia').select('*'),
     // Los packs armados que se pueden mandar: los que no están elegidos para
@@ -96,6 +101,7 @@ export default async function Transferencias({
   }))
 
   if (trfRes.error) console.error('[transferencias]', trfRes.error.message)
+  if (itemsRes.error) console.error('[transferencias] items', itemsRes.error.message)
 
   const trfs = (trfRes.data ?? []) as Trf[]
   const items = (itemsRes.data ?? []) as Item[]
@@ -254,21 +260,48 @@ export default async function Transferencias({
                 </tr>
               </thead>
               <tbody className="divide-y divide-stone-100">
-                {hechas.map((t) => (
-                  <tr key={t.id} data-transferencia={t.numero}>
-                    <td className="px-4 py-2 whitespace-nowrap">{t.numero}</td>
-                    <td className="px-2 py-2 text-stone-600">
-                      {t.origen} → {t.destino}
-                    </td>
-                    <td className="px-2 py-2 text-right tabular-nums">
-                      {numero(Number(t.unidades))}
-                    </td>
-                    <td className="px-4 py-2 whitespace-nowrap text-stone-500">
-                      {t.transferida_at ? fecha(t.transferida_at.slice(0, 10)) : '—'}
-                      {t.quien && <span className="ml-2 text-xs text-stone-400">{t.quien}</span>}
-                    </td>
-                  </tr>
-                ))}
+                {hechas.map((t) => {
+                  const suyos = itemsDe(Number(t.id))
+                  return (
+                    <FilaHecha
+                      key={t.id}
+                      numero={t.numero}
+                      celdas={
+                        <>
+                          <td className="px-2 py-2 text-stone-600">
+                            {t.origen} → {t.destino}
+                          </td>
+                          <td className="px-2 py-2 text-right tabular-nums">
+                            {numero(Number(t.unidades))}
+                          </td>
+                          <td className="px-4 py-2 whitespace-nowrap text-stone-500">
+                            {t.transferida_at ? fecha(t.transferida_at.slice(0, 10)) : '—'}
+                            {t.quien && (
+                              <span className="ml-2 text-xs text-stone-400">{t.quien}</span>
+                            )}
+                          </td>
+                        </>
+                      }
+                    >
+                      {suyos.length === 0 ? (
+                        <p className="text-xs text-stone-500">No se pudo cargar el detalle.</p>
+                      ) : (
+                        <ul className="space-y-1 text-sm text-stone-700">
+                          {suyos.map((i) => (
+                            <li key={i.sku}>
+                              <ItemTransferencia i={i} medida={medidas[i.sku]} />
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                      {t.observaciones && (
+                        <p className="mt-2 text-xs text-stone-500">
+                          Observaciones: {t.observaciones}
+                        </p>
+                      )}
+                    </FilaHecha>
+                  )
+                })}
               </tbody>
             </table>
           </div>
