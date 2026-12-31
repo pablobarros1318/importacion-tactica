@@ -37,6 +37,7 @@ import {
 } from '@/components/pedidos/acciones-pedido'
 import { BotonEliminarPedido } from '@/components/pedidos/boton-eliminar-pedido'
 import { FormPrecios } from '@/components/pedidos/form-precios'
+import { DatosEnvio } from '@/components/pedidos/datos-envio'
 import { ElegirPacks } from '@/components/pedidos/elegir-packs'
 import { packsDeJson, type Medida } from '@/lib/packs'
 import { ChipsEmpaque } from '@/components/stock/chips-empaque'
@@ -209,13 +210,13 @@ export default async function DetallePedido({
           string | null
         >
       >(),
-    // Lo que el cliente tiene en su ficha: el mail, para cargar el envío en el
-    // correo, y el domicilio, para proponerlo si pasa a correo.
+    // Lo que el cliente tiene en su ficha: el mail y el teléfono, para cargar el
+    // envío en el correo, y el domicilio, para proponerlo si pasa a correo.
     supabase
       .from('v_clientes')
-      .select('email, direccion, sucursal_correo, ciudad, provincia, codigo_postal')
+      .select('email, telefono, direccion, sucursal_correo, ciudad, provincia, codigo_postal')
       .eq('id', p.cliente_id)
-      .maybeSingle<DomicilioGuardado & { email: string | null }>(),
+      .maybeSingle<DomicilioGuardado & { email: string | null; telefono: string | null }>(),
     // Aparte: la columna existe recién después de supabase/acordar-entrega.sql.
     supabase
       .from('pedidos')
@@ -333,17 +334,36 @@ export default async function DetallePedido({
     !acuerdoRes.error &&
     p.canal !== 'mercadolibre' &&
     !['entregado', 'cancelado'].includes(p.estado)
-  const conDetalle = p.direccion_envio ? ` · ${p.direccion_envio}` : ''
   const textoEntrega =
     entrega === 'envio'
-      ? `correo a ${p.direccion_envio}`
+      ? 'envío por correo'
       : entrega === 'moto'
-        ? `moto/cadete${conDetalle}`
+        ? 'moto/cadete'
         : entrega === 'otro'
-          ? `otra entrega${conDetalle}`
+          ? 'otra entrega'
           : entrega === 'retira'
             ? `retira en ${p.sede}`
             : 'acordar entrega'
+  // El WhatsApp es el que siempre se usa; el otro teléfono, sólo si es distinto.
+  const digitos = (t: string | null | undefined) => (t ?? '').replace(/\D/g, '')
+  const telFicha = domRes.data?.telefono?.trim() || null
+  const telefono = p.whatsapp?.trim() || telFicha
+  const otroTelefono = digitos(telFicha) !== digitos(telefono) ? telFicha : null
+  // A dónde va sale del pedido y no de la ficha, que pudo cambiar después. Los
+  // pedidos viejos no lo tienen desglosado: va el texto entero en un renglón.
+  const destino =
+    esEnvio && envioActual
+      ? [
+          {
+            etiqueta: envioActual.tipo_envio === 'sucursal' ? 'Sucursal' : 'Dirección',
+            valor: envioActual.direccion_envio,
+            falta: envioActual.tipo_envio === 'sucursal' ? 'A sucursal, sin indicar cuál' : undefined,
+          },
+          { etiqueta: 'Ciudad', valor: envioActual.ciudad_envio },
+          { etiqueta: 'Provincia', valor: envioActual.provincia_envio },
+          { etiqueta: 'Código postal', valor: envioActual.codigo_postal_envio },
+        ]
+      : [{ etiqueta: esEnvio ? 'Dirección' : 'Entrega', valor: p.direccion_envio }]
   // Mercado Libre no recibe pedidos (sólo las ventas de Mercado Libre salen de
   // ahí). Se deja la sede actual para que el selector la muestre igual.
   const opcionesSede = sedes
@@ -573,14 +593,6 @@ export default async function DetallePedido({
           {p.cliente} · {p.sede} · {p.canal} ·{' '}
           {textoEntrega} ·{' '}
           {fecha(p.fecha)}
-          {domRes.data?.email && (
-            <>
-              {' '}
-              ·{' '}
-              {/* Un clic lo selecciona entero, para copiarlo al correo. */}
-              <span className="select-all break-all text-stone-700">{domRes.data.email}</span>
-            </>
-          )}
         </p>
         {faltaDefinir && (
           <p className="mt-1 text-sm text-amber-700">
@@ -612,6 +624,17 @@ export default async function DetallePedido({
           </p>
         )}
       </div>
+
+      <DatosEnvio
+        titulo={esEnvio ? 'Datos para el envío' : 'Datos del cliente'}
+        datos={[
+          { etiqueta: 'Nombre', valor: p.cliente },
+          { etiqueta: 'Teléfono', valor: telefono, falta: 'Sin teléfono cargado' },
+          { etiqueta: 'Otro teléfono', valor: otroTelefono },
+          { etiqueta: 'Mail', valor: domRes.data?.email, falta: 'Sin mail cargado' },
+          ...destino,
+        ]}
+      />
 
       {nuevo && (
         <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
